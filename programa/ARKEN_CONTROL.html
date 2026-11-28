@@ -24704,7 +24704,7 @@ const Documentos = (function(){
        siempre igual. Si la vista trae uno propio se respeta como sufijo. */
     try {
       if (typeof NombreArchivo !== 'undefined')
-        cfg = Object.assign({}, cfg, { nombre: NombreArchivo.componer(cfg.pestana) });
+        cfg = Object.assign({}, cfg, { nombre: NombreArchivo.componer(cfg.pestana, cfg) });
     } catch(e){}
     const accion = modo || 'pdf';
     if (accion === 'imprimir' || !hayAutoTable()){
@@ -24723,7 +24723,7 @@ const Documentos = (function(){
   function previsualizar(cfg){
     try {
       if (typeof NombreArchivo !== 'undefined')
-        cfg = Object.assign({}, cfg, { nombre: NombreArchivo.componer(cfg.pestana) });
+        cfg = Object.assign({}, cfg, { nombre: NombreArchivo.componer(cfg.pestana, cfg) });
     } catch(e){}
     UI.modal({
       titulo: cfg.titulo || 'Vista previa', eyebrow:'Vista previa del documento', ancho:'xwide',
@@ -24748,7 +24748,7 @@ const Documentos = (function(){
     if (!hayAutoTable()){ avisoLibreria('jsPDF'); return { compartido:false, soportado:false }; }
     try {
       if (typeof NombreArchivo !== 'undefined')
-        cfg = Object.assign({}, cfg, { nombre: NombreArchivo.componer(cfg.pestana) });
+        cfg = Object.assign({}, cfg, { nombre: NombreArchivo.componer(cfg.pestana, cfg) });
     } catch(e){}
     const doc = generarPDF(cfg);
     const nombre = (cfg.nombre || 'ARKEN_documento') + '.pdf';
@@ -45959,7 +45959,7 @@ function docComite(p, c){
   bloques.push({ t:'tabla', tam:7.4, head:[['Descripción','Responsable','Fecha compromiso','Estado']],
     body:(c.temas||[]).map(t => [t.descripcion, t.responsable, fmtFecha(t.fechaCompromiso), t.estado]) });
   bloques.push({ t:'firmas', firmas:[{ n:'Elaboró el acta' },{ n:'Dirección de obra' },{ n:'Interventoría' }] });
-  return { nombre:'ARKEN_comite_' + c.fecha, titulo:'ACTA DE COMITÉ DE OBRA', documento:'Comité de obra',
+  return { nombre:'ARKEN_comite_' + c.fecha, titulo:'ACTA DE COMITÉ DE OBRA', documento:'Comité de obra', archivo:{ consecutivo: NombreArchivo.fechaDe(c.fecha) },
     proyecto:p, orientacion:'p', bloques };
 }
 
@@ -46777,7 +46777,7 @@ function docBitacoraDia(p, fecha){
         s: (f.rol||'') + (f.esExterno ? ' (externo)' : ''), img: f.img, doc: f.documento }))
     : [{ n: b.quien || 'Quien registra', s: b.cargo || '' }, { n:'Interventoría' }];
   bloques.push({ t:'firmas', firmas: firmasDoc });
-  return { nombre:'ARKEN_bitacora_' + fecha, titulo:'BITÁCORA DE OBRA', documento:'Bitácora',
+  return { nombre:'ARKEN_bitacora_' + fecha, titulo:'BITÁCORA DE OBRA', documento:'Bitácora', archivo:{ consecutivo: NombreArchivo.fechaDe(fecha) },
     proyecto:p, orientacion:'p', bloques };
 }
 
@@ -49903,7 +49903,7 @@ function docPermisoAltura(p, r){
   return {
     nombre:'ARKEN_' + (r.consecutivo||'permiso_altura'),
     titulo:'PERMISO DE TRABAJO SEGURO EN ALTURAS',
-    documento:'SG-SST · Permiso ' + (r.consecutivo||''), proyecto:p, orientacion:'p',
+    documento:'SG-SST · Permiso ' + (r.consecutivo||''), archivo:{ tipo:'Permiso de trabajo en alturas', tercero: trab.length ? trab[0][0] + (trab.length > 1 ? ' y ' + (trab.length - 1) + ' más' : '') : '' }, proyecto:p, orientacion:'p',
     bloques:[
       { t:'kv', cols:2, pares:[
         ['Código del formato', r.codigoFormato || (formatoDe(p,'permiso')||{}).codigo || '—'],
@@ -54663,14 +54663,112 @@ const NombreArchivo = (function(){
   }
 
   /** Nombre completo. `extra` permite forzar la pestaña desde una vista. */
-  function componer(extra){
+  /* ═══════════ 18.3 · Tipo de documento, consecutivo y tercero al final del nombre ═══════════
+     El nombre sigue saliendo de un solo sitio. Al final se agrega «Tipo Consecutivo-Tercero»,
+     leído del propio documento: su campo `documento` (o el título) y sus pares clave/valor.
+     Una vista puede afinarlo con cfg.archivo = { tipo, consecutivo, tercero }. */
+  const VACIOS = /^(—|-|–|pendiente|por definir|sin dato|undefined|null)?$/i;
+  /** Quién es el tercero de cada tipo: etiqueta del par y, si se repite, cuál aparición. */
+  const TERCEROS = [
+    [/^corte de obra/i,                   ['Contratista']],
+    [/^contrato/i,                        ['CONTRATISTA', 'Contratista']],
+    [/^otros[ií]/i,                       ['Contratista']],
+    [/^devoluci[oó]n/i,                   ['Contratista']],
+    [/^memorias del corte/i,              ['Contratista']],
+    [/^salida de almac/i,                 ['Solicitante', 'Frente de trabajo']],
+    [/^solicitud de pedido/i,             ['Solicitante']],
+    [/^causaci[oó]n/i,                    [['Razón social', 2]]],
+    [/^documento de cobro/i,              ['Nombre o razón social']],
+    [/^(cuadro )?comparativo/i,           ['Objeto de la compra']],
+    [/^memorando/i,                       [['Nombre', 2], 'Empresa']],
+    [/^(remisi[oó]n|resumen para pagos)/i, ['Dirigido a']],
+    [/^liquidaci[oó]n/i,                  [['Nombre', 1]]],
+    [/^(n[oó]mina|comprobante de pago)/i, ['Trabajador']],
+    [/^permiso de salida/i,               ['Nombre y apellidos']],
+    [/^capacitaci[oó]n/i,                 ['Instructor']],
+    [/^ficha de proveedor/i,              ['Razón social']],
+    [/^comprobante contable/i,            ['Tercero']],
+    [/^bit[aá]cora/i,                     ['Registró']],
+    [/^comit[eé]/i,                       ['Lugar']]
+  ];
+  const CONSEC = /\b[A-Z]{1,5}-\d{1,6}\b/;
+  function texto(v){ return (v === null || v === undefined || typeof v === 'object') ? '' : String(v).replace(/\s+/g, ' ').trim(); }
+  function sinAcentos(t){ return String(t||'').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim(); }
+  /** Valor del par «etiqueta» (n-ésima aparición) en los bloques clave/valor del documento. */
+  function valorPar(cfg, etiqueta, n){
+    let vistos = 0;
+    for (const b of (cfg.bloques || [])){
+      if (!b || b.t !== 'kv' || !Array.isArray(b.pares)) continue;
+      for (const par of b.pares){
+        if (!Array.isArray(par) || par[0] !== etiqueta) continue;
+        vistos++;
+        if (vistos === (n || 1)){ const v = texto(par[1]); return VACIOS.test(v) ? '' : v; }
+      }
+    }
+    return '';
+  }
+  /** Corta en una palabra completa y quita puntos y espacios finales (Windows no los admite al final). */
+  function corto(t, max){
+    t = limpiar(t);
+    if (t.length > max){ const c = t.slice(0, max + 1); const i = c.lastIndexOf(' '); t = (i > max * 0.6 ? c.slice(0, i) : t.slice(0, max)); }
+    return t.replace(/[\s,.;:-]+$/, '');
+  }
+  /** «2026-11-27» → «27112026». */
+  function fechaDe(iso){ const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso||'')); return m ? m[3] + m[2] + m[1] : ''; }
+  function tipoDe(cfg){
+    const a = cfg.archivo || {};
+    let t = texto(a.tipo) || texto(cfg.documento);
+    if (!t){
+      t = texto(cfg.titulo).split(/\s+[—–]\s+|\s+N\.?\s?°/)[0];
+      t = t.charAt(0).toUpperCase() + t.slice(1).toLowerCase();
+    }
+    t = t.replace(/^SG-SST\s*·\s*/i, '').replace(CONSEC, '').split(/\s+·\s+/)[0];
+    return t.replace(/\s+/g, ' ').trim();
+  }
+  function consecutivoDe(cfg){
+    const a = cfg.archivo || {};
+    if (texto(a.consecutivo)) return texto(a.consecutivo);
+    const kv = valorPar(cfg, 'Consecutivo', 1);
+    if (kv && CONSEC.test(kv)) return kv.match(CONSEC)[0];
+    for (const t of [cfg.documento, cfg.titulo, cfg.nombre]){
+      const m = CONSEC.exec(texto(t));
+      if (m) return m[0];
+    }
+    return kv;
+  }
+  function terceroDe(cfg, tipo){
+    const a = cfg.archivo || {};
+    if (texto(a.tercero)) return texto(a.tercero);
+    const regla = TERCEROS.find(r => r[0].test(tipo));
+    if (!regla) return '';
+    for (const e of regla[1]){
+      const v = Array.isArray(e) ? valorPar(cfg, e[0], e[1]) : valorPar(cfg, e, 1);
+      if (v) return v;
+    }
+    return '';
+  }
+  /** Lo que va al final del nombre: ['Tipo Consecutivo', 'Tercero'], sin partes vacías. */
+  function finalDoc(cfg, pestana){
+    if (!cfg || typeof cfg !== 'object') return [];
+    const tipo = tipoDe(cfg);
+    const consec = consecutivoDe(cfg);
+    let cabeza = tipo;
+    if (tipo && pestana && sinAcentos(tipo) === sinAcentos(pestana)) cabeza = '';   // no repetir la pestaña
+    cabeza = corto([cabeza, consec].filter(Boolean).join(' '), 60);
+    const terc = corto(terceroDe(cfg, tipo), 50);
+    return [cabeza, terc].filter(Boolean);
+  }
+
+  /** Nombre completo. `extra` fuerza la pestaña; `cfg` es el documento que se va a guardar. */
+  function componer(extra, cfg){
     const partes = ['ARKEN CONTROL', fecha(), limpiar(moduloActual())];
     const pes = limpiar(extra !== undefined ? extra : pestanaActual());
     if (pes) partes.push(pes);
+    try { finalDoc(cfg, pes).forEach(x => partes.push(x)); } catch(e){}
     return partes.filter(Boolean).join('-');
   }
 
-  return { componer, fecha, moduloActual, pestanaActual };
+  return { componer, fecha, fechaDe, finalDoc, moduloActual, pestanaActual };
 })();
 
 
@@ -55914,7 +56012,7 @@ function docOtroSi(p, k, indice){
   return {
     nombre:'ARKEN_otrosi_' + k.consecutivo + '_' + (indice+1), pestana:'Contratos',
     titulo:'OTROSÍ N.º ' + (indice+1) + ' AL CONTRATO ' + k.consecutivo,
-    documento:'Otrosí', proyecto:p, orientacion:'p',
+    documento:'Otrosí', archivo:{ tipo:'Otrosí ' + (indice+1) }, proyecto:p, orientacion:'p',
     bloques:[
       { t:'kv', cols:2, pares:[
         ['Contrato', k.consecutivo], ['Fecha del contrato', fmtFecha(k.fecha)],
@@ -62021,9 +62119,10 @@ adPUC = function(c){
    segunda fórmula— y cada indicador se calcula aislado: si un dato falta,
    ese indicador muestra «—» y el resto del tablero sigue en pie.
    ════════════════════════════════════════════════════════════════════════ */
-const ARKEN_VERSION = '18.2.0';
+const ARKEN_VERSION = '18.3.0';
 const ARKEN_VERSION_FECHA = '2026-11-08';
 const HISTORIAL_VERSIONES = [
+  ['18.3.0', '2026-11-28', 'Los archivos PDF terminan con el tipo de documento, su consecutivo y el proveedor, contratista o persona del documento, por ejemplo «…-Corte de obra CO-0007-Mampostería Andina SAS». Si un dato falta, esa parte se omite.'],
   ['18.2.0', '2026-11-28', 'Datos entre equipos con Firebase de Google: el computador y los celulares comparten los datos por Cloud Firestore, cada persona entra con su correo de Firebase y sólo los correos autorizados por el dueño pueden leer o escribir (reglas de seguridad incluidas). Los datos siguen viajando cifrados con AES-256: Firebase no los puede leer. El servicio de Google Drive sigue disponible.'],
   ['18.1.0', '2026-11-26', 'Pestañas con un tono suave propio y un punto de color para reconocerlas de un vistazo. Corrección de ortografía con clic derecho: sugerencias, Agregar al diccionario, Cortar, Copiar y Pegar (app de escritorio). El micrófono del dictado aparece fuera del campo y ya no tapa el texto.'],
   ['18.0.1', '2026-11-25', 'Resumen para pagos: el valor de cada documento es el neto a pagar, con la amortización del anticipo y las retenciones descontadas, igual que en Envío de documentos.'],
@@ -73218,7 +73317,7 @@ function autorizar() {
     if (!Documentos.hayAutoTable()) return null;
     try {
       if (typeof NombreArchivo !== 'undefined')
-        cfgDoc = Object.assign({}, cfgDoc, { nombre: NombreArchivo.componer(cfgDoc.pestana) });
+        cfgDoc = Object.assign({}, cfgDoc, { nombre: NombreArchivo.componer(cfgDoc.pestana, cfgDoc) });
     } catch(e){}
     const doc = Documentos.generarPDF(cfgDoc);
     return { nombre: (cfgDoc.nombre || 'ARKEN_documento') + '.pdf', tipo:'application/pdf',
