@@ -72,6 +72,20 @@ El APK se firma siempre con la misma clave. Si la firma cambiara, Android obliga
 
 ## iPhone y iPad
 
+### Lo recomendado: la app web (PC, iPhone y Android, sin tienda ni firma)
+
+1. Abra **https://aboteroproyectos.github.io/arken/**. En el iPhone, con **Safari**: **Compartir › Agregar a pantalla de inicio**. En Android, con Chrome: **⋮ › Agregar a pantalla principal**. En el PC, con Chrome o Edge: el ícono **Instalar** de la barra de dirección.
+2. Abra ARKEN CONTROL desde el ícono nuevo. Funciona a pantalla completa y **sin internet**.
+3. Para traer los datos de la empresa, en la pantalla de ingreso use **☁ Unir este equipo** con el código de «Vincular otro equipo» (Firebase), o **Restaurar respaldo**.
+
+**Se actualiza sola.** Cada vez que cambia `programa/ARKEN_CONTROL.html` en `main`, el flujo «Publicar ARKEN CONTROL para iPhone» lo publica. La próxima vez que la app abra con internet descarga la versión nueva; si estaba en uso, muestra un aviso «Actualizar». Los datos del equipo se conservan.
+
+No borre los datos de Safari o Chrome para ese sitio: eso borra también los datos de la app.
+
+Para probarla en un computador: `npm run iphone && node pruebas/iphone.mjs`.
+
+### Otras vías (app nativa)
+
 Apple no permite instalar apps sin firma. Hay tres caminos:
 
 - **Cuenta de Apple Developer** (de pago, anual): permite instalar por TestFlight o publicar en el App Store. Con la cuenta se agrega la firma a la compilación.
