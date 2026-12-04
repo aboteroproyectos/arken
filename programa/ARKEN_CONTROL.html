@@ -2034,6 +2034,10 @@ div.tabs > button.tab:nth-child(6n+6){ --tt:74,128,124; }
 @media print{ div.tabs > button.tab{ background:none !important; box-shadow:none !important; } }
 @media (prefers-reduced-motion:reduce){ div.tabs > button.tab, div.tabs > button.tab::before{ transition:none; } }
 </style>
+<style id="v18-4-resumen-pagos">
+.doc-view tr.subtotal td{ font-weight:700; background:#F0EDE6; }
+.doc-view tr.cierre td{ font-weight:700; background:#E2E8E2; }
+</style>
 </head>
 <body>
 
@@ -62119,9 +62123,10 @@ adPUC = function(c){
    segunda fórmula— y cada indicador se calcula aislado: si un dato falta,
    ese indicador muestra «—» y el resto del tablero sigue en pie.
    ════════════════════════════════════════════════════════════════════════ */
-const ARKEN_VERSION = '18.3.0';
+const ARKEN_VERSION = '18.4.0';
 const ARKEN_VERSION_FECHA = '2026-11-08';
 const HISTORIAL_VERSIONES = [
+  ['18.4.0', '2026-12-04', 'Resumen para pagos: cada contratista o proveedor tiene su total a pagar, aunque tenga un solo documento. Si un beneficiario queda en negativo se muestra como saldo a favor que no se gira, y el total general es exactamente lo que hay que transferir.'],
   ['18.3.0', '2026-11-28', 'Los archivos PDF terminan con el tipo de documento, su consecutivo y el proveedor, contratista o persona del documento, por ejemplo «…-Corte de obra CO-0007-Mampostería Andina SAS». Si un dato falta, esa parte se omite.'],
   ['18.2.0', '2026-11-28', 'Datos entre equipos con Firebase de Google: el computador y los celulares comparten los datos por Cloud Firestore, cada persona entra con su correo de Firebase y sólo los correos autorizados por el dueño pueden leer o escribir (reglas de seguridad incluidas). Los datos siguen viajando cifrados con AES-256: Firebase no los puede leer. El servicio de Google Drive sigue disponible.'],
   ['18.1.0', '2026-11-26', 'Pestañas con un tono suave propio y un punto de color para reconocerlas de un vistazo. Corrección de ortografía con clic derecho: sugerencias, Agregar al diccionario, Cortar, Copiar y Pegar (app de escritorio). El micrófono del dictado aparece fuera del campo y ya no tapa el texto.'],
@@ -75306,6 +75311,15 @@ function itemsResumenPagos(p){
 }
 
 /** Arma el documento (bloques) a partir de la foto guardada de un resumen. */
+/** Giros de un resumen: por beneficiario, lo que se transfiere y los saldos a favor del contratante. */
+function girosResumenPagos(items){
+  const g = new Map();
+  items.forEach(x => g.set(x.idProv, redondear((g.get(x.idProv) || 0) + Number(x.total || 0))));
+  let girar = 0, aFavor = 0, nFavor = 0;
+  g.forEach(v => { if (v > 0) girar += v; else if (v < 0){ aFavor += -v; nFavor++; } });
+  return { girar: redondear(girar), aFavor: redondear(aFavor), nFavor, suma: redondear(girar - aFavor) };
+}
+
 function docResumenPagos(p, r){
   const grupos = new Map();
   r.items.forEach(x => {
@@ -75321,40 +75335,60 @@ function docResumenPagos(p, r){
   lista.forEach(g => {
     g.filas.sort((a,b) => String(a.fecha).localeCompare(String(b.fecha)));
     g.filas.forEach(x => body.push([x.prov, x.ident || '—', x.cuenta || 'SIN CUENTA REGISTRADA', x.tipo, x.num || '—', fmtFecha(x.fecha), der(x.total)]));
-    if (g.filas.length > 1){
-      const f = [{ content:'TOTAL ' + g.prov + ' — ' + g.filas.length + ' documentos', colSpan:6, styles:{ fontStyle:'bold', fillColor:gris } },
+    {
+      // Toda fila de beneficiario lleva su total, aunque tenga un solo documento.
+      const n = g.filas.length, docs = n + (n === 1 ? ' documento' : ' documentos');
+      const rotulo = g.total > 0 ? 'TOTAL A PAGAR A ' + g.prov + ' — ' + docs
+        : g.total < 0 ? 'SALDO A FAVOR — NO SE GIRA · ' + g.prov + ' — ' + docs
+        : 'SIN VALOR A GIRAR · ' + g.prov + ' — ' + docs;
+      const f = [{ content:rotulo, colSpan:6, styles:{ fontStyle:'bold', fillColor:gris } },
                  { content:money(g.total), styles:{ halign:'right', fontStyle:'bold', fillColor:gris } }];
       f._clase = 'subtotal';
       body.push(f);
     }
   });
-  const sinCuenta = lista.filter(g => !g.cuentas.size).length;
-  const variasCuentas = lista.filter(g => g.cuentas.size > 1).length;
+  const giran = lista.filter(g => g.total > 0), favor = lista.filter(g => g.total < 0);
+  const G = girosResumenPagos(r.items);
+  const sinCuenta = giran.filter(g => !g.cuentas.size).length;
+  const variasCuentas = giran.filter(g => g.cuentas.size > 1).length;
+  const bold = { fontStyle:'bold' }, boldDer = { halign:'right', fontStyle:'bold' };
+  const pieDetalle = G.aFavor
+    ? [[{ content:'Suma de los documentos', colSpan:6 }, { content:money(G.suma), styles:{ halign:'right' } }],
+       [{ content:'Más: saldos a favor que no se giran (' + G.nFavor + ' beneficiario' + (G.nFavor === 1 ? '' : 's') + ')', colSpan:6 }, { content:money(G.aFavor), styles:{ halign:'right' } }],
+       [{ content:'TOTAL A GIRAR', colSpan:6, styles:bold }, { content:money(G.girar), styles:boldDer }]]
+    : [[{ content:'TOTAL A PAGAR', colSpan:6, styles:bold }, { content:money(G.girar), styles:boldDer }]];
   return {
     nombre:'ARKEN_resumen_pagos_' + r.consecutivo, titulo:'RESUMEN PARA PAGOS', documento:'Resumen para pagos',
     proyecto:p, orientacion:'l',
     bloques:[
       { t:'kv', cols:3, pares:[['Consecutivo', r.consecutivo], ['Fecha', fmtFecha(r.fecha)], ['Proyecto', p.nombre + (p.codigo ? ' · ' + p.codigo : '')],
         ['Dirigido a', r.para || '—'], ['Asunto', r.asunto || '—'], ['Elaboró', r.nombreUsuario || r.usuario || '—'],
-        ['Documentos', String(r.items.length)], ['Beneficiarios', String(lista.length)], ['Total a pagar', money(r.total)]] },
+        ['Documentos', String(r.items.length)], ['Beneficiarios', String(giran.length) + (favor.length ? ' (+' + favor.length + ' con saldo a favor)' : '')], ['Total a pagar', money(G.girar)]] },
       { t:'texto', txt:'Relacionamos los documentos de pago y cortes de obra del proyecto ' + p.nombre +
-        ' para que se gestionen los pagos. El valor de cada línea es el neto a pagar del documento (con retenciones y amortización de anticipo descontadas); cuando un beneficiario tiene varios documentos se indica el total a girarle.' },
+        ' para que se gestionen los pagos. El valor de cada línea es el neto a pagar del documento (con retenciones y amortización de anticipo descontadas); cada beneficiario tiene su fila de total a girarle, aunque tenga un solo documento.' },
       { t:'sec', txt:'Detalle por documento' },
       { t:'tabla', tam:7.4,
         head:[['Proveedor / contratista', 'Identificación', 'Cuenta bancaria', 'Tipo', 'Número', 'Fecha', { content:'Total a pagar', styles:{ halign:'right' } }]],
         anchos:{ 6:{ halign:'right' } },
-        body: body.length ? body : [[{ content:'Sin documentos.', colSpan:7 }]],
-        foot:[[{ content:'TOTAL A PAGAR', colSpan:6, styles:{ fontStyle:'bold' } }, { content:money(r.total), styles:{ halign:'right', fontStyle:'bold' } }]] },
+        body: body.length ? body.concat(pieDetalle.map(f => { const z = f.map(c => Object.assign({}, c, { styles: Object.assign({ fillColor:[226,232,226] }, c.styles || {}) })); z._clase = 'cierre'; return z; })) : [[{ content:'Sin documentos.', colSpan:7 }]],
+        foot: null },
       { t:'sec', txt:'Giros por beneficiario' },
       { t:'tabla', tam:7.6,
         head:[['#', 'Beneficiario', 'Identificación', 'Cuenta bancaria', 'Documentos', { content:'Valor a girar', styles:{ halign:'right' } }]],
         anchos:{ 0:{ cellWidth:10 }, 5:{ halign:'right' } },
-        body: lista.map((g,i) => [String(i+1), g.prov, g.ident || '—', g.cuentas.size ? [...g.cuentas].join(' / ') : 'SIN CUENTA REGISTRADA',
-          g.filas.map(x => x.num || '—').join(', '), der(g.total)]),
-        foot:[[{ content:'TOTAL', colSpan:5, styles:{ fontStyle:'bold' } }, { content:money(r.total), styles:{ halign:'right', fontStyle:'bold' } }]] },
+        body: giran.length ? giran.map((g,i) => [String(i+1), g.prov, g.ident || '—', g.cuentas.size ? [...g.cuentas].join(' / ') : 'SIN CUENTA REGISTRADA',
+          g.filas.map(x => x.num || '—').join(', '), der(g.total)]) : [[{ content:'Ningún beneficiario tiene valor a girar.', colSpan:6 }]],
+        foot:[[{ content:'TOTAL A GIRAR', colSpan:5, styles:bold }, { content:money(G.girar), styles:boldDer }]] },
+      favor.length ? { t:'sec', txt:'Saldos a favor del contratante — no se giran' } : null,
+      favor.length ? { t:'tabla', tam:7.6,
+        head:[['Beneficiario', 'Identificación', 'Documentos', { content:'Saldo a favor', styles:{ halign:'right' } }]],
+        anchos:{ 3:{ halign:'right' } },
+        body: favor.map(g => [g.prov, g.ident || '—', g.filas.map(x => x.num || '—').join(', '), der(-g.total)]),
+        foot:[[{ content:'TOTAL SALDOS A FAVOR', colSpan:3, styles:bold }, { content:money(G.aFavor), styles:boldDer }]] } : null,
       (sinCuenta || variasCuentas) ? { t:'nota', txt:(sinCuenta ? sinCuenta + ' beneficiario(s) sin cuenta bancaria registrada: solicítela antes de girar. ' : '') +
         (variasCuentas ? variasCuentas + ' beneficiario(s) con más de una cuenta según el contrato: verifique a cuál girar.' : '') } : null,
-      r.items.some(x => x.total < 0) ? { t:'nota', txt:'Un valor negativo indica que las deducciones del documento (retenido, retenciones, amortización de anticipo u otras) superan su valor: no hay nada que girar por él y ese saldo se descuenta del total del beneficiario.' } : null,
+      r.items.some(x => x.total < 0) ? { t:'nota', txt:'Un valor negativo indica que las deducciones del documento (retenido, retenciones, amortización de anticipo u otras) superan su valor y se descuenta de los demás documentos del mismo beneficiario. ' +
+        'Si el beneficiario queda en negativo, no se le gira nada: ese saldo es a favor del contratante, se descuenta en un pago posterior y no entra en el total a girar.' } : null,
       r.observaciones ? { t:'texto', txt:'Observaciones: ' + r.observaciones, gris:true, tam:8 } : null,
       { t:'firmas', firmas:[{ n:'Elaboró' }, { n:'Aprobó' }, { n:'Recibió', s:'Nombre, firma y fecha' }] }
     ].filter(Boolean)
@@ -75462,11 +75496,12 @@ function resumenPagos(p){
       }
       function suma(){
         const el = items.filter(x => sel.has(x.k));
-        const tot = el.reduce((t, x) => t + x.total, 0);
+        const G = girosResumenPagos(el), tot = G.girar;
         const benef = new Set(el.map(x => x.idProv)).size;
         const sinC = el.filter(x => !x.cuenta).length;
         q('#rpSuma').innerHTML = '<div class="alert ' + (sinC ? 'warn' : 'ok') + '"><div class="bd"><b>' + el.length + '</b> documento(s) seleccionados · <b>' + benef +
           '</b> beneficiario(s) · Total a pagar <b>' + money(tot) + '</b>' +
+          (G.aFavor ? '<br>' + G.nFavor + ' beneficiario(s) quedan con saldo a favor (' + money(G.aFavor) + '): no se giran.' : '') +
           (sinC ? '<br>' + sinC + ' sin cuenta bancaria registrada: complétela en la ficha del proveedor o en el contrato.' : '') + '</div></div>';
       }
       function pintaRegistro(){
@@ -75477,7 +75512,7 @@ function resumenPagos(p){
           '<th class="n">Documentos</th><th class="n">Total</th><th>Elaboró</th><th>Emisiones</th><th></th></tr></thead><tbody>' +
           (R.length ? R.map(r => '<tr><td class="mono"><b>' + esc(r.consecutivo) + '</b></td><td>' + fmtFecha(r.fecha) + '</td>' +
             '<td>' + esc(r.para || '—') + '<div class="muted small">' + esc(r.asunto || '') + '</div></td>' +
-            '<td class="n">' + r.items.length + '</td><td class="n">' + money(r.total) + '</td>' +
+            '<td class="n">' + r.items.length + '</td><td class="n">' + money(girosResumenPagos(r.items).girar) + '</td>' +
             '<td class="small">' + esc(r.nombreUsuario || r.usuario || '—') + '</td>' +
             '<td class="small">' + (r.emisiones||[]).map(e => esc(fmtSello(e.ts)) + ' · ' + esc(e.modo) + ' · ' + esc(e.usuario)).join('<br>') + '</td>' +
             '<td class="act"><button class="btn xs" data-rpv="' + r.id + '" type="button">Ver / reimprimir</button></td></tr>').join('')
