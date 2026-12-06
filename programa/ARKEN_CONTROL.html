@@ -21962,8 +21962,7 @@ const Store = (function(){
         backend = 'memoria';
         console.warn('Guardado en el navegador falló', err);
         if (typeof UI !== 'undefined'){
-          UI.bannerMemoria('No se pudo guardar en este navegador' + (err && err.message ? ' (' + String(err.message).slice(0, 120) + ')' : '') +
-            '. Exporte un respaldo ahora: Administración › Datos › Exportar respaldo.');
+          UI.bannerMemoria('El navegador no aceptó el último guardado. Exporte un respaldo ahora con el botón de abajo.');
           UI.marcaGuardado('memoria');
         }
         if (typeof reofrecerEnlacePorMemoria === 'function') reofrecerEnlacePorMemoria();
