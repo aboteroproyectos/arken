@@ -28,12 +28,10 @@ const LIBRERIAS = {
     'node_modules/jspdf-autotable/dist/jspdf.plugin.autotable.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js': 'node_modules/xlsx/dist/xlsx.full.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js': 'node_modules/html2canvas/dist/html2canvas.min.js',
-  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js': 'node_modules/pdfjs-dist/build/pdf.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.1.1/tesseract.min.js': 'node_modules/tesseract.js/dist/tesseract.min.js',
 };
 // Archivos de apoyo que no aparecen como <script> en el programa.
 const APOYO = {
-  'pdf.worker.min.js': 'node_modules/pdfjs-dist/build/pdf.worker.min.js',
   'capacitor.js': 'node_modules/@capacitor/core/dist/capacitor.js',
 };
 

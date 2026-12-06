@@ -58,17 +58,13 @@
   const ArkenApp = (window.ArkenApp = { plataforma, movil: MOVIL });
 
   /* ─────────────────────────  LECTOR DE PDF SIN INTERNET  ─────────────────────────
-     El programa apunta el trabajador de pdf.js a cdnjs. En la app se usa la copia
-     local, aunque el programa vuelva a asignar la dirección. */
-  intentar(() => {
-    if (!window.pdfjsLib || !pdfjsLib.GlobalWorkerOptions) return;
-    const local = new URL('vendor/pdf.worker.min.js', document.baseURI).href;
-    Object.defineProperty(pdfjsLib.GlobalWorkerOptions, 'workerSrc', {
-      get: () => local,
-      set: () => {},
-      configurable: true,
-    });
-  });
+     Desde la 18.5 el programa trae pdf.js y su trabajador incrustados (sin internet), y
+     pdf.js carga como módulo: ya no hay copia local que fijar. */
+  function lectorPDF() {
+    // LibsLector.pdf() deja listo el trabajador incrustado antes de abrir el documento
+    if (typeof LibsLector !== 'undefined' && LibsLector.pdf) return LibsLector.pdf();
+    return window.pdfjsLib;
+  }
 
   /* ─────────────────────────  ARCHIVOS DEL CELULAR  ───────────────────────── */
   const DIR_INTERNO = 'LIBRARY'; // iOS: Library (no visible, entra en la copia de iCloud) · Android: archivos de la app
@@ -220,6 +216,9 @@
     IDBObjectStore.prototype.put = function (valor, clave) {
       const req = putOriginal.apply(this, arguments);
       try {
+        // 18.5: con datos grandes la clave principal sólo lleva el índice de trozos; el texto completo
+        // llega por ArkenApp.copiaGrande y no debe pisarse la copia con el índice.
+        const esIndice = typeof valor === 'string' && valor.indexOf('{"arkenTrozos":') === 0;
         if (clave === CLAVE_ESTADO && this.name === 'estado' && typeof valor === 'string') {
           const m = valor.slice(0, 400).match(/"actualizado":(\d+)/);
           const actualizado = m ? Number(m[1]) : Date.now();
@@ -235,7 +234,7 @@
             tx.addEventListener('error', res);
             tx.addEventListener('abort', res);
           });
-          Espejo.programar(valor, actualizado);
+          if (!esIndice) Espejo.programar(valor, actualizado);
         }
       } catch (e) {
         registrar('no se pudo seguir el guardado', e);
@@ -254,6 +253,8 @@
     await Espejo.volcar();
   }
   ArkenApp.guardarTodo = guardarTodo;
+  /** 18.5: el programa entrega aquí el texto completo cuando lo guarda en trozos. */
+  ArkenApp.copiaGrande = (texto, actualizado) => Espejo.programar(String(texto), Number(actualizado) || Date.now());
 
   /* ─────────────────────────  ENTREGA DE ARCHIVOS (CELULAR)  ───────────────────────── */
   const blobsPorURL = new Map();
@@ -667,7 +668,7 @@
 
   async function pintarPDF(cuerpo, blob) {
     const datos = new Uint8Array(await blob.arrayBuffer());
-    const pdf = await pdfjsLib.getDocument({ data: datos }).promise;
+    const pdf = await lectorPDF().getDocument({ data: datos, isEvalSupported: false }).promise;
     const ancho = Math.max(260, cuerpo.clientWidth - 20);
     const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     const dibujar = async (caja) => {
