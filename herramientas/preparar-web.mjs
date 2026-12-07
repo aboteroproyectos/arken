@@ -80,14 +80,21 @@ if (desconocidas.length) {
 }
 const externos = html.match(/<(script|link)\b[^>]*\s(src|href)="https?:\/\/[^"]*"[^>]*>/g);
 if (externos) fallar('El programa carga recursos de internet que la app no puede servir:\n  ' + externos.join('\n  '));
-if (ultimaLibreria < 0) fallar('No se encontraron las etiquetas <script> de las librerías.');
+// Desde la 19.0 las librerías van dentro del programa (<script data-lib="…">): no hay nada que cambiar.
+const reIncrustadas = /<script data-lib="[^"]+">[\s\S]*?<\/script>/g;
+const incrustadas = [...html.matchAll(reIncrustadas)];
+if (ultimaLibreria < 0 && !incrustadas.length) fallar('No se encontraron las etiquetas <script> de las librerías.');
 
 // 3 · Capa de la app: se carga después de las librerías y antes del programa
-const reUltimaLibreria = /(<script src="vendor\/[^"]+" data-cdn="[^"]+"><\/script>)(?![\s\S]*<script src="vendor\/)/;
-html = html.replace(
-  reUltimaLibreria,
-  '$1\n<script src="vendor/capacitor.js" data-arken-app></script>\n<script src="app/arken-app.js" data-arken-app></script>',
-);
+const capa = '\n<script src="vendor/capacitor.js" data-arken-app></script>\n<script src="app/arken-app.js" data-arken-app></script>';
+if (ultimaLibreria >= 0) {
+  const reUltimaLibreria = /(<script src="vendor\/[^"]+" data-cdn="[^"]+"><\/script>)(?![\s\S]*<script src="vendor\/)/;
+  html = html.replace(reUltimaLibreria, '$1' + capa);
+} else {
+  const ultima = incrustadas[incrustadas.length - 1];
+  const fin = ultima.index + ultima[0].length;
+  html = html.slice(0, fin) + capa + html.slice(fin);
+}
 if (!html.includes('</head>')) fallar('El programa no tiene </head>.');
 html = html.replace('</head>', '<link rel="stylesheet" href="app/arken-app.css" data-arken-app>\n</head>');
 
