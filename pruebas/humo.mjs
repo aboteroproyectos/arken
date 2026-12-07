@@ -261,7 +261,9 @@ try {
     ok(copia.escrituras > 0 && JSON.parse(copia.texto).meta.app === 'ARKEN CONTROL', 'copia interna guardada');
     const plantilla = await pagina.evaluate(() => Documentos.componerArchivo());
     ok(
-      plantilla.includes('src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"') &&
+      // Hasta la 18.x las librerías venían de cdnjs; desde la 19.0 van dentro del programa.
+      (plantilla.includes('src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"') ||
+        plantilla.includes('<script data-lib="jspdf.umd.min.js">')) &&
         !plantilla.includes('data-arken-app') &&
         !plantilla.includes('vendor/'),
       'la copia HTML que guarda la app funciona en cualquier navegador',
