@@ -1,7 +1,7 @@
 {
   "name": "arken-control",
   "productName": "ARKEN CONTROL",
-  "version": "18.4.0",
+  "version": "18.5.0",
   "description": "ARKEN CONTROL · Sistema integral para el control de obra, empaquetado para Android, iOS, Windows y macOS.",
   "private": true,
   "main": "electron/main.cjs",
@@ -33,12 +33,11 @@
   "devDependencies": {
     "@capacitor/assets": "^3.0.5",
     "@capacitor/cli": "^8.5.2",
-    "electron": "^44.4.5",
-    "electron-builder": "^26.15.3",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
     "html2canvas": "1.4.1",
     "jspdf": "2.5.1",
     "jspdf-autotable": "3.8.2",
-    "pdfjs-dist": "3.11.174",
     "playwright-core": "^1.63.0",
     "xlsx": "0.18.5"
   },

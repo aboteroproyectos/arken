@@ -234,7 +234,8 @@ async function modo(nombre, preparar) {
   await abrir(pagina);
   await ingresar(pagina, 'admin', 'arken', 'prueba123');
   ok(true, 'ingreso con admin, cambio obligatorio de contraseña y sistema abierto');
-  const worker = await pagina.evaluate(() => (window.pdfjsLib ? pdfjsLib.GlobalWorkerOptions.workerSrc : ''));
+  await pagina.waitForFunction(() => !!window.pdfjsLib, null, { timeout: 30000 });
+  const worker = await pagina.evaluate(() => LibsLector.pdf().GlobalWorkerOptions.workerSrc);
   return { contexto, pagina, errores, extra, worker };
 }
 
@@ -254,7 +255,7 @@ try {
       await ctx.addInitScript(simularEscritorio);
       return puenteEscritorio(ctx);
     });
-    ok(worker.endsWith('/vendor/pdf.worker.min.js'), 'el lector de PDF usa la copia local');
+    ok(worker.startsWith('blob:'), 'el lector de PDF usa el trabajador incrustado (sin internet)');
     ok((await pagina.textContent('#btnGuardar')).trim() === 'Guardar copia', 'botón «Guardar copia» en la barra');
     await pagina.evaluate(() => window.ArkenApp.guardarTodo());
     ok(copia.escrituras > 0 && JSON.parse(copia.texto).meta.app === 'ARKEN CONTROL', 'copia interna guardada');
@@ -290,7 +291,7 @@ try {
       return puenteAndroid(ctx);
     });
     ok((await pagina.evaluate(() => window.ArkenApp && window.ArkenApp.movil)) === true, 'la capa de la app detecta el celular');
-    ok(worker.endsWith('/vendor/pdf.worker.min.js'), 'el lector de PDF usa la copia local');
+    ok(worker.startsWith('blob:'), 'el lector de PDF usa el trabajador incrustado (sin internet)');
 
     // Excel / respaldo: se entregan al menú Compartir
     await pagina.evaluate(() => UI.descargar('prueba.txt', 'hola', 'text/plain'));
