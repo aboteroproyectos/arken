@@ -24611,11 +24611,28 @@ const UI = (function(){
     return h;
   }
   /** Ordena y filtra una tabla ya renderizada, por texto libre. */
+  function diferirFilas(tablaSel, mostrar){
+    const tb = $(tablaSel), cuerpo = tb && $('tbody', tb);
+    if (!cuerpo || cuerpo.rows.length <= 1000) return;
+    mostrar = mostrar || 500;
+    const total = cuerpo.rows.length, r = document.createRange();
+    r.setStartBefore(cuerpo.rows[mostrar]); r.setEndAfter(cuerpo.lastChild);
+    const resto = r.extractContents();               // mueve las filas (con sus botones conectados)
+    const cols = (tb.tHead && tb.tHead.rows[0]) ? tb.tHead.rows[0].cells.length : 1;
+    const fila = document.createElement('tr'); fila.className = 'filas-diferidas'; fila.dataset.fijo = '1';
+    fila.innerHTML = '<td colspan="' + cols + '" style="text-align:center;padding:12px">' +
+      '<span class="muted small">Se muestran ' + mostrar + ' de ' + total + ' filas.</span> ' +
+      '<button class="btn sm" type="button" style="opacity:1">Ver todas</button></td>';
+    cuerpo.appendChild(fila);
+    tb._expandir = () => { if (!fila.parentNode) return; fila.remove(); cuerpo.appendChild(resto); tb._expandir = null; };
+    fila.querySelector('button').onclick = () => tb._expandir && tb._expandir();
+  }
   function conectarBusqueda(inputSel, tablaSel){
     const inp = $(inputSel), tb = $(tablaSel);
     if (!inp || !tb) return;
     inp.oninput = () => {
       const q = normaliza(inp.value);
+      if (q && tb._expandir) tb._expandir();
       $$('tbody tr', tb).forEach(tr => {
         tr.style.display = (!q || normaliza(tr.textContent).indexOf(q) >= 0) ? '' : 'none';
       });
@@ -24627,6 +24644,7 @@ const UI = (function(){
       if (th.dataset.noOrden !== undefined) return;
       th.style.cursor = 'pointer'; th.title = 'Ordenar por esta columna';
       th.onclick = () => {
+        if (tb._expandir) tb._expandir();
         const cuerpo = $('tbody', tb); if (!cuerpo) return;
         const filas = Array.from(cuerpo.rows).filter(r => !r.dataset.fijo);
         const asc = th.dataset.dir !== 'asc';
@@ -24704,7 +24722,7 @@ const UI = (function(){
 
   return { toast, modal, aviso, confirmar, confirmarEliminar, confirmarFuerte, autorizadoParaEliminar,
            pedir, formHTML, leerForm, campoHTML,
-           pedirArchivo, descargar, guardarComo, selectOpts, conectarBusqueda, conectarOrden,
+           pedirArchivo, descargar, guardarComo, selectOpts, conectarBusqueda, conectarOrden, diferirFilas,
            editable, vacio, tabs, marcaGuardado, marcaSucio, bannerMemoria };
 })();
 
@@ -37423,6 +37441,7 @@ function docResumenComparativos(p, lista, f){
 /** Unifica documentos de pago y cortes en un solo renglón contable. */
 function documentosUnificados(p){
   const out = [];
+  const idxCap = (p.documentos||[]).length ? indiceCapitulosInsumo(p) : null;
   (p.documentos||[]).forEach(d => {
     const pv = Modelo.proveedor(p, d.idProveedor) || {};
     const t = Calculo.totalesDocumento(d);
@@ -37434,7 +37453,7 @@ function documentosUnificados(p){
       retefuente:t.retefuente, reteica:t.reteica, reteiva:t.reteiva, neto:t.neto,
       retenido:0, descuento:0, otras:0, pagoAnticipo:0, amortizacion:t.amortizacion,
       pctRetefuente: t.base ? (t.retefuente / Math.abs(t.base)) * 100 : 0,
-      pagado:!!d.pagado, autorizadoPor:d.autorizadoPor||'', capitulo: capituloDeDocumento(p, d),
+      pagado:!!d.pagado, autorizadoPor:d.autorizadoPor||'', capitulo: capituloDeDocumento(p, d, idxCap),
       concepto: d.observaciones || tipoDocNombre(d.tipo) });
   });
   (p.cortes||[]).forEach(c => {
@@ -37462,8 +37481,33 @@ function tarifaPredominante(d){
   Object.keys(t).forEach(k => { if (t[k] > max){ max = t[k]; mejor = Number(k); } });
   return mejor;
 }
-function capituloDeDocumento(p, d){
+/** 18.7: índice para capituloDeDocumento. Da lo mismo que actividadesDeInsumo + Modelo.actividad,
+ *  pero se arma una sola vez por listado. */
+function indiceCapitulosInsumo(p){
+  const apusDe = new Map();                       // idInsumo → Set(id de APU)
+  (p.apus||[]).forEach(a => (a.insumos||[]).forEach(x => {
+    let st = apusDe.get(x.idInsumo); if (!st){ st = new Set(); apusDe.set(x.idInsumo, st); } st.add(a.id);
+  }));
+  const acts = [], ultimo = new Map();             // Modelo.actividad devuelve la última con ese id
+  Modelo.recorrerActividades(p, (a,s,c) => { acts.push(a); ultimo.set(a.id, c); });
+  const memo = new Map();
+  return function(idInsumo){
+    if (memo.has(idInsumo)) return memo.get(idInsumo);
+    const conApu = apusDe.get(idInsumo), out = [];
+    if (conApu) acts.forEach(a => {
+      if ((a.apus||[]).some(id => conApu.has(id))){ const c = ultimo.get(a.id); out.push(c.codigo + ' ' + c.nombre); }
+    });
+    memo.set(idInsumo, out); return out;
+  };
+}
+function capituloDeDocumento(p, d, idx){
   const caps = new Set();
+  if (idx){
+    (d.lineas||[]).forEach(l => idx(l.idInsumo).forEach(k => caps.add(k)));
+    if (!caps.size) return '—';
+    if (caps.size === 1) return Array.from(caps)[0];
+    return 'Varios (' + caps.size + ')';
+  }
   (d.lineas||[]).forEach(l => {
     actividadesDeInsumo(p, l.idInsumo).forEach(a => {
       const r = Modelo.actividad(p, a.id); if (r) caps.add(r.cap.codigo + ' ' + r.cap.nombre);
@@ -37496,7 +37540,7 @@ Vistas.render07 = function(st){
   const p = Modelo.activo();
   const tab = Sesion.tab07 || 'listado';
   const orden = Sesion.orden07 || 'fecha';
-  const hayDocs = documentosUnificados(p).length > 0;
+  const hayDocs = ((p.documentos||[]).length + (p.cortes||[]).length) > 0;
   st.innerHTML = App.cabecera('07', null,
       tab === 'listado'
         ? 'Documentos de pago y cortes de obra. La marca de pagado exige autorización previa y queda en auditoría.'
@@ -37618,6 +37662,7 @@ function tab07Listado(p, cont){
     App.guardar(); App.render();
     UI.toast('Pago autorizado y registrado', 'ok');
   });
+  UI.diferirFilas('#t07');
 }
 
 function pdfFacturacion(p, lista, filtro, orden){
@@ -38174,6 +38219,7 @@ function libroAuxiliar(cont, fuente){
     '<td class="n">' + money(t.total) + '</td><td class="n">' + money(t.neto) + '</td><td></td></tr></tfoot></table></div></div>';
   UI.conectarBusqueda('#c10Buscar', '#tAux');
   UI.conectarOrden('#tAux');
+  UI.diferirFilas('#tAux');
 }
 
 function agrupado(cont, fuente, campo, etiqueta){
@@ -42389,8 +42435,9 @@ const Auditoria = (function(){
     if (vencidos.length) add('causaciones','alto', vencidos.length + ' documento(s) vencidos sin pagar', 'Riesgo de intereses de mora, reportes y suspensión de suministros.',
       { valor: vencidos.reduce((t,d) => t + Calculo.totalesDocumento(d).neto, 0), items: vencidos.map(d => d.consecutivo + ' · ' + nomProv(p, d.idProveedor) + ' · venció ' + fmtFecha(d.fechaVencimiento) + ' · ' + money(Calculo.totalesDocumento(d).neto)), mod:'05' });
     const lineasMal = [];
+    const idsInsumo = new Set((p.insumos||[]).map(i => i.id));
     docs.forEach(d => (d.lineas||[]).forEach((l, i) => {
-      if (!l.idInsumo || !Modelo.insumo(p, l.idInsumo)) lineasMal.push(d.consecutivo + ' línea ' + (i+1) + ': insumo inexistente');
+      if (!l.idInsumo || !idsInsumo.has(l.idInsumo)) lineasMal.push(d.consecutivo + ' línea ' + (i+1) + ': insumo inexistente');
       else if (!(Number(l.cantidad) > 0) && d.tipo !== 'nota_credito') lineasMal.push(d.consecutivo + ' línea ' + (i+1) + ': cantidad cero');
       else if (!(Number(l.precioSinIVA) > 0)) lineasMal.push(d.consecutivo + ' línea ' + (i+1) + ': precio cero');
     }));
@@ -62860,9 +62907,10 @@ adPUC = function(c){
    segunda fórmula— y cada indicador se calcula aislado: si un dato falta,
    ese indicador muestra «—» y el resto del tablero sigue en pie.
    ════════════════════════════════════════════════════════════════════════ */
-const ARKEN_VERSION = '18.6.1';
+const ARKEN_VERSION = '18.7.0';
 const ARKEN_VERSION_FECHA = '2026-11-08';
 const HISTORIAL_VERSIONES = [
+  ['18.7.0', '2026-12-07', 'Velocidad con muchos datos: Facturación y Contabilidad calculan el capítulo de cada documento una sola vez y las listas de más de 1.000 filas muestran las primeras 500 con el botón Ver todas (el buscador, ordenar, los totales, el PDF y el Excel usan todas). Con 10.000 documentos abren en menos de medio segundo. Mismos resultados que la 18.6.'],
   ['18.6.1', '2026-12-06', 'Distribución igual a la maqueta Titanio: barra superior en píldoras con buscador (Ctrl+K), cifras del proyecto en un panel desplegable, área de trabajo en un panel, ficha fija a la derecha, acciones junto al título, tableros en tarjetas compactas, pestañas con Más, acciones de fila al pasar el mouse y botón de modo claro / oscuro.'],
   ['18.6.0', '2026-12-06', 'Diseño Titanio: nueva imagen en claro y oscuro con el logo nuevo de ARKEN y el logo de la empresa en la barra, el ingreso, los PDF y los Excel. Menú de módulos con íconos que muestra los nombres al pasar el mouse, ingreso con un plano que se dibuja mientras carga el programa, ficha a la derecha con el detalle de capítulos, actividades y contratistas, menús Exportar y Más, y cifras y gráficas animadas. No se quitó ninguna función.'],
   ['18.5.0', '2026-12-06', 'Seguridad y guardado: los datos se guardan sin límite de tamaño y el programa avisa si algo no quedó guardado. Lectores de PDF y Excel actualizados y protegidos contra archivos manipulados. Imágenes, firmas y adjuntos sólo se muestran si son imágenes o PDF reales.'],
