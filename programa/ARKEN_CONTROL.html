@@ -63772,9 +63772,10 @@ adPUC = function(c){
    segunda fórmula— y cada indicador se calcula aislado: si un dato falta,
    ese indicador muestra «—» y el resto del tablero sigue en pie.
    ════════════════════════════════════════════════════════════════════════ */
-const ARKEN_VERSION = '19.2.0';
+const ARKEN_VERSION = '19.2.1';
 const ARKEN_VERSION_FECHA = '2026-11-08';
 const HISTORIAL_VERSIONES = [
+  ['19.2.1', '2026-12-08', 'Corrige los botones de la barra superior: la barra se reacomodaba sin parar y los clics no llegaban.'],
   ['19.2.0', '2026-12-08', 'El APU abierto desde una actividad muestra, por insumo, la cantidad en la actividad, la cantidad causada por salidas de almacén y cortes de obra y la que falta, con el costo causado a su precio real y el costo proyectado.'],
   ['19.1.0', '2026-12-08', 'Tipo de contrato con el cliente en la ficha del proyecto (todo costo, precios unitarios, administración delegada u otro), con su control en 03 › Ingresos: lo causado, lo cobrado y lo que falta por cobrar, y el documento de cobro sugerido. Barra superior en tres grupos, cifras dentro de su botón, engranaje de configuración y luna / sol para el modo.'],
   ['19.0.0', '2026-12-07', 'Blindaje: las librerías de PDF, Excel e imágenes van dentro del programa (no se bajan de internet) y jsPDF pasa a la 4.2.1; contraseñas con PBKDF2 (se convierten solas al entrar); el bloqueo por 5 intentos fallidos se mantiene al recargar; la clave del correo vinculado no sale en el respaldo JSON; política de contenido básica.'],
@@ -77784,12 +77785,15 @@ const GRUPOS_BARRA = [
 ];
 function agruparBarra(tb){
   const acts = $1('.topbar-actions', tb); if (!acts) return;
-  GRUPOS_BARRA.forEach(([cls, ids]) => {
+  const gs = GRUPOS_BARRA.map(([cls, ids]) => {
     let g = $1('.' + cls, acts);
     if (!g){ g = document.createElement('div'); g.className = 'ti-grp ' + cls; g.setAttribute('role', 'group'); acts.appendChild(g); }
     ids.forEach(id => { const b = document.getElementById(id); if (b && b.parentNode !== g) g.appendChild(b); });
-    if (g.parentNode !== acts || g !== acts.lastElementChild) acts.appendChild(g);
+    return g;
   });
+  // Sólo se reordena si hace falta: mover los grupos en cada pasada hacía que se perdieran los clics.
+  const enOrden = gs.every((g, i) => g.parentNode === acts && (i === gs.length - 1 ? g === acts.lastElementChild : g.nextElementSibling === gs[i + 1]));
+  if (!enOrden) gs.forEach(g => acts.appendChild(g));
   const t = document.getElementById('tiTema');
   if (t){ const k = document.documentElement.dataset.tema === 'oscuro' ? 'sol' : 'luna'; if (t.dataset.ico !== k){ t.dataset.ico = k; t.innerHTML = ic(k); } }
   const nube = document.getElementById('tbNube');
