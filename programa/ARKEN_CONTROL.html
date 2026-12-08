@@ -2637,6 +2637,33 @@ html.ti .toolbar > select:not([multiple]){ flex:0 0 auto !important; width:auto 
 .ti-pie img{ width:10px; height:10px; vertical-align:-1px; margin-right:5px; }
 
 </style>
+<style id="v19-1-barra">
+/* 19.1 · Barra superior en tres grupos y cifras dentro de su recuadro */
+html.ti .topbar-actions{ gap:10px; }
+html.ti .topbar-actions .ti-grp{ display:inline-flex; align-items:center; height:42px; padding:0 3px; gap:2px; flex:none;
+  background:var(--ti-pill); border:1px solid var(--ti-hair); border-radius:14px; box-shadow:var(--shadow); }
+html.ti .topbar-actions .ti-grp > .btn{ width:36px; min-width:36px; height:36px !important; padding:0 !important; border:0 !important; box-shadow:none !important;
+  background:transparent !important; border-radius:10px !important; font-size:0 !important; position:relative; display:inline-flex; align-items:center; justify-content:center; gap:0; }
+html.ti .topbar-actions .ti-grp > .btn:hover{ background:var(--ti-raise2) !important; color:var(--ink) !important; }
+html.ti .topbar-actions .ti-grp > .btn svg{ width:18px !important; height:18px !important; flex:none; }
+html.ti .topbar-actions .ti-grp > .btn + .btn::before{ content:""; position:absolute; left:-1px; top:10px; bottom:10px; width:1px; background:var(--ti-hair); }
+html.ti .topbar-actions .ti-grp > .btn:hover::before, html.ti .topbar-actions .ti-grp > .btn:hover + .btn::before{ opacity:0; }
+/* Cifras (Administración, Recalcular): al lado del ícono, dentro del botón */
+html.ti .topbar-actions .ti-grp > .btn[data-ti-n], html.ti .topbar-actions .ti-grp > #btnAuditar[data-v14]{ width:auto; padding:0 9px 0 9px !important; gap:6px; }
+html.ti .topbar-actions .ti-grp > .btn[data-ti-n]::after{ content:attr(data-ti-n); }
+html.ti .topbar-actions .ti-grp > .btn[data-ti-n]::after, html.ti .topbar-actions .ti-grp > #btnAuditar[data-v14]::after{
+  position:static !important; margin:0 !important; min-width:18px; height:18px; padding:0 5px; border-radius:9px; box-shadow:none;
+  font:600 10.5px/18px var(--ti-font) !important; text-align:center; color:var(--ti-on-brass); background:var(--brass); }
+html.ti .topbar-actions .ti-grp > #btnAuditar[data-v14]::after{ content:attr(data-v14); color:#fff; background:#C7782A; }
+html.ti .topbar-actions .ti-grp > #btnAuditar[data-v14sev=critico]::after{ background:#B0413E; }
+/* Estado: «Guardado» y la nube en la misma cápsula */
+html.ti .topbar-actions .ti-g-estado{ padding:0 4px 0 0; }
+html.ti .topbar-actions .ti-g-estado .saved{ height:36px; box-shadow:none; border:0; background:transparent; padding:0 12px; }
+html.ti .topbar-actions .ti-g-estado > #tbNube{ width:auto; padding:0 10px !important; font-size:12.5px !important; color:var(--ti-ink2) !important; gap:6px; white-space:nowrap; }
+html.ti .topbar-actions .ti-g-estado > #tbNube[style*="display: none"]{ display:none !important; }
+@media(max-width:1280px){ html.ti .topbar-actions .ti-g-estado > #tbNube{ font-size:0 !important; padding:0 !important; width:36px; } }
+
+</style>
 </head>
 <body>
 
@@ -27301,6 +27328,7 @@ Vistas.render01 = function(st){
           : '<tr><td colspan="5" class="muted small" style="padding:18px">Sin profesionales registrados.</td></tr>') +
         '</tbody></table></div></div></div>' +
     '</div>' +
+    tarjetaContratoFicha(p) +
     '<div class="card"><div class="card-head"><h3>Resumen económico</h3></div><div class="card-body">' +
       '<div class="grid g4">' +
         '<div class="stat"><div class="lab">Costo directo</div><div class="val">' + money(Calculo.costoDirecto(p)) + '</div></div>' +
@@ -27311,6 +27339,7 @@ Vistas.render01 = function(st){
       '</div></div></div>';
 
   $('#b01Cerrar').onclick = () => cerrarFichaProyecto(p);
+  conectarContratoFicha();
   if (bloqueada){
     // La ficha cerrada se ve, se imprime y no se toca.
     $$('#stage input, #stage select, #stage textarea').forEach(e => { e.disabled = true; });
@@ -27328,6 +27357,7 @@ Vistas.render01 = function(st){
     p.nombre = d.nombre; p.tipologia = d.tipologia; p.estado = d.estado;
     p.info.ubicacion = d.ubicacion; p.info.areaConstruida = Number(d.areaConstruida||0);
     p.info.sistemaEstructural = d.sistemaEstructural;
+    guardarContratoFicha(p, d);
     p.info.fechaInicio = d.fechaInicio; p.info.fechaFin = d.fechaFin;
     p.info.resumen = $('#f_resumen').value;
     $('#tbProy').textContent = p.nombre + (p.codigo ? ' · ' + p.codigo : '');
@@ -27365,6 +27395,172 @@ async function editarProfesional(p, i){
   App.guardar(); App.render();
 }
 
+/* ═══════════ 19.1 · TIPO DE CONTRATO CON EL CLIENTE ═══════════
+   Se define en la ficha del proyecto (01) y cambia cómo se controla lo que
+   se le puede cobrar al cliente (03 › Ingresos y documento de cobro). */
+const TIPOS_CONTRATO = [
+  { v:'', n:'Sin definir' },
+  { v:'todo_costo', n:'Todo costo (precio global)' },
+  { v:'precios_unitarios', n:'Precios unitarios' },
+  { v:'administracion_delegada', n:'Administración delegada' },
+  { v:'otro', n:'Otro' }
+];
+const FORMAS_COBRO_TC = [ { v:'avance', n:'Según el avance medido de la obra' }, { v:'hitos', n:'Por hitos o cuotas pactadas' } ];
+function contratoProyecto(p){ p.contrato = p.contrato || { tipo:'' }; return p.contrato; }
+function nombreTipoContrato(c){
+  c = c || {};
+  const t = TIPOS_CONTRATO.find(x => x.v === (c.tipo || ''));
+  if (!t || !t.v) return 'Sin definir';
+  return c.tipo === 'otro' && c.otroTexto ? 'Otro: ' + c.otroTexto : t.n;
+}
+
+/** Cifras de control del contrato según su tipo. cobrable = lo que a la fecha se le puede cobrar al cliente. */
+function controlContrato(p){
+  const c = contratoProyecto(p), tipo = c.tipo || '';
+  const CD = Calculo.costoDirecto(p), VT = Calculo.valorTotal(p), inv = Calculo.invertidoProyecto(p);
+  const cobrado = documentosCobro(p).reduce((t,x) => t + Number(x.valor || 0), 0);
+  const recibido = ingresosProyecto(p).reduce((t,i) => t + valorPagadoIngreso(i), 0);
+  const F = typeof avanceMedidoActividades === 'function' ? avanceMedidoActividades(p) : [];
+  const sumV = F.reduce((t,f) => t + f.v, 0);
+  const ejec = F.reduce((t,f) => t + (f.q > 0 ? f.medida * f.v / f.q : 0), 0);
+  const ejecTope = F.reduce((t,f) => t + (f.q > 0 ? Math.min(f.medida, f.q) * f.v / f.q : 0), 0);
+  const mayores = F.filter(f => f.q > 0 && f.medida > f.q + 1e-9);
+  const avance = sumV > 0 ? ejecTope / sumV * 100 : 0;
+  const factor = CD > 0 ? VT / CD : 1;
+  const hayMed = F.some(f => f.medida > 0);
+  const r = { tipo, nombre: nombreTipoContrato(c), cobrado, recibido, invertido: inv, avance, hayMediciones: hayMed, filas:[], nota:'', descripcion:'' };
+  if (tipo === 'todo_costo'){
+    r.valor = Number(c.valorPactado) > 0 ? Number(c.valorPactado) : VT;
+    r.cobrable = (c.formaCobro === 'hitos' || !hayMed) ? null : redondear(r.valor * avance / 100);
+    r.filas = [
+      ['Valor global pactado', money(r.valor), Number(c.valorPactado) > 0 ? 'Según contrato.' : 'No se ha escrito: se usa el total del presupuesto.'],
+      ['Avance medido de la obra', pct(avance), 'Cantidades medidas en 09 · Programación › Avance medido.'],
+      [c.formaCobro === 'hitos' ? 'Cobro por hitos' : 'Cobrable por avance', r.cobrable == null ? '—' : money(r.cobrable), c.formaCobro === 'hitos' ? 'Se cobra según las cuotas pactadas.' : (hayMed ? 'Valor pactado × avance medido.' : 'Todavía no hay mediciones en 09 › Avance medido.')],
+      ['Costo real invertido', money(inv), 'Lo que la obra ha pagado.'],
+      ['Margen sobre el precio global', money(r.valor - inv), 'Valor pactado menos lo invertido a la fecha.', (r.valor - inv) < 0 ? 'bad' : '']
+    ];
+    r.nota = 'En todo costo el precio no cambia: el riesgo es que el costo real supere el valor pactado.';
+    r.descripcion = 'Cobro por avance de obra (' + pct(avance) + ') del contrato a todo costo del proyecto ' + p.nombre + '.';
+  } else if (tipo === 'precios_unitarios'){
+    r.valor = VT;
+    r.cobrable = hayMed ? redondear(ejec * factor) : null;
+    const vMay = redondear((ejec - ejecTope) * factor);
+    r.filas = [
+      ['Valor contratado (presupuesto)', money(VT), 'Cantidades del presupuesto × precios unitarios, con AIU.'],
+      ['Obra ejecutada a precios del contrato', hayMed ? money(r.cobrable) : '—', hayMed ? 'Cantidades medidas × precio unitario, con AIU.' : 'Todavía no hay mediciones: regístrelas en 09 › Avance medido.', hayMed ? '' : 'warn'],
+      ['Avance medido', pct(avance), 'Sobre las cantidades presupuestadas.'],
+      ['Mayores cantidades', money(vMay), mayores.length ? mayores.length + ' actividad(es) con más cantidad medida que la presupuestada.' : 'Ninguna actividad supera su cantidad.', mayores.length ? 'warn' : ''],
+      ['Costo real invertido', money(inv), 'Lo que la obra ha pagado.']
+    ];
+    r.nota = 'En precios unitarios se cobra la obra medida: registre las mediciones en 09 · Programación › Avance medido.';
+    r.descripcion = 'Acta de obra ejecutada a precios unitarios del proyecto ' + p.nombre + ' (avance medido ' + pct(avance) + ').';
+  } else if (tipo === 'administracion_delegada'){
+    const h = Number(c.honorariosPct || 0);
+    const hon = redondear(inv * h / 100);
+    r.valor = Number(c.valorPactado) > 0 ? Number(c.valorPactado) : VT;
+    r.cobrable = redondear(inv + hon);
+    r.filas = [
+      ['Costos reembolsables', money(inv), 'Lo pagado en la obra: documentos de pago, salidas y cortes.'],
+      ['Honorarios (' + pct(h) + ')', money(hon), h > 0 ? 'Sobre los costos reembolsables.' : 'Escriba el porcentaje de honorarios en la ficha.', h > 0 ? '' : 'warn'],
+      ['Total reembolsable + honorarios', money(r.cobrable), 'Lo que el cliente debe girar a la fecha.'],
+      ['Presupuesto estimado', money(r.valor), Number(c.valorPactado) > 0 ? 'Según contrato.' : 'Total del presupuesto de obra.'],
+      ['Ejecución sobre el estimado', pct(r.valor > 0 ? inv / r.valor * 100 : 0), 'Costos reembolsables frente al presupuesto estimado.']
+    ];
+    r.nota = 'En administración delegada el cliente reembolsa los costos y paga los honorarios pactados.';
+    r.descripcion = 'Reembolso de costos y honorarios de administración delegada (' + pct(h) + ') del proyecto ' + p.nombre + '.';
+  } else if (tipo === 'otro'){
+    r.valor = Number(c.valorPactado) > 0 ? Number(c.valorPactado) : VT;
+    r.cobrable = null;
+    r.filas = [
+      ['Valor del contrato', money(r.valor), Number(c.valorPactado) > 0 ? 'Según contrato.' : 'Total del presupuesto de obra.'],
+      ['Costo real invertido', money(inv), 'Lo que la obra ha pagado.'],
+      ['Avance medido', pct(avance), 'Cantidades medidas en 09.']
+    ];
+    r.nota = c.otroTexto ? 'Contrato: ' + c.otroTexto + '.' : 'Describa el tipo de contrato en la ficha del proyecto.';
+    r.descripcion = 'Cobro del contrato ' + (c.otroTexto ? '(' + c.otroTexto + ') ' : '') + 'del proyecto ' + p.nombre + '.';
+  }
+  r.porCobrar = r.cobrable == null ? null : redondear(r.cobrable - cobrado);
+  r.saldoContrato = r.valor != null ? redondear(r.valor - cobrado) : null;
+  return r;
+}
+
+/** Tarjeta de la ficha (01) con el tipo de contrato y sus datos. */
+function tarjetaContratoFicha(p){
+  const c = contratoProyecto(p);
+  return '<div class="card" id="ctCard"><div class="card-head"><h3>Contrato con el cliente</h3></div><div class="card-body">' +
+    UI.formHTML([
+      { k:'ct_tipo', lab:'Tipo de contrato', tipo:'select', val:c.tipo || '', opts:TIPOS_CONTRATO, col:2 },
+      { k:'ct_otroTexto', lab:'¿Cuál? (si es «Otro»)', tipo:'text', val:c.otroTexto || '', col:2 },
+      { k:'ct_numero', lab:'Número del contrato', tipo:'text', val:c.numero || '' },
+      { k:'ct_fecha', lab:'Fecha del contrato', tipo:'date', val:c.fecha || '' },
+      { k:'ct_contratante', lab:'Contratante (cliente)', tipo:'text', val:c.contratante || '' },
+      { k:'ct_nit', lab:'NIT / documento del contratante', tipo:'text', val:c.nit || '' },
+      { k:'ct_valorPactado', lab:'Valor pactado (vacío = total del presupuesto)', tipo:'money', val:c.valorPactado || '' },
+      { k:'ct_honorariosPct', lab:'Honorarios de administración (%)', tipo:'number', val:c.honorariosPct || '', step:'0.01' },
+      { k:'ct_formaCobro', lab:'Forma de cobro', tipo:'select', val:c.formaCobro || 'avance', opts:FORMAS_COBRO_TC, col:2 }
+    ], 2) +
+    '<div class="muted small" id="ctAyuda" style="margin-top:8px"></div></div></div>';
+}
+const AYUDA_TIPO_CONTRATO = {
+  '': 'Elija cómo se contrató la obra con el cliente. Según el tipo, 03 · Presupuesto › Ingresos le muestra lo que puede cobrar.',
+  todo_costo: 'Precio global fijo. Se controla el avance medido frente al valor pactado y el margen contra el costo real.',
+  precios_unitarios: 'Se cobra la obra medida a los precios unitarios del presupuesto, con AIU. Las mediciones se registran en 09 › Avance medido.',
+  administracion_delegada: 'El cliente reembolsa los costos de la obra y paga un porcentaje de honorarios sobre ellos.',
+  otro: 'Escriba el tipo de contrato y su valor. Se controla lo cobrado frente al valor del contrato.'
+};
+const CAMPOS_TIPO_CONTRATO = {
+  ct_otroTexto:['otro'], ct_valorPactado:['todo_costo','administracion_delegada','otro'],
+  ct_honorariosPct:['administracion_delegada'], ct_formaCobro:['todo_costo'],
+  ct_numero:['todo_costo','precios_unitarios','administracion_delegada','otro'], ct_fecha:['todo_costo','precios_unitarios','administracion_delegada','otro'],
+  ct_contratante:['todo_costo','precios_unitarios','administracion_delegada','otro'], ct_nit:['todo_costo','precios_unitarios','administracion_delegada','otro']
+};
+function conectarContratoFicha(){
+  const sel = $('#f_ct_tipo'); if (!sel) return;
+  const pinta = () => {
+    const t = sel.value;
+    Object.keys(CAMPOS_TIPO_CONTRATO).forEach(k => { const el = $('#f_' + k); const f = el && el.closest('.field'); if (f) f.style.display = CAMPOS_TIPO_CONTRATO[k].indexOf(t) >= 0 ? '' : 'none'; });
+    const a = $('#ctAyuda'); if (a) a.textContent = AYUDA_TIPO_CONTRATO[t] || '';
+  };
+  sel.addEventListener('change', pinta); pinta();
+}
+function guardarContratoFicha(p, d){
+  if (!('ct_tipo' in d)) return;
+  const c = contratoProyecto(p), antes = c.tipo || '';
+  c.tipo = d.ct_tipo || ''; c.otroTexto = d.ct_otroTexto || ''; c.numero = d.ct_numero || ''; c.fecha = d.ct_fecha || '';
+  c.contratante = d.ct_contratante || ''; c.nit = d.ct_nit || '';
+  c.valorPactado = Number(d.ct_valorPactado) || 0; c.honorariosPct = Number(d.ct_honorariosPct) || 0; c.formaCobro = d.ct_formaCobro || 'avance';
+  if (antes !== c.tipo) Modelo.auditar('tipo de contrato', 'información del proyecto', (antes ? nombreTipoContrato({ tipo:antes }) + ' → ' : '') + nombreTipoContrato(c), p.id);
+}
+/** Pares para la ficha impresa. */
+function paresContratoFicha(p){
+  const c = contratoProyecto(p); if (!c.tipo) return null;
+  const pares = [['Tipo de contrato', nombreTipoContrato(c)], ['Número', c.numero || '—'], ['Fecha', c.fecha ? fmtFecha(c.fecha) : '—'],
+    ['Contratante', (c.contratante || '—') + (c.nit ? ' · ' + c.nit : '')]];
+  if (c.tipo !== 'precios_unitarios') pares.push(['Valor pactado', Number(c.valorPactado) > 0 ? money(c.valorPactado) : 'Total del presupuesto']);
+  if (c.tipo === 'administracion_delegada') pares.push(['Honorarios', pct(Number(c.honorariosPct || 0))]);
+  if (c.tipo === 'todo_costo') pares.push(['Forma de cobro', (FORMAS_COBRO_TC.find(x => x.v === (c.formaCobro || 'avance')) || {}).n || '—']);
+  return pares;
+}
+/** Tarjeta de control en 03 › Ingresos. */
+function tarjetaControlContrato(p){
+  const r = controlContrato(p);
+  if (!r.tipo) return '<div class="alert brass" style="margin:var(--gap) 0"><div class="ic">!</div><div class="bd"><b>Defina el tipo de contrato con el cliente</b> ' +
+    '(todo costo, precios unitarios, administración delegada u otro) en 01 · Información del proyecto. Así este panel le muestra lo que puede cobrar.' +
+    ' <button class="btn sm" id="ctIrFicha" type="button">Ir a la ficha</button></div></div>';
+  const stat = (f, cls) => '<div class="stat' + (cls ? ' ' + cls : '') + '"><div class="lab">' + esc(f[0]) + '</div><div class="val' + (f[3] === 'bad' ? ' bad' : '') + '">' + f[1] + '</div><div class="foot">' + esc(f[2]) + '</div></div>';
+  const resumen = [
+    ['Cobrado al cliente', money(r.cobrado), 'Documentos de cobro emitidos.'],
+    ['Recibido', money(r.recibido), 'Ingresos registrados, ya descontadas las retenciones.'],
+    r.porCobrar != null ? ['Por cobrar a la fecha', money(Math.max(0, r.porCobrar)), r.porCobrar < 0 ? 'Se ha cobrado ' + money(-r.porCobrar) + ' más de lo causado.' : 'Lo causado menos lo ya cobrado.', r.porCobrar < 0 ? 'bad' : '']
+      : ['Saldo del contrato', money(r.saldoContrato), 'Valor del contrato menos lo cobrado.']
+  ];
+  return '<div class="card" style="margin:var(--gap) 0" id="ctControl"><div class="card-head"><h3>Control del contrato · ' + esc(r.nombre) + '</h3>' +
+      '<button class="btn sm" id="ctIrFicha" type="button">Datos del contrato</button></div><div class="card-body">' +
+      '<div class="grid g5" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">' + r.filas.map(f => stat(f)).join('') + '</div>' +
+      '<div class="grid g3" style="margin-top:var(--gap);grid-template-columns:repeat(3,minmax(0,1fr))">' + resumen.map((f, i) => stat(f, i === 2 ? 'accent' : '')).join('') + '</div>' +
+      '<div class="muted small" style="margin-top:10px">' + esc(r.nota) + '</div></div></div>';
+}
+
 /** Ficha del proyecto: una sola hoja carta. El cuerpo se reduce hasta 9 pt
     antes de permitir un salto de página; nunca se corta información. */
 function fichaProyecto(p){
@@ -27381,6 +27577,7 @@ function fichaProyecto(p){
         ['Ubicación', p.info.ubicacion || '—'], ['Área construida', cant(p.info.areaConstruida||0) + ' m²'],
         ['Sistema estructural', p.info.sistemaEstructural || '—'], ['Plazo', fmtFecha(p.info.fechaInicio) + ' a ' + fmtFecha(p.info.fechaFin)]
       ]},
+      ...(paresContratoFicha(p) ? [{ t:'sec', txt:'Contrato con el cliente' }, { t:'kv', cols:2, pares:paresContratoFicha(p) }] : []),
       { t:'sec', txt:'Equipo profesional' },
       eq.length ? { t:'tabla', tam:7.4, head:[['Rol','Nombre','Contacto','Correo electrónico']],
         body: eq.map(e => [e.rol, e.nombre, e.contacto, e.correo]) }
@@ -28492,8 +28689,13 @@ async function editarDocumentoCobro(p, id){
   }
   const emp = S.empresa || {};
   const consecutivo = orig ? orig.consecutivo : 'CC-' + String(documentosCobro(p).length + 1).padStart(4, '0');
-  const base = orig || {};
+  const sug = orig ? null : controlContrato(p);
+  const base = orig || (sug && sug.tipo ? { valor: sug.porCobrar > 0 ? sug.porCobrar : 0, descripcion: sug.descripcion,
+    clienteNombre: contratoProyecto(p).contratante || '', clienteDocumento: contratoProyecto(p).nit || '' } : {});
   const d = await UI.pedir({
+    intro: sug && sug.tipo ? '<div class="alert brass" style="margin-bottom:12px"><div class="ic">i</div><div class="bd"><b>' + esc(sug.nombre) + '</b>' +
+      (sug.porCobrar != null ? 'Por cobrar a la fecha ' + money(Math.max(0, sug.porCobrar)) + ' (causado ' + money(sug.cobrable) + ' menos cobrado ' + money(sug.cobrado) + '). Puede cambiar el valor.'
+        : 'Saldo del contrato ' + money(sug.saldoContrato) + '. Escriba el valor de esta cuota.') + '</div></div>' : '',
     titulo: orig ? 'Editar documento de cobro' : 'Documento de cobro',
     eyebrow:'Módulo 03 · Ingresos — ' + consecutivo, ancho:'wide', cols:2,
     campos:[
@@ -63370,9 +63572,10 @@ adPUC = function(c){
    segunda fórmula— y cada indicador se calcula aislado: si un dato falta,
    ese indicador muestra «—» y el resto del tablero sigue en pie.
    ════════════════════════════════════════════════════════════════════════ */
-const ARKEN_VERSION = '19.0.0';
+const ARKEN_VERSION = '19.1.0';
 const ARKEN_VERSION_FECHA = '2026-11-08';
 const HISTORIAL_VERSIONES = [
+  ['19.1.0', '2026-12-08', 'Tipo de contrato con el cliente en la ficha del proyecto (todo costo, precios unitarios, administración delegada u otro), con su control en 03 › Ingresos: lo causado, lo cobrado y lo que falta por cobrar, y el documento de cobro sugerido. Barra superior en tres grupos, cifras dentro de su botón, engranaje de configuración y luna / sol para el modo.'],
   ['19.0.0', '2026-12-07', 'Blindaje: las librerías de PDF, Excel e imágenes van dentro del programa (no se bajan de internet) y jsPDF pasa a la 4.2.1; contraseñas con PBKDF2 (se convierten solas al entrar); el bloqueo por 5 intentos fallidos se mantiene al recargar; la clave del correo vinculado no sale en el respaldo JSON; política de contenido básica.'],
   ['18.7.0', '2026-12-07', 'Velocidad con muchos datos: Facturación y Contabilidad calculan el capítulo de cada documento una sola vez y las listas de más de 1.000 filas muestran las primeras 500 con el botón Ver todas (el buscador, ordenar, los totales, el PDF y el Excel usan todas). Con 10.000 documentos abren en menos de medio segundo. Mismos resultados que la 18.6.'],
   ['18.6.1', '2026-12-06', 'Distribución igual a la maqueta Titanio: barra superior en píldoras con buscador (Ctrl+K), cifras del proyecto en un panel desplegable, área de trabajo en un panel, ficha fija a la derecha, acciones junto al título, tableros en tarjetas compactas, pestañas con Más, acciones de fila al pasar el mouse y botón de modo claro / oscuro.'],
@@ -70068,6 +70271,7 @@ function tabIngresosPresupuesto(p, cont){
     (diferencia < -TOL ? '<div class="alert bad ig-alerta"><div class="ic">⚠</div><div class="bd"><b>El proyecto necesita inversión de capital.</b> ' +
       'Lo recibido del cliente, ya descontadas las retenciones, no alcanza a cubrir lo invertido en obra: faltan ' + money(Math.abs(diferencia)) + '.</div></div>' : '') +
 
+    tarjetaControlContrato(p) +
     '<div class="ig-grid">' +
       '<div class="card ig-card ig-ancha"><div class="card-head"><h3>Curva de cobro y recaudo</h3><span class="ig-mini">Acumulado por mes</span></div>' +
         '<div class="card-body">' + igCurva(cobros, ingresos, invertido, fondo) + '</div></div>' +
@@ -70198,6 +70402,7 @@ function tabIngresosPresupuesto(p, cont){
   });
 
   q('#ingNuevo').onclick = () => editarIngreso(p);
+  if (q('#ctIrFicha')) q('#ctIrFicha').onclick = () => App.ir('01');
   q('#ingPdfLista').onclick = () => Documentos.previsualizar(docListadoIngresos(p, ingresos));
   q('#ingPdfLiquidez').onclick = async () => {
     const img = await Documentos.svgAImagen(q('#ingWrap svg'));
@@ -77318,7 +77523,8 @@ const I = {
   ayu:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17v.01"/>',
   punto:'<circle cx="12" cy="12" r="2.2"/>',
   chev:'<path d="m8 10 4 4 4-4"/>', dl:'<path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/>',
-  gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+  gear:'<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+  luna:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
   admin:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
   calc:'<path d="M20 11A8 8 0 1 0 18 17"/><path d="M20 5v6h-6"/>',
   save:'<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h8V4M8 20v-6h8v6"/>',
@@ -77368,6 +77574,26 @@ const decorarRail = seguro('riel', () => {
 /* ── Barra superior en píldoras (maqueta D3): proyecto / módulo · buscador · estado · íconos ──
    Ningún botón se reemplaza: los mismos nodos, con sus manejadores, se muestran como íconos. */
 const TEXTO_BTN = { btnAdmin:'Administración', btnCfg:'Configuración', btnAuditar:'Recalcular proyecto', btnGuardar:'Guardar archivo', btnSalir:'Salir', btnDividir:'Dividir pantalla' };
+/* 19.1: los botones de la barra van en tres grupos: estado · trabajo · sistema.
+   Se mueven los mismos botones (con sus manejadores); sólo cambian de lugar. */
+const GRUPOS_BARRA = [
+  ['ti-g-estado', ['tbSaved', 'tbNube']],
+  ['ti-g-trabajo', ['btnAdmin', 'btnDividir', 'btnAuditar', 'btnGuardar']],
+  ['ti-g-sistema', ['btnCfg', 'tiTema', 'btnSalir']]
+];
+function agruparBarra(tb){
+  const acts = $1('.topbar-actions', tb); if (!acts) return;
+  GRUPOS_BARRA.forEach(([cls, ids]) => {
+    let g = $1('.' + cls, acts);
+    if (!g){ g = document.createElement('div'); g.className = 'ti-grp ' + cls; g.setAttribute('role', 'group'); acts.appendChild(g); }
+    ids.forEach(id => { const b = document.getElementById(id); if (b && b.parentNode !== g) g.appendChild(b); });
+    if (g.parentNode !== acts || g !== acts.lastElementChild) acts.appendChild(g);
+  });
+  const t = document.getElementById('tiTema');
+  if (t){ const k = document.documentElement.dataset.tema === 'oscuro' ? 'sol' : 'luna'; if (t.dataset.ico !== k){ t.dataset.ico = k; t.innerHTML = ic(k); } }
+  const nube = document.getElementById('tbNube');
+  if (nube){ const txt = (nube.textContent || '').replace('☁', '').trim(); if (txt && nube.getAttribute('aria-label') !== txt) nube.setAttribute('aria-label', 'Datos entre equipos: ' + txt); }
+}
 const decorarTopbar = seguro('barra', () => {
   const tb = $1('#topbar'); if (!tb) return;
   if (!tb.dataset.ti){
@@ -77391,7 +77617,7 @@ const decorarTopbar = seguro('barra', () => {
     const acts = $1('.topbar-actions', tb);
     if (acts && !$1('#tiTema', acts)){
       const t = document.createElement('button'); t.type = 'button'; t.id = 'tiTema'; t.className = 'btn sm ghost'; t.title = 'Cambiar modo claro / oscuro';
-      t.innerHTML = ic('sol');
+      t.innerHTML = ic(document.documentElement.dataset.tema === 'oscuro' ? 'sol' : 'luna');
       const salir = $1('#btnSalir', acts); acts.insertBefore(t, salir || null);
       t.addEventListener('click', seguro('tema', () => {
         if (typeof S === 'undefined' || !S.config) return;
@@ -77411,6 +77637,7 @@ const decorarTopbar = seguro('barra', () => {
     if (!b.getAttribute('title') || b.dataset.tiTitulo){ const tt = txt || TEXTO_BTN[id]; if (b.getAttribute('title') !== tt){ b.setAttribute('title', tt); b.dataset.tiTitulo = '1'; } }
     b.setAttribute('aria-label', txt || TEXTO_BTN[id]);
   });
+  agruparBarra(tb);
   const mig = $1('.ti-migas');
   if (mig){
     let nombre = '';
