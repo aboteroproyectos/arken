@@ -1077,7 +1077,13 @@ table.pt tfoot td{ background:#EFEFEF; font-weight:700; }
 .p-tot .ln{ display:flex; justify-content:space-between; gap:14px; padding:5px 12px; font-size:9pt; border-bottom:1px solid #EBECED; }
 .p-tot .ln:last-child{ border-bottom:0; }
 .t th.ap-col, .t td.ap-col{ background:rgba(154,123,71,.07); }
-.t th.ap-col{ white-space:normal; min-width:84px; }
+.t th.ap-col{ white-space:normal; }
+.t th.ap-col2, .t td.ap-col2{ background:rgba(60,90,120,.07); }
+.t th.ap-col2{ white-space:normal; }
+.modal:has(td.ap-col){ max-width:min(1500px, 97vw); }
+.modal:has(td.ap-col) .t td.mono{ white-space:nowrap; }
+.modal:has(td.ap-col) .t th, .modal:has(td.ap-col) .t td{ padding-left:7px; padding-right:7px; }
+.t th.ap-col, .t th.ap-col2{ min-width:76px; font-size:11px; line-height:1.25; }
 .p-tot .ln.sep{ border-top:2px solid #D9DBDC; }
 .p-tot .ln.tt{ background:#F1F2F2; font-size:10pt; font-weight:600; }
 .doc-view{ background:#fff; border:1px solid var(--line); border-radius:var(--r); padding:20px 24px;
@@ -22698,7 +22704,7 @@ function igualDinero(a, b){ return Math.abs(Number(a||0) - Number(b||0)) < TOL; 
    factura electrónica y lo que se gira al proveedor. */
 const DEC_INSUMO = 3;
 const _fmtCOP  = new Intl.NumberFormat('en-US', { maximumFractionDigits:0 });
-const _fmtCOP3 = new Intl.NumberFormat('en-US', { minimumFractionDigits:DEC_INSUMO, maximumFractionDigits:DEC_INSUMO });
+const _fmtCOP3 = new Intl.NumberFormat('en-US', { minimumFractionDigits:0, maximumFractionDigits:DEC_INSUMO });
 const _fmtQ    = new Intl.NumberFormat('en-US', { maximumFractionDigits:4 });
 /** Moneda en pesos enteros: totales de documento, capítulos, presupuesto.
     El espacio entre "$" y la cifra es de non-breaking (\u00A0): en un
@@ -29653,10 +29659,23 @@ function causadoInsumosActividad(p, idAct){
       const q = Number(l.cantidad || 0); suma(lc.idInsumo, q, q * Number(lc.precioUnitario || 0)); }); });
   return m;
 }
+/** Lo causado de cada insumo en todo el proyecto (salidas y cortes cargados a alguna actividad). */
+function causadoInsumosProyecto(p){
+  const m = new Map(); const suma = (id, q) => { if (id) m.set(id, (m.get(id) || 0) + q); };
+  (p.salidas || []).forEach(s => (s.lineas || []).forEach(l => { if (l.idActividad) suma(l.idInsumo, Number(l.cantidad || 0)); }));
+  const conIdx = new Map(); (p.contratos || []).forEach(k => conIdx.set(k.id, k));
+  (p.cortes || []).forEach(co => { const k = conIdx.get(co.idContrato); if (!k) return;
+    const lin = new Map(); (k.lineas || []).forEach(l => lin.set(l.id, l));
+    (co.lineas || []).forEach(l => { const lc = lin.get(l.idLineaContrato); if (lc && lc.idActividad) suma(lc.idInsumo, Number(l.cantidad || 0)); }); });
+  return m;
+}
 function verAPU(p, id, idAct){
   const apu = Modelo.apu(p, id);
   const ra = idAct ? Modelo.actividad(p, idAct) : null;
-  if (ra) return verAPUEnActividad(p, apu, ra);
+  if (ra) return verAPUEnActividad(p, apu, [ra]);
+  // Abierto desde 04: suma todas las actividades que usan este APU.
+  const usos = []; Modelo.recorrerActividades(p, (a2, sub, cap) => { if ((a2.apus || []).includes(id)) usos.push({ act:a2 }); });
+  if (usos.length) return verAPUEnActividad(p, apu, usos);
   const bl = bloquesAPU(p, apu);
   const total = Calculo.unitarioAPU(p, id);
   let h = '<div class="p-kv" style="margin-bottom:12px"><div class="k">Código</div><div class="mono">' + esc(apu.codigo) + '</div>' +
@@ -29773,23 +29792,30 @@ function abrirActividad(p, idAct){
 
 /** Ficha del APU dentro de una actividad: además del análisis, cuánto lleva
  *  la actividad de cada insumo, cuánto se ha causado y cuánto falta. */
-function verAPUEnActividad(p, apu, ra){
-  const a = ra.act, qAct = Number(a.cantidad || 0);
+function verAPUEnActividad(p, apu, ras){
+  const una = ras.length === 1, a = ras[0].act;
   const bl = bloquesAPU(p, apu), total = Calculo.unitarioAPU(p, apu.id);
-  const caus = causadoInsumosActividad(p, a.id);
-  // Si la actividad tiene varios APU con el mismo insumo, lo causado se reparte según lo presupuestado en cada uno.
-  const presAct = new Map(); (a.apus || []).forEach(idA => { const ap = Modelo.apu(p, idA); if (ap) (ap.insumos || []).forEach(x => presAct.set(x.idInsumo, (presAct.get(x.idInsumo) || 0) + Number(x.cantidad || 0) * qAct)); });
+  // Por actividad: lo causado y lo presupuestado de cada insumo en todos sus APU
+  // (si varios APU de la actividad tienen el mismo insumo, lo causado se reparte según lo presupuestado en cada uno).
+  const info = ras.map(r => { const ac = r.act, qA = Number(ac.cantidad || 0), pres = new Map();
+    (ac.apus || []).forEach(idA => { const ap = Modelo.apu(p, idA); if (ap) (ap.insumos || []).forEach(x => pres.set(x.idInsumo, (pres.get(x.idInsumo) || 0) + Number(x.cantidad || 0) * qA)); });
+    return { a:ac, qAct:qA, pres, caus:causadoInsumosActividad(p, ac.id) }; });
+  const qTotAct = info.reduce((t, x) => t + x.qAct, 0);
+  const causProy = causadoInsumosProyecto(p);
   let tPres = 0, tCaus = 0, tProy = 0; const avisosTramo = [];
   let h = '<div class="p-kv" style="margin-bottom:12px"><div class="k">Código</div><div class="mono">' + esc(apu.codigo) + '</div>' +
-    '<div class="k">Actividad</div><div>' + esc(a.codigo ? a.codigo + ' · ' : '') + esc(a.nombre) + '</div>' +
-    '<div class="k">Cantidad de la actividad</div><div>' + cant(qAct) + ' ' + esc(a.unidad || apu.unidad || '') + '</div></div>';
+    (una ? '<div class="k">Actividad</div><div>' + esc(a.codigo ? a.codigo + ' · ' : '') + esc(a.nombre) + '</div>' +
+      '<div class="k">Cantidad de la actividad</div><div>' + cant(qTotAct) + ' ' + esc(a.unidad || apu.unidad || '') + '</div>'
+     : '<div class="k">Actividad</div><div>' + esc(apu.nombre) + '</div><div class="k">Usado en</div><div>' + ras.length + ' actividades · ' + cant(qTotAct) + ' ' + esc(apu.unidad || '') + ' en total</div>') + '</div>';
   bl.forEach(b => {
     let sP = 0, sC = 0, sF = 0;
     const filas = b.items.map(x => {
-      const qPres = x.q * qAct, tot = presAct.get(x.ins.id) || qPres, parte = tot > 0 ? qPres / tot : 1;
-      const c = caus.get(x.ins.id) || { q:0, v:0 }, qC = c.q * parte, vC = c.v * parte;
-      const falta = Math.max(0, qPres - qC), pE = Calculo.precioPresupuestoInsumo(p, a, x.ins.id), vPres = qPres * pE, vProy = vC + falta * Number(x.ins.precio || 0);
-      Calculo.tramosInsumo(p, x.ins.id).forEach(t => { const qt = Number((t.q || {})[a.id] || 0); if (qt > 0) avisosTramo.push(esc(x.ins.nombre) + ': ' + cant(Math.min(qt, qPres)) + ' ' + esc(x.ins.unidad) + ' causadas antes del ' + fmtFecha(new Date(t.ts).toISOString().slice(0,10)) + ' quedan a ' + money(t.precio) + '; lo que falta va a ' + money(x.ins.precio) + '.'); });
+      let qPres = 0, qC = 0, vC = 0, falta = 0, vPres = 0;
+      info.forEach(I => { const qP = x.q * I.qAct, tot = I.pres.get(x.ins.id) || qP, parte = tot > 0 ? qP / tot : 1;
+        const c = I.caus.get(x.ins.id) || { q:0, v:0 }, qc = c.q * parte;
+        qPres += qP; qC += qc; vC += c.v * parte; falta += Math.max(0, qP - qc); vPres += qP * Calculo.precioPresupuestoInsumo(p, I.a, x.ins.id);
+        Calculo.tramosInsumo(p, x.ins.id).forEach(t => { const qt = Number((t.q || {})[I.a.id] || 0); if (qt > 0) avisosTramo.push((una ? '' : esc(I.a.codigo || I.a.nombre) + ' · ') + esc(x.ins.nombre) + ': ' + cant(Math.min(qt, qP)) + ' ' + esc(x.ins.unidad) + ' causadas antes del ' + fmtFecha(new Date(t.ts).toISOString().slice(0,10)) + ' quedan a ' + money(t.precio) + '; lo que falta va a ' + money(x.ins.precio) + '.'); }); });
+      const vProy = vC + falta * Number(x.ins.precio || 0);
       sP += vPres; sC += vC; sF += vProy;
       const pct = qPres > 0 ? qC / qPres * 100 : (qC > 0 ? 999 : 0);
       const cls = qC > qPres + 1e-6 ? ' style="color:#B3261E;font-weight:600"' : '';
@@ -29797,21 +29823,28 @@ function verAPUEnActividad(p, apu, ra){
         '<td>' + esc(x.ins.unidad) + '</td><td class="n">' + cant(x.q) + '</td>' +
         '<td class="n">' + money3(x.ins.precio) + '</td><td class="n">' + money(x.parcial) + '</td>' +
         '<td class="n ap-col">' + cant(qPres) + '</td>' +
+        '<td class="n ap-col2">' + cant(Calculo.cantidadPresupuestada(p, x.ins.id)) + '</td>' +
         '<td class="n ap-col"' + cls + ' title="' + (qPres > 0 ? Math.round(pct) + ' % de lo presupuestado' : '') + '">' + cant(qC) + '</td>' +
+        '<td class="n ap-col2"' + ((causProy.get(x.ins.id) || 0) > Calculo.cantidadPresupuestada(p, x.ins.id) + 1e-6 ? ' style="color:#B3261E;font-weight:600"' : '') + '>' + cant(causProy.get(x.ins.id) || 0) + '</td>' +
         '<td class="n ap-col">' + cant(falta) + '</td></tr>';
     }).join('');
     tPres += sP; tCaus += sC; tProy += sF;
     h += '<div class="p-sec">' + esc(b.bloque) + '</div><div class="tw"><table class="t"><thead><tr>' +
       '<th>Código</th><th>Descripción</th><th>Unidad</th><th class="n">Rendimiento / tenor</th>' +
       '<th class="n">Precio unitario</th><th class="n">Valor parcial</th>' +
-      '<th class="n ap-col" title="Rendimiento × cantidad de la actividad">Cant. en la actividad</th>' +
-      '<th class="n ap-col" title="Salidas de almacén y cortes de obra cargados a esta actividad">Cant. causada</th>' +
-      '<th class="n ap-col">Por causar</th></tr></thead><tbody>' + filas +
+      '<th class="n ap-col" title="Rendimiento × cantidad de la actividad">' + (una ? 'Presup. en esta actividad' : 'Presup. en estas actividades') + '</th>' +
+      '<th class="n ap-col2" title="Cantidad del insumo en todas las actividades del presupuesto">Presup. total del proyecto</th>' +
+      '<th class="n ap-col" title="Salidas de almacén y cortes de obra cargados a ' + (una ? 'esta actividad' : 'estas actividades') + '">' + (una ? 'Causada en esta actividad' : 'Causada en estas actividades') + '</th>' +
+      '<th class="n ap-col2" title="Salidas de almacén y cortes de obra de este insumo en todo el proyecto">Causada en todo el proyecto</th>' +
+      '<th class="n ap-col" title="Presupuestado en ' + (una ? 'esta actividad' : 'estas actividades') + ' menos lo causado">Por causar en ' + (una ? 'esta actividad' : 'estas actividades') + '</th></tr></thead><tbody>' + filas +
       '</tbody><tfoot><tr><td colspan="5">Subtotal ' + esc(b.bloque) + '</td><td class="n">' + money(b.subtotal) + '</td>' +
-      '<td class="n ap-col">' + money(sP) + '</td><td class="n ap-col">' + money(sC) + '</td><td class="n ap-col"></td></tr></tfoot></table></div>';
+      '<td class="n ap-col">' + money(sP) + '</td><td class="n ap-col2"></td><td class="n ap-col">' + money(sC) + '</td><td class="n ap-col2"></td><td class="n ap-col"></td></tr></tfoot></table></div>';
   });
   // Lo causado en la actividad con insumos que ningún APU de ella tiene (se muestra en el primer APU para no repetirlo)
-  const fuera = (a.apus || [])[0] === apu.id ? Array.from(caus.entries()).filter(([idI]) => !presAct.has(idI)) : [];
+  const fueraM = new Map();
+  info.forEach(I => { if ((I.a.apus || [])[0] !== apu.id) return;
+    I.caus.forEach((c, idI) => { if (I.pres.has(idI)) return; const y = fueraM.get(idI) || { q:0, v:0 }; y.q += c.q; y.v += c.v; fueraM.set(idI, y); }); });
+  const fuera = Array.from(fueraM.entries());
   if (fuera.length){
     let sF = 0;
     const filas = fuera.map(([idI, c]) => { const ins = Modelo.insumo(p, idI) || { codigo:'', nombre:'(insumo eliminado)', unidad:'' }; sF += c.v;
@@ -29823,7 +29856,7 @@ function verAPUEnActividad(p, apu, ra){
       '</tbody><tfoot><tr><td colspan="5">Subtotal fuera del APU (no presupuestado)</td><td class="n ap-col">' + money(sF) + '</td></tr></tfoot></table></div>';
   }
   h += '<div class="p-tot" style="margin-top:12px"><div class="ln tt"><span>VALOR UNITARIO TOTAL</span><b>' + money(total) + '</b></div></div>' +
-    '<div class="p-tot ap-res"><div class="ln"><span>Presupuesto de estos insumos en la actividad</span><b>' + money(tPres) + '</b></div>' +
+    '<div class="p-tot ap-res"><div class="ln"><span>Presupuesto de estos insumos en ' + (una ? 'la actividad' : 'las ' + ras.length + ' actividades') + '</span><b>' + money(tPres) + '</b></div>' +
     '<div class="ln"><span>Costo causado (salidas y cortes, a su precio real)</span><b>' + money(tCaus) + '</b></div>' +
     '<div class="ln"><span>Costo proyectado: causado + lo que falta a precio actual</span><b>' + money(tProy) + '</b></div>' +
     '<div class="ln tt"><span>' + (tProy > tPres + 1 ? 'Sobrecosto proyectado' : 'Ahorro proyectado') + '</span><b' + (tProy > tPres + 1 ? ' style="color:#B3261E"' : '') + '>' + money(Math.abs(tPres - tProy)) + '</b></div></div>' +
