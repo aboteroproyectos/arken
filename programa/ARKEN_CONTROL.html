@@ -24841,7 +24841,8 @@ const Auth = (function(){
     Store.guardar(true);
     Sesion.usuario = null; Sesion.proyectoActivo = null;
     detenerVigilancia();
-    location.reload();
+    // Igual que al restaurar: no recargar antes de que termine el último guardado.
+    Promise.resolve(Store.escritura).catch(() => {}).then(() => location.reload());
   }
 
   function tocar(){ Sesion.ultimaActividad = Date.now(); }
@@ -26355,8 +26356,13 @@ const Documentos = (function(){
       try {
         Store.importarJSON(f.datos);
         Calculo.invalidar();
+        if (despues){ UI.toast('Respaldo importado', 'ok'); despues(); return; }
+        // Recargar sólo cuando el respaldo ya quedó guardado en este equipo: con datos
+        // grandes el guardado tarda unos segundos y recargar antes lo perdía.
+        UI.toast('Guardando el respaldo en este equipo…', 'ok');
+        try { await Store.escritura; } catch(_){}
         UI.toast('Respaldo importado', 'ok');
-        if (despues) despues(); else location.reload();
+        location.reload();
       } catch(e){
         UI.aviso('No fue posible importar', '<p>' + esc(e.message) + '</p>');
       }
@@ -63772,9 +63778,10 @@ adPUC = function(c){
    segunda fórmula— y cada indicador se calcula aislado: si un dato falta,
    ese indicador muestra «—» y el resto del tablero sigue en pie.
    ════════════════════════════════════════════════════════════════════════ */
-const ARKEN_VERSION = '19.2.1';
+const ARKEN_VERSION = '19.2.2';
 const ARKEN_VERSION_FECHA = '2026-11-08';
 const HISTORIAL_VERSIONES = [
+  ['19.2.2', '2026-12-09', 'Restaurar respaldo espera a que el respaldo quede guardado antes de recargar: con datos grandes volvía a aparecer la demostración. Al salir también se espera el último guardado.'],
   ['19.2.1', '2026-12-08', 'Corrige los botones de la barra superior: la barra se reacomodaba sin parar y los clics no llegaban.'],
   ['19.2.0', '2026-12-08', 'El APU abierto desde una actividad muestra, por insumo, la cantidad en la actividad, la cantidad causada por salidas de almacén y cortes de obra y la que falta, con el costo causado a su precio real y el costo proyectado.'],
   ['19.1.0', '2026-12-08', 'Tipo de contrato con el cliente en la ficha del proyecto (todo costo, precios unitarios, administración delegada u otro), con su control en 03 › Ingresos: lo causado, lo cobrado y lo que falta por cobrar, y el documento de cobro sugerido. Barra superior en tres grupos, cifras dentro de su botón, engranaje de configuración y luna / sol para el modo.'],
