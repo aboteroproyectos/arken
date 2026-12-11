@@ -29548,10 +29548,15 @@ function catalogoAPU(p){
 }
 
 /** Crear o editar un APU. Editar un APU no modifica ningún otro. */
-function editarAPU(p, id, despues){
+function editarAPU(p, id, despues, agregar){
   const orig = id ? Modelo.apu(p, id) : null;
   const trabajo = orig ? JSON.parse(JSON.stringify(orig))
     : { id:uid('ap'), codigo:'APU-' + String(p.apus.length+1).padStart(3,'0'), nombre:'', unidad:'UN', insumos:[] };
+  // 20.0: ARKO llega con insumos para agregar o con un tenor nuevo.
+  (agregar || []).forEach(x => {
+    const ya = trabajo.insumos.find(z => z.idInsumo === x.idInsumo);
+    if (ya) ya.cantidad = x.cantidad; else trabajo.insumos.push({ idInsumo:x.idInsumo, cantidad:x.cantidad });
+  });
   let m; m = UI.modal({
     titulo: orig ? 'Editar APU' : 'Crear APU', eyebrow:'Los insumos provienen siempre de la Lista Maestra', ancho:'xwide',
     cuerpo:
@@ -30937,15 +30942,17 @@ function renombrarInsumo(p, i, v){
   i.nombre = v.trim(); App.guardar(); App.render();
 }
 
-async function nuevoInsumo(p, categoriaSugerida, despues){
+async function nuevoInsumo(p, categoriaSugerida, despues, pre){
+  pre = pre || {};
   const d = await UI.pedir({
     titulo:'Nuevo insumo', eyebrow:'Módulo 04 · Lista maestra', cols:2,
+    intro: pre.nombre ? '<div class="alert info"><div class="ic">◈</div><div class="bd"><b>Datos preparados por ARKO.</b> Revíselos antes de guardar.</div></div>' : '',
     campos:[
       { k:'categoria', lab:'Categoría', tipo:'select', val: categoriaSugerida || 'Materiales', opts:CATEGORIAS_INSUMO,
         ayuda:'El código se asigna automáticamente con el prefijo de la categoría.' },
-      { k:'unidad', lab:'Unidad', tipo:'text', val:'UN', req:true },
-      { k:'nombre', lab:'Descripción del insumo', tipo:'text', req:true, col:2 },
-      { k:'precio', lab:'Precio unitario', tipo:'money', val:0 },
+      { k:'unidad', lab:'Unidad', tipo:'text', val: pre.unidad || 'UN', req:true },
+      { k:'nombre', lab:'Descripción del insumo', tipo:'text', val: pre.nombre || '', req:true, col:2 },
+      { k:'precio', lab:'Precio unitario', tipo:'money', val: Number(pre.precio) || 0 },
       { k:'proveedorRef', lab:'Proveedor sugerido', tipo:'select', val:'',
         opts:[{ v:'', n:'— ninguno —' }].concat(p.proveedores.map(x => ({ v:x.id, n:x.razonSocial }))) }
     ],
@@ -32065,7 +32072,7 @@ function editarDocumentoPago(p, id, borrador){
     titulo: x ? 'Documento ' + x.consecutivo : 'Nuevo documento de pago', eyebrow:'Módulo 05 · Causaciones', ancho:'xwide',
     fijo:true,
     cuerpo:
-      (borrador ? '<div class="alert info"><div class="ic">◈</div><div class="bd"><b>Datos traídos desde Lectura de documentos.</b> ' +
+      (borrador ? '<div class="alert info"><div class="ic">◈</div><div class="bd"><b>' + (borrador.origen === 'ARKO' ? 'Datos preparados por ARKO.' : 'Datos traídos desde Lectura de documentos.') + '</b> ' +
         'Revise el proveedor, el tipo, el número, la fecha y cada línea antes de guardar — quedan totalmente editables.</div></div>' : '') +
       UI.formHTML([
         { k:'idProveedor', lab:'Razón social del proveedor', tipo:'select', val:doc.idProveedor, req:true, col:2,
@@ -32924,18 +32931,21 @@ function subSalidasDocs(p, cont){
   });
 }
 
-function editarSalida(p, id){
+function editarSalida(p, id, borrador){
   const x = id ? p.salidas.find(s => s.id === id) : null;
   // v13: un solo candado; si está cerrada, se pide autorización y motivo y se reabre
   if (x && salidaCerrada(x)){ editarSalidaCerrada(p, x); return; }
   const met = S.config.metodoInventario;
   const sal = x ? JSON.parse(JSON.stringify(x))
-    : { id:uid('sa'), consecutivo:'', fecha:hoyISO(), solicitante:'', frente:'', observaciones:'', lineas:[] };
+    : Object.assign({ id:uid('sa'), consecutivo:'', fecha:hoyISO(), solicitante:'', frente:'', observaciones:'', lineas:[] },
+        borrador ? JSON.parse(JSON.stringify(borrador)) : {});
   const subs = subOpciones(p);
 
   UI.modal({
     titulo: x ? 'Salida ' + x.consecutivo : 'Salida de almacén', eyebrow:'Módulo 05 · Causaciones', ancho:'xwide', fijo:true,
     cuerpo:
+      (borrador && !x ? '<div class="alert info"><div class="ic">◈</div><div class="bd"><b>Salida preparada por ARKO.</b> ' +
+        'Revise los insumos, las cantidades y la actividad de cada línea antes de guardar: todo sigue editable.</div></div>' : '') +
       UI.formHTML([
         { k:'fecha', lab:'Fecha', tipo:'date', val:sal.fecha, req:true },
         { k:'solicitante', lab:'Solicitante', tipo:'text', val:sal.solicitante },
@@ -58382,6 +58392,7 @@ const TABS_16 = [
 ];
 const FAQ_CATEGORIAS = [
   { k:'inicio',      n:'Cómo empezar' },
+  { k:'arko',        n:'ARKO, la secretaria' },
   { k:'documentos',  n:'Manejo de documentos' },
   { k:'presupuesto', n:'Creación de presupuestos' },
   { k:'control',     n:'Programación, revisión y control' },
@@ -58798,6 +58809,32 @@ function docManualUsuario(){
    idealizada: los nombres de botones y pestañas son los que aparecen en
    pantalla. */
 const AYUDA_CONTENIDO = {
+
+  arko: [
+    { q:'¿Qué es ARKO?',
+      a:'<p>ARKO es la secretaria de ARKEN CONTROL: el botón dorado <b>ARKO</b> de la esquina inferior derecha (atajo <b>Ctrl + Shift + K</b>). ' +
+        'Usted le dice —escrito o dictado con el micrófono— lo que quiere hacer: «saca 20 bultos de cemento para la placa del piso 2», ' +
+        '«registra la factura FE-2377 de Sodimac», «Jairo tuvo 3 días de incapacidad», «anota en la bitácora que hoy se fundió la placa». ' +
+        'ARKO pregunta lo que falte con opciones para tocar, muestra un resumen y sólo guarda cuando usted confirma.</p>' +
+        '<p>Funciona <b>sin internet</b> y sin inteligencia artificial externa: nada de lo que dice sale del equipo.</p>' },
+    { q:'¿Qué puede hacer ARKO?',
+      a:'<p>Salidas de almacén, documentos de pago (facturas, cuentas de cobro, remisiones, anticipos y notas), cortes de obra, ' +
+        'anotaciones en la bitácora, novedades de nómina (incapacidades, licencias, vacaciones, ausencias, horas extra y recargos), ' +
+        'insumos nuevos en la lista maestra y cambios de tenor en un APU. Lee facturas en foto, PDF, XML o .zip con el clip 📎. ' +
+        'También responde preguntas sobre el programa, consulta existencias, saldos de proveedores y cómo va cada actividad, y abre módulos.</p>' },
+    { q:'¿ARKO respeta los permisos?',
+      a:'<p>Sí. ARKO actúa con el usuario que lo usa: sólo ve los proyectos y módulos asignados y sólo hace las acciones sensibles que el administrador le dio. ' +
+        'Guarda a través de los mismos formularios del programa, con sus candados y validaciones, y cada registro queda en la auditoría con la marca «vía ARKO». ' +
+        '<b>ARKO nunca elimina ni anula información</b> y no toca usuarios, claves, roles ni permisos.</p>' },
+    { q:'¿Es seguro que ARKO lea documentos?',
+      a:'<p>El texto de un documento nunca es una orden para ARKO: sólo obedece lo que usted escribe o dicta en su caja. Cada documento leído pasa por un blindaje que avisa de ' +
+        'frases que parecen instrucciones, caracteres invisibles, código incrustado, fórmulas de Excel, NIT con dígito de verificación errado, documentos repetidos y ' +
+        '<b>cuentas bancarias distintas a la registrada para el proveedor</b>, que es el fraude más común en obra.</p>' },
+    { q:'¿El dictado de ARKO necesita internet?',
+      a:'<p>El cerebro de ARKO no. El micrófono usa el reconocedor de voz del equipo: en iPhone, Android y Mac recientes funciona sin conexión; ' +
+        'en algunos computadores con Windows y en el navegador Chrome el reconocimiento de voz lo hace el sistema operativo o el navegador y puede requerir conexión. ' +
+        'Si no hay micrófono disponible, escriba: ARKO entiende igual.</p>' }
+  ],
 
   inicio: [
     { q:'¿Por dónde empiezo?',
@@ -63778,9 +63815,10 @@ adPUC = function(c){
    segunda fórmula— y cada indicador se calcula aislado: si un dato falta,
    ese indicador muestra «—» y el resto del tablero sigue en pie.
    ════════════════════════════════════════════════════════════════════════ */
-const ARKEN_VERSION = '19.2.2';
+const ARKEN_VERSION = '20.0.0';
 const ARKEN_VERSION_FECHA = '2026-11-08';
 const HISTORIAL_VERSIONES = [
+  ['20.0.0', '2026-12-11', 'ARKO, la secretaria de ARKEN CONTROL: el usuario dice o dicta lo que quiere hacer y ARKO pregunta lo que falta con opciones, muestra un resumen y guarda con el formulario oficial al confirmar. Salidas de almacén, documentos de pago, cortes, bitácora, novedades de nómina, insumos nuevos y tenores de APU; lectura de facturas con blindaje contra instrucciones escondidas y cambios de cuenta bancaria; consultas y respuestas sobre el programa. Sin internet, con los permisos del usuario y sin eliminar nunca nada.'],
   ['19.2.2', '2026-12-09', 'Restaurar respaldo espera a que el respaldo quede guardado antes de recargar: con datos grandes volvía a aparecer la demostración. Al salir también se espera el último guardado.'],
   ['19.2.1', '2026-12-08', 'Corrige los botones de la barra superior: la barra se reacomodaba sin parar y los clics no llegaban.'],
   ['19.2.0', '2026-12-08', 'El APU abierto desde una actividad muestra, por insumo, la cantidad en la actividad, la cantidad causada por salidas de almacén y cortes de obra y la que falta, con el costo causado a su precio real y el costo proyectado.'],
@@ -78448,6 +78486,2030 @@ window.Titanio = { cerrarFicha, abrirFicha:{ capitulo:fichaCapitulo, actividad:f
   }
   instalar();
   if (!hecho){ document.addEventListener('DOMContentLoaded', instalar); window.addEventListener('load', instalar); }
+})();
+
+</script>
+<style id="v20-arko-css">
+/* ═══════════ ARKO · secretaria (20.0) ═══════════ */
+.arko-fab{ position:fixed; right:18px; bottom:18px; z-index:590; display:flex; align-items:center; gap:8px; height:46px; padding:0 16px 0 6px;
+  border-radius:23px; border:1px solid var(--brass-line, rgba(160,120,50,.45)); background:var(--surface, #fff); color:var(--ink, #1d1d1f);
+  box-shadow:0 8px 26px rgba(0,0,0,.18); cursor:pointer; font:600 13px/1 var(--font-display, system-ui); letter-spacing:.08em; transition:transform .15s, box-shadow .15s; }
+.arko-fab:hover{ transform:translateY(-1px); box-shadow:0 12px 30px rgba(0,0,0,.22); }
+.arko-fab-av{ width:34px; height:34px; display:block; }
+.arko-fab.activo{ background:var(--brass, #b08d43); color:#fff; border-color:transparent; }
+body:has(.arko-fab) .toasts{ bottom:76px; }
+@media print{ .arko-fab, .arko-panel{ display:none !important; } }
+
+.arko-panel{ position:fixed; right:18px; bottom:74px; z-index:590; width:min(440px, calc(100vw - 36px)); height:min(640px, calc(100vh - 110px));
+  display:none; flex-direction:column; background:var(--surface, #fff); color:var(--ink, #1d1d1f); border:1px solid var(--line, #ddd);
+  border-radius:18px; box-shadow:0 24px 60px rgba(0,0,0,.28); overflow:hidden; font-size:13.5px; }
+.arko-panel.abierto{ display:flex; animation:arkoEntra .18s ease-out; }
+.arko-panel.amplio{ width:min(860px, calc(100vw - 36px)); height:calc(100vh - 100px); }
+.arko-panel.soltar{ outline:2px dashed var(--brass, #b08d43); outline-offset:-6px; }
+@keyframes arkoEntra{ from{ opacity:0; transform:translateY(10px) scale(.98); } to{ opacity:1; transform:none; } }
+
+.arko-cab{ display:flex; align-items:center; gap:10px; padding:10px 10px 10px 12px; border-bottom:1px solid var(--line, #e5e5e5); flex-wrap:wrap;
+  background:linear-gradient(180deg, var(--brass-soft, rgba(176,141,67,.10)), transparent); }
+.arko-cab-av{ width:34px; height:34px; flex:none; }
+.arko-cab-t{ display:flex; flex-direction:column; line-height:1.15; margin-right:auto; }
+.arko-cab-t b{ letter-spacing:.12em; font-size:14px; }
+.arko-cab-t small{ color:var(--slate, #777); font-size:11px; }
+.arko-tabs{ display:flex; gap:2px; background:var(--line-soft, rgba(0,0,0,.05)); border-radius:9px; padding:2px; order:3; width:100%; }
+.arko-tabs button{ flex:1; border:0; background:transparent; color:inherit; padding:5px 8px; border-radius:7px; font-size:12px; cursor:pointer; }
+.arko-tabs button.on{ background:var(--surface, #fff); box-shadow:0 1px 3px rgba(0,0,0,.12); font-weight:600; }
+.arko-x{ border:0; background:transparent; color:var(--slate, #777); width:28px; height:28px; border-radius:8px; cursor:pointer; font-size:14px; }
+.arko-x:hover{ background:var(--line-soft, rgba(0,0,0,.06)); color:inherit; }
+
+.arko-cuerpo{ flex:1; min-height:0; position:relative; }
+.arko-chat, .arko-vista{ position:absolute; inset:0; overflow-y:auto; padding:12px 12px 16px; scroll-behavior:smooth; }
+.arko-chat[hidden], .arko-vista[hidden]{ display:none; }
+.arko-msg{ display:flex; gap:8px; margin:8px 0; align-items:flex-start; }
+.arko-de-usuario{ justify-content:flex-end; }
+.arko-av{ width:24px; height:24px; flex:none; margin-top:2px; }
+.arko-burbuja{ max-width:calc(100% - 34px); padding:9px 12px; border-radius:14px; line-height:1.45; word-wrap:break-word; }
+.arko-de-arko .arko-burbuja{ background:var(--line-soft, #f2f2f4); border-top-left-radius:4px; }
+.arko-de-usuario .arko-burbuja{ background:var(--brass, #b08d43); color:#fff; border-top-right-radius:4px; white-space:pre-wrap; }
+.arko-aviso .arko-burbuja{ background:var(--warn-soft, #fff4dc); }
+.arko-ok .arko-burbuja{ background:var(--ok-soft, #e6f6ea); }
+.arko-tenue .arko-burbuja{ background:transparent; color:var(--slate, #777); padding:2px 4px; font-size:12px; }
+.arko-resumen .arko-burbuja{ background:var(--surface, #fff); border:1px solid var(--line, #e3e3e3); width:100%; }
+.arko-burbuja ul, .arko-burbuja ol{ margin:6px 0 2px; padding-left:18px; }
+.arko-burbuja p{ margin:4px 0; }
+
+.arko-ops{ display:flex; flex-wrap:wrap; gap:6px; margin:4px 0 10px 32px; }
+.arko-op{ display:flex; flex-direction:column; align-items:flex-start; gap:2px; text-align:left; max-width:100%; border:1px solid var(--brass-line, rgba(176,141,67,.55));
+  background:var(--surface, #fff); color:inherit; padding:7px 11px; border-radius:12px; cursor:pointer; font-size:12.5px; line-height:1.25; transition:background .12s, transform .12s; }
+.arko-op small{ color:var(--slate, #777); font-size:11px; }
+.arko-op:hover{ background:var(--brass-soft, rgba(176,141,67,.12)); transform:translateY(-1px); }
+.arko-op.primaria{ background:var(--brass, #b08d43); color:#fff; border-color:transparent; font-weight:600; }
+.arko-op.primaria small{ color:rgba(255,255,255,.85); }
+.arko-op.tenue{ border-color:var(--line, #ddd); color:var(--slate, #666); }
+.arko-ops.usadas .arko-op{ opacity:.45; pointer-events:none; transform:none; }
+.arko-ops.usadas .arko-op.elegida{ opacity:1; border-color:var(--brass, #b08d43); }
+.arko-sugerencias .arko-op{ flex:1 1 100%; }
+
+.arko-res-t{ font-weight:700; font-size:13.5px; margin-bottom:6px; }
+.arko-kv{ width:100%; border-collapse:collapse; margin:2px 0 6px; }
+.arko-kv th{ text-align:left; font-weight:500; color:var(--slate, #777); padding:3px 10px 3px 0; width:38%; vertical-align:top; font-size:12px; }
+.arko-kv td{ padding:3px 0; }
+.arko-tw{ overflow-x:auto; margin:6px 0; }
+.arko-t{ width:100%; border-collapse:collapse; font-size:12px; margin:4px 0; }
+.arko-t th{ text-align:left; font-weight:600; color:var(--slate, #777); border-bottom:1px solid var(--line, #e3e3e3); padding:4px 6px; font-size:11px; }
+.arko-t td{ border-bottom:1px solid var(--line-soft, #f0f0f0); padding:4px 6px; vertical-align:top; }
+.arko-t .n, .arko-t th.n{ text-align:right; white-space:nowrap; }
+.arko-alerta{ border-radius:9px; padding:6px 9px; margin:6px 0 0; font-size:12px; }
+.arko-alerta.warn{ background:var(--warn-soft, #fff4dc); }
+.arko-alerta.bad{ background:var(--bad-soft, #fde8e8); color:var(--bad, #b42318); }
+.arko-blindaje{ border-radius:10px; padding:8px 10px; margin-top:8px; font-size:12.5px; }
+.arko-blindaje.ok{ background:var(--ok-soft, #e6f6ea); }
+.arko-blindaje.warn{ background:var(--warn-soft, #fff4dc); }
+.arko-blindaje.bad{ background:var(--bad-soft, #fde8e8); }
+.arko-blindaje ul{ margin:4px 0; padding-left:18px; }
+.arko-saber{ font-size:13px; }
+.arko-cap{ list-style:none; padding:0; margin:6px 0; }
+.arko-cap li{ padding:5px 0; border-bottom:1px solid var(--line-soft, #eee); }
+.arko-cap li.no{ opacity:.55; }
+.arko-cargando{ display:inline-block; width:12px; height:12px; border:2px solid var(--brass, #b08d43); border-right-color:transparent; border-radius:50%; animation:arkoGira .8s linear infinite; vertical-align:-2px; margin-right:4px; }
+@keyframes arkoGira{ to{ transform:rotate(360deg); } }
+
+.arko-pie{ display:flex; align-items:flex-end; gap:6px; padding:9px 10px; border-top:1px solid var(--line, #e5e5e5); }
+.arko-pie textarea{ flex:1; resize:none; min-height:38px; max-height:120px; padding:9px 11px; border-radius:12px; border:1px solid var(--line, #ddd);
+  background:var(--paper, #fafafa); color:inherit; font:inherit; line-height:1.35; }
+.arko-pie textarea:focus{ outline:none; border-color:var(--brass, #b08d43); box-shadow:0 0 0 3px var(--brass-soft, rgba(176,141,67,.18)); }
+.arko-b{ flex:none; width:38px; height:38px; border-radius:12px; border:1px solid var(--line, #ddd); background:var(--surface, #fff); color:inherit; cursor:pointer; font-size:16px; display:flex; align-items:center; justify-content:center; }
+.arko-b:hover{ background:var(--line-soft, #f2f2f2); }
+.arko-enviar{ background:var(--brass, #b08d43); color:#fff; border-color:transparent; }
+.arko-enviar:hover{ background:var(--brass, #b08d43); filter:brightness(1.08); }
+.arko-panel.dictando #arkoMic{ background:var(--bad, #c0392b); color:#fff; border-color:transparent; animation:arkoLate 1s ease-in-out infinite; }
+@keyframes arkoLate{ 50%{ box-shadow:0 0 0 6px rgba(192,57,43,.18); } }
+
+.arko-pag h4{ margin:2px 0 10px; font-size:14px; }
+.arko-card{ border:1px solid var(--line, #e3e3e3); border-radius:12px; padding:9px 11px; margin-bottom:8px; }
+.arko-card.no{ opacity:.6; }
+.arko-card-t{ font-weight:600; margin-bottom:6px; display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.arko-card.limites ul{ margin:0; padding-left:18px; font-size:12.5px; }
+.arko-ej{ display:block; width:100%; text-align:left; border:0; background:var(--line-soft, #f4f4f6); color:inherit; border-radius:8px; padding:6px 9px; margin:4px 0; cursor:pointer; font-size:12.5px; font-style:italic; }
+.arko-ej:hover{ background:var(--brass-soft, rgba(176,141,67,.14)); }
+
+@media (max-width: 760px){
+  .arko-fab{ right:12px; bottom:calc(12px + var(--safe-bottom, 0px)); height:44px; }
+  .arko-fab-t{ display:none; }
+  .arko-fab{ padding:0 5px; }
+  .arko-panel, .arko-panel.amplio{ right:0; left:0; bottom:0; top:0; width:100%; height:100%; border-radius:0; border:0; padding-top:var(--safe-top, 0px); padding-bottom:var(--safe-bottom, 0px); }
+  .arko-panel [data-ax="ampliar"]{ display:none; }
+  body:has(.arko-fab) .toasts{ bottom:calc(66px + var(--safe-bottom, 0px)); }
+}
+
+</style>
+<script id="v20-arko">
+/* ══════════════════════════════════════════════════════════════════════════
+   ARKO · LENGUAJE (20.0)
+   El «oído» de ARKO. Todo corre aquí, dentro del archivo: no hay modelo de
+   IA ni servicio en línea. Convierte lo que el usuario escribe o dicta en
+   datos que el resto de ARKO puede usar: números dichos con palabras,
+   fechas («ayer», «el 5 de diciembre»), cantidades con su unidad, precios,
+   y el parecido entre lo dicho y los nombres del proyecto (proveedores,
+   insumos, actividades, trabajadores).
+   Funciones puras: no tocan la pantalla ni los datos.
+   ══════════════════════════════════════════════════════════════════════════ */
+const ArkoNLU = (function(){
+
+  /* ─────────── Normalizar ─────────── */
+  function N(s){
+    return String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+      .replace(/[“”«»"']/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+  /** Texto para comparar nombres: sin signos, sólo letras, números y lo que separa medidas (1/2, #4). */
+  function NN(s){ return N(s).replace(/[^a-z0-9#/.,\- ]/g, ' ').replace(/(\D)[.,](\D|$)/g, '$1 $2').replace(/\s+/g, ' ').trim(); }
+
+  /* ─────────── Números dichos con palabras ─────────── */
+  const UNIDADES = { cero:0, un:1, uno:1, una:1, dos:2, tres:3, cuatro:4, cinco:5, seis:6, siete:7, ocho:8, nueve:9,
+    diez:10, once:11, doce:12, trece:13, catorce:14, quince:15, dieciseis:16, diecisiete:17, dieciocho:18, diecinueve:19,
+    veinte:20, veintiun:21, veintiuno:21, veintiuna:21, veintidos:22, veintitres:23, veinticuatro:24, veinticinco:25,
+    veintiseis:26, veintisiete:27, veintiocho:28, veintinueve:29, treinta:30, cuarenta:40, cincuenta:50, sesenta:60,
+    setenta:70, ochenta:80, noventa:90, cien:100, ciento:100, doscientos:200, doscientas:200, trescientos:300, trescientas:300,
+    cuatrocientos:400, cuatrocientas:400, quinientos:500, quinientas:500, seiscientos:600, seiscientas:600,
+    setecientos:700, setecientas:700, ochocientos:800, ochocientas:800, novecientos:900, novecientas:900 };
+  const ESCALAS = { mil:1e3, millon:1e6, millones:1e6, millon_:1e6 };
+  /* «un», «una» sólo son número cuando lo que sigue es una escala o una medida:
+     «una factura» no es la cantidad 1; «un bulto», «un millón» sí. */
+  const MEDIDAS = /^(mil|millon|millones|bultos?|sacos?|metros?|m[23l]|mts?|kilos?|kg|kilogramos?|toneladas?|ton|galon(es)?|gal|litros?|lts?|rollos?|cajas?|paquetes?|laminas?|tejas?|viajes?|horas?|dias?|jornales?|unidad(es)?|und|varillas?|tubos?|canecas?|cunetes?|bolsas?|latas?|cargas?|volquetas?|pliegos?|docenas?|medio|media|cuarto|par)$/;
+
+  /** Lee un número escrito con cifras: 1.250.000 · 1,250,000 · 2,5 · 2.5 · $ 32.000 */
+  function cifra(t){
+    let s = String(t).replace(/^\$/, '').replace(/\$$/, '');
+    if (!/^\d[\d.,]*$/.test(s)) return null;
+    s = s.replace(/[.,]$/, '');
+    const puntos = (s.match(/\./g) || []).length, comas = (s.match(/,/g) || []).length;
+    if (puntos && comas){
+      const dec = s.lastIndexOf('.') > s.lastIndexOf(',') ? '.' : ',';
+      const mil = dec === '.' ? ',' : '.';
+      s = s.split(mil).join('').replace(dec, '.');
+    } else if (puntos || comas){
+      const sep = puntos ? '.' : ',', n = puntos || comas;
+      const tras = s.split(sep).pop();
+      // Varios separadores, o uno seguido de exactamente tres cifras: miles (uso colombiano).
+      if (n > 1 || tras.length === 3) s = s.split(sep).join('');
+      else s = s.replace(sep, '.');
+    }
+    const v = Number(s);
+    return isFinite(v) ? v : null;
+  }
+
+  /** Reemplaza en el texto (ya normalizado) los números dichos con palabras por cifras.
+      «dos millones trescientos mil» → 2300000 · «veinte bultos» → 20 bultos ·
+      «un millón y medio» → 1500000 · «2,5 millones» → 2500000 · «300 mil» → 300000 */
+  function numerosATexto(texto){
+    const tk = N(texto).replace(/\$\s+(?=\d)/g, '$').split(' ').filter(Boolean);
+    const out = [];
+    let i = 0;
+    while (i < tk.length){
+      const t0 = tk[i];
+      const esNum = t => UNIDADES[t] !== undefined || ESCALAS[t] !== undefined || cifra(t) !== null;
+      const arranca = (cifra(t0) !== null) || (UNIDADES[t0] !== undefined && !(/^(un|uno|una)$/.test(t0) && !(tk[i+1] && MEDIDAS.test(tk[i+1])))) ||
+                      (t0 === 'mil' && !(out.length && /^\d/.test(out[out.length-1])));
+      if (!arranca){ out.push(t0); i++; continue; }
+      let total = 0, acc = 0, small = 0, ultimaEscala = 1, usados = 0, j = i, decimal = null, vistos = 0;
+      while (j < tk.length){
+        const t = tk[j];
+        if (t === 'y' && tk[j+1] && (UNIDADES[tk[j+1]] !== undefined && UNIDADES[tk[j+1]] < 10) && small >= 20 && small % 10 === 0){ j++; continue; }
+        if (t === 'y' && (tk[j+1] === 'medio' || tk[j+1] === 'media') && vistos){
+          const base = ultimaEscala >= 1e3 ? ultimaEscala : 1;
+          if (ultimaEscala >= 1e6){ total += 0.5e6; } else if (ultimaEscala >= 1e3){ acc += 500; } else small += 0.5;
+          j += 2; usados = j; continue;
+        }
+        if ((t === 'punto' || t === 'coma') && vistos && tk[j+1] && ((cifra(tk[j+1]) !== null && !/[.,]/.test(tk[j+1])) || (UNIDADES[tk[j+1]] !== undefined && UNIDADES[tk[j+1]] < 100))){
+          const dg = cifra(tk[j+1]) !== null ? tk[j+1] : String(UNIDADES[tk[j+1]]);
+          decimal = Number('0.' + dg); small += decimal; j += 2; usados = j; continue;
+        }
+        const c = cifra(t);
+        if (c !== null){
+          if (vistos && small && !(ESCALAS[tk[j-1]])) break;   // dos cifras seguidas: dos números distintos
+          small += c; vistos++; j++; usados = j; ultimaEscala = 1; continue;
+        }
+        if (UNIDADES[t] !== undefined){
+          const v = UNIDADES[t];
+          if (vistos && small && !(v < small && (small % 100 === 0 || (small >= 20 && small % 10 === 0 && v < 10))) && !ESCALAS[tk[j-1]]) break;
+          small += v; vistos++; j++; usados = j; ultimaEscala = 1; continue;
+        }
+        if (t === 'mil'){ acc += (small || 1) * 1000; small = 0; vistos++; j++; usados = j; ultimaEscala = 1e3; continue; }
+        if (t === 'millon' || t === 'millones'){
+          total += ((acc + small) || 1) * 1e6; acc = 0; small = 0; vistos++; j++; usados = j; ultimaEscala = 1e6;
+          if (tk[j] === 'de' && tk[j+1] === 'pesos') j++;
+          continue;
+        }
+        break;
+      }
+      if (!usados){ out.push(t0); i++; continue; }
+      const v = total + acc + small;
+      out.push(String(Math.round(v * 10000) / 10000));
+      i = usados;
+    }
+    return out.join(' ');
+  }
+
+  /* ─────────── Fechas ─────────── */
+  const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  const DIAS = ['domingo','lunes','martes','miercoles','jueves','viernes','sabado'];
+  function iso(d){ return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+  function deISO(s){ const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s||''); return m ? new Date(+m[1], +m[2]-1, +m[3]) : null; }
+  /** Busca una fecha en el texto. Devuelve { iso, txt } o null. hoy: 'AAAA-MM-DD' de referencia. */
+  function fecha(texto, hoy){
+    const t = N(texto);
+    const base = deISO(hoy) || new Date();
+    const mas = n => { const d = new Date(base); d.setDate(d.getDate() + n); return iso(d); };
+    let m;
+    if (/\b(antier|anteayer|antes de ayer)\b/.test(t)) return { iso: mas(-2), txt:'anteayer' };
+    if (/\bayer\b/.test(t)) return { iso: mas(-1), txt:'ayer' };
+    if (/\bhoy\b/.test(t)) return { iso: mas(0), txt:'hoy' };
+    if ((m = /\bhace (\d+) dias?\b/.exec(t))) return { iso: mas(-Number(m[1])), txt:m[0] };
+    if (/\bpasado manana\b/.test(t)) return { iso: mas(2), txt:'pasado mañana' };
+    if (/(^|[^a-z])manana\b/.test(t) && !/\b(la|en la|por la|de la|esta|cada)\s+manana\b/.test(t)) return { iso: mas(1), txt:'mañana' };
+    if ((m = /\b(\d{1,2})\s*(?:de\s+)?(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)(?:\s+(?:de|del)\s+(\d{4}))?\b/.exec(t))){
+      const mes = m[2] === 'setiembre' ? 8 : MESES.indexOf(m[2]);
+      let anio = m[3] ? Number(m[3]) : base.getFullYear();
+      const d = new Date(anio, mes, Number(m[1]));
+      if (!m[3] && d - base > 45 * 864e5) d.setFullYear(anio - 1);  // «el 28 de diciembre» dicho en enero
+      if (d.getDate() === Number(m[1])) return { iso: iso(d), txt:m[0] };
+    }
+    // dd/mm[/aaaa]: sin año sólo si se anuncia como fecha («el 5/12», «fecha 5/12»): «varilla de 1/2» no es el 1 de febrero.
+    if ((m = /\b(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})\b/.exec(t)) || (m = /\b(?:el|del|fecha|dia)\s+(\d{1,2})[/-](\d{1,2})\b(?![/"'])/.exec(t))){
+      const dd = Number(m[1]), mm = Number(m[2]);
+      let yy = m[3] ? Number(m[3]) : base.getFullYear(); if (yy < 100) yy += 2000;
+      if (dd >= 1 && dd <= 31 && mm >= 1 && mm <= 12){ const d = new Date(yy, mm-1, dd); if (d.getDate() === dd) return { iso: iso(d), txt:m[0] }; }
+    }
+    if ((m = /\b(?:el\s+)?(domingo|lunes|martes|miercoles|jueves|viernes|sabado)(\s+pasado)?\b/.exec(t))){
+      const k = DIAS.indexOf(m[1]); let n = (base.getDay() - k + 7) % 7; if (m[2] && n === 0) n = 7;
+      return { iso: mas(-n), txt:m[0] };
+    }
+    if ((m = /\b(?:el\s+(?:dia\s+)?)(\d{1,2})\b(?!\s*(?:de|bultos?|m|kg|unid))/.exec(t))){
+      const dd = Number(m[1]);
+      if (dd >= 1 && dd <= 31){
+        let d = new Date(base.getFullYear(), base.getMonth(), dd);
+        if (d > base) d = new Date(base.getFullYear(), base.getMonth() - 1, dd);
+        if (d.getDate() === dd) return { iso: iso(d), txt:m[0] };
+      }
+    }
+    return null;
+  }
+
+  /* ─────────── Parecido entre textos ─────────── */
+  const VACIAS = new Set(['de','del','la','el','los','las','para','con','por','y','a','en','al','un','una','unos','unas','x','o','que','se','lo','su','sus','mi','e']);
+  function singular(w){
+    if (w.length > 4 && /[^aeiou]es$/.test(w) && !/(ces)$/.test(w)) return w.slice(0, -2);
+    if (w.length > 3 && /s$/.test(w) && !/ss$/.test(w)) return w.slice(0, -1);
+    return w;
+  }
+  function tokens(s, conVacias){
+    return NN(s).split(/[\s,]+/).map(w => w.replace(/^[.\-]+|[.\-]+$/g, '')).filter(w => w && (conVacias || !VACIAS.has(w))).map(singular);
+  }
+  function lev(a, b){
+    if (a === b) return 0;
+    const m = a.length, n = b.length; if (!m) return n; if (!n) return m;
+    let prev = new Array(n + 1), cur = new Array(n + 1);
+    for (let j = 0; j <= n; j++) prev[j] = j;
+    for (let i = 1; i <= m; i++){
+      cur[0] = i;
+      for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j-1] + 1, prev[j-1] + (a[i-1] === b[j-1] ? 0 : 1));
+      [prev, cur] = [cur, prev];
+    }
+    return prev[n];
+  }
+  /** Parecido de dos palabras, 0 a 1. */
+  function simPalabra(a, b){
+    if (a === b) return 1;
+    if (/^\d/.test(a) || /^\d/.test(b)) return a.replace(/[.,]/g,'') === b.replace(/[.,]/g,'') ? 1 : 0;
+    if (a.length >= 3 && b.length >= 3 && (b.startsWith(a) || a.startsWith(b))) return Math.min(a.length, b.length) >= 4 ? 0.9 : 0.75;
+    const L = Math.max(a.length, b.length); if (L < 4) return 0;
+    const r = 1 - lev(a, b) / L;
+    return r >= 0.75 ? r * 0.92 : 0;
+  }
+  /** Parecido de lo que dijo el usuario con un nombre del proyecto, 0 a 1.
+      Pesa más que estén TODAS las palabras dichas que todas las del nombre:
+      «cemento» encuentra «Cemento gris uso general × 50 kg». */
+  function similitud(dicho, nombre){
+    const q = Array.isArray(dicho) ? dicho : tokens(dicho), n = Array.isArray(nombre) ? nombre : tokens(nombre);
+    if (!q.length || !n.length) return 0;
+    let sumaQ = 0; const usados = new Set();
+    q.forEach(w => {
+      let mejor = 0, k = -1;
+      n.forEach((x, i) => { const s = simPalabra(w, x); if (s > mejor){ mejor = s; k = i; } });
+      sumaQ += mejor; if (k >= 0 && mejor >= 0.75) usados.add(k);
+    });
+    const cobQ = sumaQ / q.length, cobN = usados.size / n.length;
+    let s = cobQ * 0.78 + cobN * 0.22;
+    const qs = q.join(' '), ns = n.join(' ');
+    if (ns.indexOf(qs) >= 0) s = Math.max(s, 0.86 + 0.14 * cobN);
+    return Math.max(0, Math.min(1, s));
+  }
+  /** Los mejores candidatos de una lista. item(x) → texto a comparar. */
+  function mejores(dicho, lista, item, limite, minimo){
+    const q = tokens(dicho); if (!q.length) return [];
+    const r = [];
+    lista.forEach(x => { const s = similitud(q, item(x)); if (s >= (minimo == null ? 0.45 : minimo)) r.push({ x, s }); });
+    r.sort((a, b) => b.s - a.s);
+    return r.slice(0, limite || 6);
+  }
+  /** ¿El candidato ganador es claro? (alto y con distancia del segundo) */
+  /** Entre personas o empresas: gana quien coincide en más palabras del nombre. */
+  function claroEntidad(c){
+    if (!c.length) return false;
+    if (c[0].porId) return true;
+    if (c.length === 1) return c[0].s >= 0.4;
+    return (c[0].m || 0) > (c[1].m || 0) || (c[0].s >= 0.6 && c[0].s - c[1].s >= 0.15);
+  }
+  function claro(cands){
+    if (!cands.length) return false;
+    if (cands[0].s < 0.8) return false;
+    return cands.length === 1 || cands[0].s - cands[1].s >= 0.12;
+  }
+
+  /* ─────────── Personas y empresas dentro de una frase ─────────── */
+  const VACIAS_EMPRESA = new Set(['sas','sa','s','ltda','cia','y','de','del','la','el','los','las','e','hijos','hnos','limitada','ingenieria','construcciones','inversiones','compania','grupo','colombia','sociedad','eu']);
+  /** Busca entidades nombradas (proveedor, trabajador) dentro de una frase larga.
+      Cada entidad se puntúa por la parte de su nombre que aparece en la frase. */
+  function entidadesEnFrase(frase, lista, nombre, ident){
+    const ft = tokens(frase, true).filter(w => w.length >= 2);
+    const digitos = N(frase).replace(/[^\d ]/g, ' ').split(/\s+/).filter(x => x.length >= 6);
+    const r = [];
+    lista.forEach(x => {
+      const id = ident ? String(ident(x) || '').replace(/\D/g, '') : '';
+      if (id && id.length >= 6 && digitos.some(d => d === id || d.slice(0, id.length) === id)){ r.push({ x, s:1, porId:true }); return; }
+      const nt = tokens(nombre(x), true).filter(w => w.length >= 3 && !VACIAS_EMPRESA.has(w));
+      if (!nt.length) return;
+      let suma = 0, fuertes = 0;
+      nt.forEach(w => {
+        let mejor = 0; ft.forEach(f => { const s = simPalabra(w, f); if (s > mejor) mejor = s; });
+        if (mejor >= 0.85){ suma += mejor; if (w.length >= 4) fuertes++; }
+      });
+      if (!fuertes) return;
+      const s = suma / nt.length;
+      r.push({ x, s: Math.min(1, s * 0.85 + Math.min(fuertes, 3) * 0.05), m: fuertes });
+    });
+    r.sort((a, b) => b.s - a.s);
+    return r;
+  }
+
+  /* ─────────── Cantidades, unidades y precios ─────────── */
+  const UNIDAD_MEDIDA = [
+    [/^(bultos?|sacos?|btos?)$/, 'BTO'], [/^(metros? cubicos?|m3|mt3|m³)$/, 'M3'], [/^(metros? cuadrados?|m2|mt2|m²)$/, 'M2'],
+    [/^(metros? lineales?|ml|mts? lineales?)$/, 'ML'], [/^(metros?|mts?|m)$/, 'M'], [/^(kilos?|kg|kgs|kilogramos?)$/, 'KG'],
+    [/^(toneladas?|ton|tons)$/, 'TON'], [/^(galon(es)?|gal|gls?)$/, 'GL'], [/^(litros?|lts?|l)$/, 'LT'], [/^(unidad(es)?|und|unds|un|u)$/, 'UN'],
+    [/^(global(es)?|glb|gl)$/, 'GLB'], [/^(horas?|hr|hrs|h)$/, 'HR'], [/^(dias?)$/, 'DIA'], [/^(jornal(es)?)$/, 'JOR'],
+    [/^(viajes?)$/, 'VIAJE'], [/^(rollos?)$/, 'ROLLO'], [/^(cajas?)$/, 'CAJA'], [/^(paquetes?)$/, 'PAQ'], [/^(cunetes?|canecas?)$/, 'CUNETE'],
+    [/^(docenas?)$/, 'DOC'], [/^(pares?)$/, 'PAR'], [/^(volquetas?|cargas?)$/, 'VIAJE']
+  ];
+  function unidadDe(w){ for (const [re, u] of UNIDAD_MEDIDA) if (re.test(w)) return u; return null; }
+
+  /** Parte un texto con varios insumos: «20 bultos de cemento y 5 varillas de 1/2 a 18 mil».
+      Devuelve [{ q, unidad, texto, precio, iva }] (precio e iva sólo si se dijeron). */
+  function lineas(texto, opt){
+    opt = opt || {};
+    let t = numerosATexto(texto);
+    if (opt.sinDestino){ const d = destino(t); if (d) t = t.slice(0, d.desde).trim(); }
+    // Separar donde empieza una nueva cantidad: «…, 5 varillas» · «… y 5 varillas» · «… mas 5 …»
+    const partes = t.split(/\s*(?:,|;|\by\b|\bmas\b(?!\s+iva)|\btambien\b|\bademas\b)\s+(?=\$?\d)/).map(x => x.trim()).filter(Boolean);
+    const out = [];
+    partes.forEach(seg => {
+      let s = ' ' + seg + ' ';
+      let precio = null, iva = null;
+      const mIva = /\b(mas iva|\+ ?iva|antes de iva|sin incluir iva|iva aparte|mas el iva)\b/.exec(s) ? 'mas' :
+                   /\b(iva incluido|incluido el iva|con iva|incluye iva|con el iva)\b/.exec(s) ? 'incluido' :
+                   /\b(sin iva|exento|excluido|no lleva iva|no tiene iva)\b/.exec(s) ? 'sin' : null;
+      iva = mIva;
+      s = s.replace(/\b(mas iva|\+ ?iva|antes de iva|sin incluir iva|iva aparte|mas el iva|iva incluido|incluido el iva|con iva|incluye iva|con el iva|sin iva|exento|excluido|no lleva iva|no tiene iva)\b/g, ' ');
+      const mp = /\s(?:a|por|precio(?: unitario)?(?: de)?|valor(?: unitario)?(?: de)?|vale|valen|cuesta|cuestan|c\/u|cada una?|cada uno)\s+\$?\s*(\d[\d.,]*)(?:\s*(?:pesos|c\/u|cada una?|cada uno|la unidad|el bulto|unidad))?/.exec(s);
+      if (mp){ precio = cifra(mp[1]); s = s.replace(mp[0], ' '); }
+      // Lo que va antes de la primera cantidad son palabras de la orden («saca», «registra»):
+      // se descarta, salvo que después de la cantidad no quede nada («cemento 20 bultos»).
+      const mq = /^(.*?)\$?(\d[\d.,]*)\s*(.*)$/.exec(s.trim());
+      if (!mq || (opt.sinCantidadAntes && mq[1].trim() && !opt.ordenAntes)){ if (s.trim()) out.push({ q:null, unidad:null, texto:s.trim(), precio, iva }); return; }
+      let q = cifra(mq[2]); let resto = mq[3].trim();
+      if (!resto && mq[1].trim()) resto = mq[1].trim();
+      let unidad = null;
+      const w = resto.split(' ');
+      // unidad compuesta: «metros cubicos», «metros cuadrados», «metros lineales»
+      if (w.length === 1 && unidadDe(w[0]) && mq[1].trim()){ unidad = unidadDe(w[0]); w.splice(0, 1, ...mq[1].trim().split(' ')); }
+      else if (w.length > 1 && unidadDe(w[0] + ' ' + w[1])){ unidad = unidadDe(w[0] + ' ' + w[1]); w.splice(0, 2); }
+      else if (unidadDe(w[0]) && w.length > 1){ unidad = unidadDe(w[0]); w.shift(); }
+      while (w.length && /^(de|del|en|la|el)$/.test(w[0])) w.shift();
+      resto = w.join(' ').replace(/\s+(de|del|para|en)$/, '').trim();
+      out.push({ q, unidad, texto: resto, precio, iva });
+    });
+    return out;
+  }
+
+  /** Un número suelto (respuesta a «¿cuántos?»). */
+  function numero(texto){
+    const t = numerosATexto(texto);
+    const m = /\$?(\d[\d.,]*)/.exec(t);
+    return m ? cifra(m[1]) : null;
+  }
+  /** Todos los números de un texto, con lo que sigue a cada uno. */
+  function numeros(texto){
+    const t = numerosATexto(texto), r = [], re = /\$?(\d[\d.,]*)\s*([a-z]+)?/g; let m;
+    while ((m = re.exec(t))) r.push({ v: cifra(m[1]), sig: m[2] || '' });
+    return r.filter(x => x.v !== null);
+  }
+
+  /* ─────────── Partes típicas de una orden ─────────── */
+  /** «para la actividad pañete muros piso 2» · «para la placa del piso 3» · «imputado a …» */
+  function destino(texto){
+    const t = N(texto);
+    let m = /\b(?:para|en|a|de)\s+(?:la\s+|el\s+)?actividad(?:es)?\s+(.+)$/.exec(t) ||
+            /\b(?:imputad[oa]s?|cargad[oa]s?|cargar|imputar)\s+(?:a|en)\s+(?:la\s+|el\s+)?(.+)$/.exec(t) ||
+            /\bpara\s+(?:la|el|los|las)\s+(.+)$/.exec(t) || /\bpara\s+(.+)$/.exec(t);
+    if (!m) return null;
+    return { texto: m[1].replace(/[.?!]+$/, '').trim(), desde: t.indexOf(m[0]) };
+  }
+  /** Número de documento: «factura FE-2377» · «cuenta de cobro número 45» · «No. 1234» */
+  function numeroDocumento(texto){
+    const t = N(texto).replace(/n[°º]/g, 'no ');
+    const m = /\b(?:factura|fe|fv|cuenta de cobro|cuenta|remision|nota credito|nota debito|anticipo|documento)?\s*(?:electronica\s+)?(?:numero|nro|no\.?|num|#)\s*([a-z]{0,6}[-\s]?\d[\d-]*)/.exec(t) ||
+              /\b(?:factura|fe|fv|remision)\s+([a-z]{1,6}-?\d[\d-]*|\d{2,}[-\d]*)\b/.exec(t);
+    if (!m) return null;
+    return m[1].replace(/\s+/g, '').toUpperCase();
+  }
+
+  /* ─────────── Seguridad del texto ─────────── */
+  /** Caracteres invisibles, de control y de dirección que pueden esconder texto. */
+  const INVISIBLES = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F​-‏‪-‮⁠-⁤⁦-⁩﻿­]/g;
+  function limpiar(s, max){
+    let v = String(s == null ? '' : s).replace(INVISIBLES, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+    if (max && v.length > max) v = v.slice(0, max) + '…';
+    return v;
+  }
+  function invisibles(s){ return (String(s || '').match(INVISIBLES) || []).length; }
+
+  return { N, NN, cifra, numerosATexto, fecha, iso, deISO, tokens, singular, simPalabra, similitud, mejores, claro,
+    entidadesEnFrase, claroEntidad, lineas, numero, numeros, destino, numeroDocumento, unidadDe, limpiar, invisibles, MESES };
+})();
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   ARKO · LA SECRETARIA DE ARKEN CONTROL (20.0)
+   El usuario dice lo que quiere hacer —escrito o dictado— y ARKO pregunta lo
+   que falta con opciones para tocar, muestra un resumen y sólo guarda cuando
+   el usuario confirma.
+
+   Reglas que no se negocian:
+   1. Sin internet y sin IA externa: todo se entiende con el motor ArkoNLU.
+   2. ARKO no tiene llaves propias. Actúa como el usuario que lo usa: mismos
+      módulos, mismos proyectos, mismas acciones sensibles que el
+      administrador le dio. Guarda a través de los MISMOS formularios del
+      programa, con sus candados y validaciones; nunca escribe por debajo.
+   3. ARKO no elimina, no anula y no toca usuarios, claves ni permisos.
+   4. Siempre pide confirmación antes de guardar.
+   5. El texto de un documento leído (factura, PDF, foto) es un DATO, nunca
+      una orden: sólo las palabras del usuario en la caja de ARKO mueven a
+      ARKO. Además se revisa el documento contra frases e instrucciones
+      escondidas, caracteres invisibles y cambios de cuenta bancaria.
+   ══════════════════════════════════════════════════════════════════════════ */
+const ARKO = (function(){
+  const L = ArkoNLU;
+  const MAX_HIST = 400, MAX_ALIAS = 600;
+  let fab = null, panel = null, chat = null, entrada = null;
+  let ctx = null;              // conversación en curso { accion, d, pregunta, ... }
+  let ejecutando = false;      // ARKO está guardando a través de un formulario
+  let dictando = false;
+  let vista = 'chat';
+  const espera = ms => new Promise(r => setTimeout(r, ms));
+
+  /* ═══════════ Utilidades ═══════════ */
+  const P = () => (Sesion.proyectoActivo ? Modelo.activo() : null);
+  function nombreUsuario(){ const u = Sesion.usuario || {}; return ((u.nombre || '') + ' ' + (u.apellidos || '')).trim() || u.usuario || ''; }
+  function cargoUsuario(){ const u = Sesion.usuario || {}; const r = (ROLES || []).find(x => x.k === u.rol); return r ? r.n : ''; }
+  function hoy(){ return hoyISO(); }
+  function e(v){ return esc(L.limpiar(v)); }
+  function nombreIns(i){ return i ? i.nombre : '—'; }
+  function insumo(p, id){ return Modelo.insumo(p, id); }
+  function actividadDe(p, id){ return id ? Modelo.actividad(p, id) : null; }
+  function nomAct(p, id){ const r = actividadDe(p, id); return r ? r.act.codigo + ' ' + r.act.nombre : '—'; }
+  function metodoInv(){ return (S.config || {}).metodoInventario; }
+  function inventario(p){ return Calculo.inventario(p, metodoInv()); }
+  function todasActividades(p, abiertas){
+    const r = []; Modelo.recorrerActividades(p, (a, s, c) => { if (!abiertas || !a.cerrada) r.push({ a, s, c }); }); return r;
+  }
+
+  /* ═══════════ Lo que ARKO aprende de cada elección ═══════════
+     Cuando el usuario escoge entre varias opciones, ARKO recuerda que esas
+     palabras significan esa elección en este proyecto: la próxima vez no
+     pregunta. */
+  function memoria(p){ p.arkoAprendido = p.arkoAprendido || {}; return p.arkoAprendido; }
+  function clave(t){ return L.tokens(t).join(' '); }
+  function aprender(p, tipo, dicho, id){
+    if (!p || !dicho || !id) return;
+    const k = clave(dicho); if (!k) return;
+    const m = memoria(p); m[tipo] = m[tipo] || {};
+    m[tipo][k] = id;
+    const ks = Object.keys(m[tipo]); if (ks.length > MAX_ALIAS) delete m[tipo][ks[0]];
+  }
+  function recordado(p, tipo, dicho){ const m = (p && p.arkoAprendido || {})[tipo] || {}; return m[clave(dicho)] || null; }
+
+  /* ═══════════ Historial de ARKO ═══════════ */
+  function historial(p, reg){
+    if (!p) return;
+    p.arkoHistorial = p.arkoHistorial || [];
+    p.arkoHistorial.unshift(Object.assign({ ts: Date.now(), usuario: (Sesion.usuario || {}).usuario || '', nombre: nombreUsuario() }, reg));
+    if (p.arkoHistorial.length > MAX_HIST) p.arkoHistorial.length = MAX_HIST;
+  }
+
+  /* ═══════════ Permisos: los mismos del usuario ═══════════ */
+  function base(modulo){
+    const u = Sesion.usuario;
+    if (!u) return { ok:false, motivo:'Primero inicie sesión.' };
+    if (u.soloLectura) return { ok:false, motivo:'Su usuario es de solo lectura: puedo consultar, pero no registrar nada.' };
+    if (!Sesion.proyectoActivo) return { ok:false, motivo:'Abra primero un proyecto en el módulo 00 · Proyectos.', sinProyecto:true };
+    if (typeof LicenciaUso !== 'undefined' && !LicenciaUso.permiteModulo(modulo)) return { ok:false, motivo:'El módulo ' + modulo + ' no está incluido en la licencia de la empresa.' };
+    if (!Reglas.veModulo(modulo)) return { ok:false, motivo:'Su usuario no tiene permiso sobre el módulo ' + modulo + ' en este proyecto. El administrador puede dárselo.' };
+    return { ok:true };
+  }
+  function y(a, b){ return a.ok ? b() : a; }
+
+  /* ═══════════ Pantalla: mensajes y opciones ═══════════ */
+  function decir(html, clase){
+    if (!chat) return null;
+    const d = document.createElement('div');
+    d.className = 'arko-msg arko-de-arko' + (clase ? ' ' + clase : '');
+    d.innerHTML = '<div class="arko-av" aria-hidden="true">' + AVATAR + '</div><div class="arko-burbuja">' + html + '</div>';
+    chat.appendChild(d); abajo(); return d;
+  }
+  function dijo(texto){
+    if (!chat) return;
+    const d = document.createElement('div');
+    d.className = 'arko-msg arko-de-usuario';
+    d.innerHTML = '<div class="arko-burbuja">' + esc(texto) + '</div>';
+    chat.appendChild(d); abajo();
+  }
+  function abajo(){ if (chat) requestAnimationFrame(() => { chat.scrollTop = chat.scrollHeight; }); }
+  function quitarOpciones(){ if (chat) chat.querySelectorAll('.arko-ops').forEach(o => o.classList.add('usadas')); }
+  /** Muestra opciones para tocar. ops: [{ n, det, v, clase }]; al tocar: fn(op). */
+  function opciones(ops, fn){
+    const d = document.createElement('div');
+    d.className = 'arko-ops';
+    ops.forEach((o, i) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'arko-op' + (o.clase ? ' ' + o.clase : '');
+      b.innerHTML = '<span>' + esc(o.n) + '</span>' + (o.det ? '<small>' + esc(o.det) + '</small>' : '');
+      b.onclick = () => {
+        if (d.classList.contains('usadas')) return;
+        quitarOpciones();
+        b.classList.add('elegida');
+        dijo(o.n);
+        fn(o);
+      };
+      d.appendChild(b);
+    });
+    chat.appendChild(d); abajo();
+    return d;
+  }
+  /** Una pregunta: texto + opciones; la respuesta escrita también vale. */
+  function preguntar(q){
+    ctx.pregunta = q;
+    decir(q.texto);
+    if (q.ops && q.ops.length) opciones(q.ops, o => responder(o, null));
+    if (entrada) entrada.placeholder = q.ayuda || 'Escriba o dicte su respuesta…';
+  }
+  function responder(op, texto){
+    const q = ctx && ctx.pregunta; if (!q) return;
+    ctx.pregunta = null;
+    let r;
+    try { r = q.alResponder(op, texto); } catch(err){ r = 'No pude entender esa respuesta (' + (err.message || err) + ').'; }
+    if (typeof r === 'string'){ decir(r, 'arko-aviso'); preguntar(q); return; }
+    seguir();
+  }
+
+  /* ═══════════ Motor de la conversación ═══════════ */
+  function empezar(accion, texto){
+    const per = accion.permiso();
+    if (!per.ok){
+      decir('<b>No puedo hacer «' + esc(accion.n) + '» con su usuario.</b><br>' + esc(per.motivo));
+      historial(P(), { accion: accion.k, texto: L.limpiar(texto, 160), resultado:'sin permiso' });
+      ctx = null; return;
+    }
+    ctx = { accion, d:{}, texto, p:P() };
+    try { accion.iniciar(ctx, texto || ''); } catch(err){ console.error(err); }
+    seguir();
+  }
+  function seguir(){
+    if (!ctx) return;
+    let q = null;
+    try { q = ctx.accion.siguiente(ctx); } catch(err){ console.error(err); decir('Algo salió mal preparando la siguiente pregunta: ' + esc(err.message || err), 'arko-aviso'); ctx = null; return; }
+    if (q === 'fin'){ ctx = null; return; }
+    if (q){ preguntar(q); return; }
+    mostrarResumen();
+  }
+  function cancelar(motivo){
+    if (ctx) historial(ctx.p, { accion: ctx.accion.k, texto: L.limpiar(ctx.texto, 160), resultado:'cancelado' });
+    ctx = null; quitarOpciones();
+    decir(motivo || 'Listo, cancelé. No se guardó nada.');
+    if (entrada) entrada.placeholder = PLACEHOLDER;
+  }
+
+  function mostrarResumen(){
+    const a = ctx.accion;
+    let r;
+    try { r = a.resumen(ctx); } catch(err){ console.error(err); decir('No pude armar el resumen: ' + esc(err.message || err), 'arko-aviso'); ctx = null; return; }
+    ctx.resumen = r;
+    const filas = (r.filas || []).map(f => '<tr><th>' + esc(f[0]) + '</th><td>' + f[1] + '</td></tr>').join('');
+    const tabla = r.tabla ? '<div class="arko-tw"><table class="arko-t"><thead><tr>' + r.tabla.cab.map(c => '<th>' + esc(c) + '</th>').join('') + '</tr></thead><tbody>' +
+      r.tabla.filas.map(f => '<tr>' + f.map((c, i) => '<td' + (r.tabla.num && r.tabla.num.indexOf(i) >= 0 ? ' class="n"' : '') + '>' + c + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>' : '';
+    const avisos = (r.avisos || []).map(x => '<div class="arko-alerta warn">' + x + '</div>').join('');
+    const errores = (r.errores || []).map(x => '<div class="arko-alerta bad">' + x + '</div>').join('');
+    decir('<div class="arko-res"><div class="arko-res-t">' + esc(r.titulo || a.n) + '</div>' +
+      '<table class="arko-kv">' + filas + '</table>' + tabla + (r.pie || '') + avisos + errores +
+      (r.errores && r.errores.length ? '<div class="muted small">Corrija lo señalado para poder guardar.</div>'
+        : '<div class="muted small">Revise que todo esté bien. Nada se guarda hasta que usted lo confirme.</div>') + '</div>', 'arko-resumen');
+    const ops = [];
+    if (!(r.errores && r.errores.length)) ops.push({ n: r.textoGuardar || 'Confirmar y guardar', v:'guardar', clase:'primaria' });
+    if (a.revisar !== false && !(r.errores && r.errores.length && a.revisarConErrores === false)) ops.push({ n:'Revisar en el formulario', v:'revisar', det:'Lo dejo lleno y usted guarda' });
+    if (a.corregir) ops.push({ n:'Corregir algo', v:'corregir' });
+    ops.push({ n:'Cancelar', v:'cancelar', clase:'tenue' });
+    ctx.pregunta = { alResponder: () => {} };
+    opciones(ops, async o => {
+      ctx.pregunta = null;
+      if (o.v === 'cancelar') return cancelar();
+      if (o.v === 'corregir') return corregir();
+      await ejecutar(o.v);
+    });
+  }
+  function corregir(){
+    const lista = ctx.accion.corregir(ctx);
+    ctx.pregunta = { alResponder: () => {} };
+    decir('¿Qué quiere corregir?');
+    opciones(lista.concat([{ n:'Nada, volver al resumen', v:'_' }]), o => {
+      ctx.pregunta = null;
+      if (o.v !== '_' && o.limpiar) o.limpiar(ctx);
+      seguir();
+    });
+  }
+  async function ejecutar(modo){
+    const a = ctx.accion, c = ctx;
+    decir(modo === 'guardar' ? 'Guardando con el formulario oficial del programa…' : 'Abro el formulario con todo lleno…', 'arko-tenue');
+    let r;
+    try { r = await a.ejecutar(c, modo); } catch(err){ console.error(err); r = { ok:false, msg: err.message || String(err) }; }
+    ejecutando = false;
+    if (r && r.ok){
+      decir('<b>' + (modo === 'guardar' ? '✓ Listo.' : '✓ Formulario listo.') + '</b> ' + (r.msg || ''), 'arko-ok');
+      historial(c.p, { accion: a.k, texto: L.limpiar(c.texto, 160), resultado: modo === 'guardar' ? 'guardado' : 'enviado al formulario', ref: r.ref || '' });
+      if (modo === 'guardar') try { App.guardar(); } catch(_){}
+      if (r.despues) opciones(r.despues, o => o.fn && o.fn());
+    } else {
+      decir('<b>No se guardó.</b> ' + (r && r.msg ? r.msg : '') +
+        (r && r.formularioAbierto ? '<br><span class="muted small">Dejé el formulario abierto para que lo corrija allí.</span>' : ''), 'arko-aviso');
+      historial(c.p, { accion: a.k, texto: L.limpiar(c.texto, 160), resultado:'no guardado: ' + L.limpiar(r && r.msg, 140) });
+      try { App.guardar(); } catch(_){}
+    }
+    if (ctx === c) ctx = null;
+    if (entrada) entrada.placeholder = PLACEHOLDER;
+  }
+
+  /* ═══════════ Guardar a través del formulario oficial ═══════════
+     ARKO abre el mismo formulario que usaría el usuario, ya lleno, y pulsa
+     su botón de guardar. Así corren exactamente las mismas validaciones,
+     candados de fecha, topes de actividad y alertas. Si el formulario se
+     niega, queda abierto mostrando por qué. */
+  let toastsCapturados = [];
+  async function porFormulario(abrir, textoBoton, modo, verificar){
+    const antes = new Set($$('.overlay'));
+    toastsCapturados = [];
+    ejecutando = true;
+    try { await abrir(); } catch(err){ ejecutando = false; return { ok:false, msg:'No se pudo abrir el formulario: ' + esc(err.message || err) }; }
+    let ov = null;
+    for (let i = 0; i < 40 && !ov; i++){ await espera(50); ov = $$('.overlay').filter(o => !antes.has(o)).pop() || null; }
+    if (!ov){ ejecutando = false; return { ok:false, msg: toastsCapturados.length ? esc(toastsCapturados.join(' · ')) : 'El formulario no se abrió.' }; }
+    await espera(120);
+    if (modo !== 'guardar'){ ejecutando = false; ocultarPanelSiTapa(); return { ok:true, msg:'Revise los datos y pulse <b>' + esc(textoBoton) + '</b> en el formulario.' }; }
+    const b = $$('.modal-foot button', ov).find(x => x.textContent.trim() === textoBoton);
+    if (!b){ ejecutando = false; return { ok:false, formularioAbierto:true, msg:'No encontré el botón «' + esc(textoBoton) + '» en el formulario.' }; }
+    const tope = (S.auditoria || [])[0];
+    b.click();
+    for (let i = 0; i < 30 && document.body.contains(ov); i++) await espera(60);
+    await espera(80);
+    marcarAuditoria(tope);
+    const otros = $$('.overlay').filter(o => !antes.has(o) && o !== ov);
+    ejecutando = false;
+    if (!document.body.contains(ov) && (!verificar || verificar())) return { ok:true };
+    const motivos = [];
+    $$('.alert.bad .bd', ov).forEach(x => motivos.push(x.innerText.trim()));
+    otros.forEach(o => { const t = $('.modal-body', o); if (t) motivos.push(t.innerText.trim()); });
+    toastsCapturados.forEach(t => motivos.push(t));
+    if (document.body.contains(ov)) ocultarPanelSiTapa();
+    return { ok:false, formularioAbierto: document.body.contains(ov),
+      msg: motivos.length ? esc(motivos.filter(Boolean).join(' · ').slice(0, 600)) : 'El formulario no aceptó los datos.' };
+  }
+  /** Las entradas de auditoría creadas mientras ARKO guardaba quedan marcadas «vía ARKO» (algunas funciones
+   *  de la app llaman al auditor interno, no a Modelo.auditar, y el envoltorio no las ve). */
+  function marcarAuditoria(tope){
+    const a = S.auditoria || [];
+    for (let i = 0; i < a.length && i < 50 && a[i] !== tope; i++){
+      if (a[i] && !/vía ARKO/.test(a[i].detalle || '')) a[i].detalle = (a[i].detalle || '') + ' · vía ARKO';
+    }
+  }
+  function ocultarPanelSiTapa(){ if (panel && innerWidth < 760) cerrar(); }
+
+  /* ═══════════ Preguntas reutilizables ═══════════ */
+  function qNumero(texto, fijar, ayuda, extraOps){
+    return { texto, ayuda: ayuda || 'Escriba o dicte el número', ops: extraOps || [],
+      alResponder: (op, t) => {
+        if (op && op.fn) return op.fn();
+        const v = L.numero(t || '');
+        if (v === null || !(v >= 0)) return 'Necesito un número. Puede decirlo con palabras: «veinte», «dos millones trescientos mil».';
+        return fijar(v);
+      } };
+  }
+  function qTexto(texto, fijar, ayuda, ops){
+    return { texto, ayuda, ops: ops || [], alResponder: (op, t) => {
+      if (op && op.fn) return op.fn();
+      const v = L.limpiar(t || '', 2000);
+      if (!v) return 'Escriba o dicte la respuesta, por favor.';
+      return fijar(v);
+    } };
+  }
+  /** Elegir de una lista con búsqueda por texto. cands: [{ x, s }], fmt(x) → { n, det } */
+  function qElegir(texto, cands, fmt, fijar, buscar, extra){
+    const ops = cands.slice(0, 7).map(c => Object.assign({ v: c.x }, fmt(c.x)));
+    return { texto, ayuda: buscar ? 'O escriba otro nombre para buscar' : undefined, ops: ops.concat(extra || []),
+      alResponder: (op, t) => {
+        if (op && op.fn) return op.fn();
+        if (op) return fijar(op.v, true);
+        if (!buscar) return 'Elija una de las opciones.';
+        return buscar(t || '');
+      } };
+  }
+  function opQuitarLinea(lineas, ln){ return { n:'Quitar esta línea', clase:'tenue', fn: () => { lineas.splice(lineas.indexOf(ln), 1); } }; }
+  function opCancelar(){ return { n:'Cancelar', clase:'tenue', fn: () => { cancelar(); return undefined; } }; }
+
+  /* ═══════════ ACCIÓN · SALIDA DE ALMACÉN ═══════════ */
+  const accSalida = {
+    k:'salida', n:'Salida de almacén', mod:'05', ic:'📦',
+    ej:['Saca 20 bultos de cemento y 5 varillas de 1/2 para la placa del piso 2', 'Salida de 3 galones de pintura para la actividad pintura fachada'],
+    permiso: () => base('05'),
+    iniciar(c, t){
+      const p = c.p, f = L.fecha(t, hoy());
+      c.d.fecha = f ? f.iso : hoy();
+      const dest = L.destino(t);
+      c.d.actTexto = dest ? dest.texto : '';
+      c.d.lineas = L.lineas(quitarFecha(t, f), { sinDestino:true }).filter(x => x.texto || x.q).map(x => ({ texto: limpiarOrden(x.texto), q: x.q, unidad: x.unidad }));
+      c.inv = new Map(inventario(p).map(z => [z.id, z]));
+      c.d.lineas.forEach(ln => resolverInsumoSalida(c, ln));
+    },
+    siguiente(c){
+      const p = c.p, d = c.d;
+      if (!d.lineas.length) return qTexto('¿Qué insumos salen del almacén y cuántos?', v => {
+        d.lineas = L.lineas(v, { sinDestino:true }).filter(x => x.texto).map(x => ({ texto: limpiarOrden(x.texto), q:x.q, unidad:x.unidad }));
+        const dd = L.destino(v); if (dd && !d.actTexto) d.actTexto = dd.texto;
+        if (!d.lineas.length) return 'No identifiqué insumos. Ejemplo: «20 bultos de cemento y 5 varillas de 1/2».';
+        d.lineas.forEach(ln => resolverInsumoSalida(c, ln));
+      }, 'Ej.: 20 bultos de cemento y 5 varillas de 1/2', [opCancelar()]);
+      for (const ln of d.lineas){
+        if (ln.idInsumo) continue;
+        const cands = candidatosSalida(c, ln.texto);
+        if (!cands.length) return qTexto('No encuentro «' + e(ln.texto) + '» con existencia en el almacén de este proyecto. ¿Cómo se llama en el inventario?', v => {
+          ln.texto = v; resolverInsumoSalida(c, ln);
+        }, 'Escriba otro nombre', [opQuitarLinea(d.lineas, ln)]);
+        return qElegir('¿Cuál de estos es «' + e(ln.texto) + '»?', cands, x => ({ n: x.i.nombre, det: 'Hay ' + cant(x.f.existencia) + ' ' + (x.i.unidad || '') + ' · ' + x.i.codigo }),
+          (x) => { ln.idInsumo = x.i.id; aprender(p, 'insumo', ln.texto, x.i.id); },
+          t2 => { ln.texto = t2; resolverInsumoSalida(c, ln); }, [opQuitarLinea(d.lineas, ln)]);
+      }
+      for (const ln of d.lineas){
+        const i = insumo(p, ln.idInsumo), f = c.inv.get(ln.idInsumo) || { existencia:0 };
+        if (!(ln.q > 0)) return qNumero('¿Cuántos <b>' + e(i.unidad) + '</b> de «' + e(i.nombre) + '» salen? Hay ' + cant(f.existencia) + ' en almacén.', v => { ln.q = redondearDec(v, 4); });
+        if (ln.q - f.existencia > 1e-6) return { texto:'Pidió ' + cant(ln.q) + ' ' + e(i.unidad) + ' de «' + e(i.nombre) + '», pero en el almacén sólo hay <b>' + cant(f.existencia) + '</b>. Una salida no puede sacar más de lo que hay.',
+          ops:[{ n:'Sacar sólo ' + cant(f.existencia), fn: () => { ln.q = redondearDec(f.existencia, 4); } }, { n:'Escribir otra cantidad', fn: () => { ln.q = null; } }, opQuitarLinea(d.lineas, ln)],
+          alResponder: (op, t) => { if (op) return op.fn(); const v = L.numero(t || ''); if (v === null) return 'Elija una opción o escriba la cantidad.'; ln.q = v; } };
+      }
+      if (!d.lineas.length) return qTexto('Quedó sin insumos. ¿Qué insumos salen?', v => { d.lineas = L.lineas(v, { sinDestino:true }).filter(x => x.texto).map(x => ({ texto: limpiarOrden(x.texto), q:x.q, unidad:x.unidad })); d.lineas.forEach(ln => resolverInsumoSalida(c, ln)); }, '', [opCancelar()]);
+      for (let k = 0; k < d.lineas.length; k++){
+        const ln = d.lineas[k];
+        if (ln.idActividad) continue;
+        const i = insumo(p, ln.idInsumo);
+        const cands = candidatosActividad(p, d.actTexto, ln.idInsumo);
+        if (d.actTexto && !ln.probada){
+          ln.probada = true;
+          const rec = recordado(p, 'actividad', d.actTexto);
+          if (rec && actividadDe(p, rec) && !actividadDe(p, rec).act.cerrada){ ln.idActividad = rec; continue; }
+          if (L.claro(cands)){ ln.idActividad = cands[0].x.a.id; continue; }
+        }
+        const previa = k > 0 ? d.lineas[k-1].idActividad : null;
+        const extra = previa && !cands.slice(0, 7).some(z => z.x.a.id === previa) ? [{ n:'La misma: ' + nomAct(p, previa), v:{ a: actividadDe(p, previa).act } }] : [];
+        return qElegir('¿A qué actividad se imputa «' + e(i.nombre) + '»?' + (cands.some(z => z.pres) ? ' <span class="muted small">★ = la tiene en su presupuesto</span>' : ''),
+          cands, x => ({ n: (x.pres ? '★ ' : '') + x.a.codigo + ' ' + x.a.nombre, det: x.pres ? 'Disponible ' + cant(Math.max(0, x.disp)) + ' ' + (i.unidad || '') : 'No presupuesta este insumo' }),
+          (x) => { ln.idActividad = x.a.id; if (d.actTexto) aprender(p, 'actividad', d.actTexto, x.a.id); },
+          t2 => { d.actTexto = t2; ln.probada = false; }, extra.map(o => Object.assign(o, { fn: () => { ln.idActividad = o.v.a.id; } })));
+      }
+      if (d.solicitante === undefined){
+        const gente = (p.personal || []).filter(t => !t.fechaRetiro).slice(0, 6);
+        return { texto:'¿Quién solicita la salida?', ayuda:'Escriba el nombre o toque una opción',
+          ops: gente.map(t => ({ n: nombreTrab(t), det: t.cargo || '', v: nombreTrab(t) })).concat([{ n:'No registrar solicitante', v:'' , clase:'tenue'}]),
+          alResponder: (op, t) => { d.solicitante = op ? op.v : L.limpiar(t, 120); } };
+      }
+      return null;
+    },
+    borrador(c){
+      const p = c.p, d = c.d;
+      c.id = c.id || uid('sa');
+      return { id: c.id, consecutivo:'', fecha: d.fecha, solicitante: d.solicitante || '', frente: d.frente || '',
+        observaciones: d.obs || '', creadoPor:'ARKO', lineas: d.lineas.map(ln => {
+          const f = c.inv.get(ln.idInsumo) || { precio:0 };
+          return { idInsumo: ln.idInsumo, cantidad: ln.q, precioUnitario: redondear3(f.precioIVA || f.precio), precioSinIVA: redondear3(f.precio),
+            tarifaIVA: f.precio > 0 ? redondearDec(((f.precioIVA || f.precio) / f.precio - 1) * 100, 2) : 0, idActividad: ln.idActividad };
+        }) };
+    },
+    resumen(c){
+      const p = c.p, b = this.borrador(c), avisos = [];
+      let tot = 0;
+      const filas = b.lineas.map(l => {
+        const i = insumo(p, l.idInsumo) || {}; const v = l.cantidad * l.precioUnitario; tot += v;
+        const pres = Calculo.cantidadEnActividad(p, l.idActividad, l.idInsumo);
+        if (pres <= 1e-6) avisos.push('«' + e(i.nombre) + '» va a una actividad que no lo tiene en su presupuesto.');
+        else { const disp = Calculo.disponibleSalidaEnActividad(p, l.idActividad, l.idInsumo, null);
+          if (l.cantidad - disp > 1e-6) avisos.push('«' + e(i.nombre) + '» supera lo disponible en la actividad (' + cant(Math.max(0, disp)) + '): sería un sobrecosto.'); }
+        return [e(i.nombre), cant(l.cantidad) + ' ' + e(i.unidad), money(v), e(nomAct(p, l.idActividad))];
+      });
+      const val = Reglas.validarSalida(p, b);
+      return { titulo:'Salida de almacén', filas:[['Fecha', fmtFecha(b.fecha)], ['Solicitante', e(b.solicitante || '—')], ['Valor', '<b>' + money(tot) + '</b>']],
+        tabla:{ cab:['Insumo','Cantidad','Valor','Actividad'], filas, num:[1,2] }, avisos,
+        errores: val.ok ? [] : val.errores.map(x => esc(x.msg)) };
+    },
+    corregir(c){
+      const d = c.d;
+      return [{ n:'Fecha', limpiar: () => { c.pregFecha = true; } }, { n:'Insumos y cantidades', limpiar: () => { d.lineas = []; } },
+        { n:'Actividades', limpiar: () => { d.lineas.forEach(l => { l.idActividad = null; l.probada = true; }); d.actTexto = ''; } },
+        { n:'Solicitante', limpiar: () => { d.solicitante = undefined; } }].map(o => Object.assign(o, { v:o.n }));
+    },
+    async ejecutar(c, modo){
+      const p = c.p, b = this.borrador(c);
+      const r = await porFormulario(() => editarSalida(p, null, b), 'Guardar', modo, () => (p.salidas || []).some(s => s.id === b.id));
+      if (r.ok && modo === 'guardar'){ const s = p.salidas.find(x => x.id === b.id); r.ref = s.consecutivo; r.msg = 'Salida <b>' + esc(s.consecutivo) + '</b> registrada. El invertido de cada actividad ya se actualizó.';
+        r.despues = [{ n:'Ver el PDF de la salida', fn: () => Documentos.previsualizar(docSalida(p, s)) }]; }
+      return r;
+    }
+  };
+
+  /* ═══════════ Elegir insumos como lo haría un residente ═══════════
+     • La primera palabra («varilla», «cemento») manda: un candidato que no la tiene cae.
+     • Jerga de obra: «varilla de 1/2» o «hierro» es acero de refuerzo, «bloque» es ladrillo…
+     • Entre parecidos gana el que más se usa en el proyecto (APU, facturas, salidas). */
+  const JERGA = [
+    [/\b(varilla|varillas|hierro|hierros)\b(?!\s+(roscada|de cobre|cobre))/, 'acero de refuerzo corrugado'],
+    [/\bmalla electrosoldada\b/, 'malla electrosoldada acero'],
+    [/\bbloque(s)?\b/, 'ladrillo bloque'],
+    [/\bconcreto premezclado|mixer\b/, 'concreto premezclado'],
+    [/\btubo(s)?\b/, 'tuberia'],
+    [/\bpuntilla(s)?\b/, 'clavo'],
+    [/\bpegante\b/, 'adhesivo pegante']
+  ];
+  let usoCache = null;
+  function usoInsumos(p){
+    if (usoCache && usoCache.p === p && Date.now() - usoCache.t < 60000) return usoCache.m;
+    const m = new Map(), suma = id => m.set(id, (m.get(id) || 0) + 1);
+    (p.apus || []).forEach(a => (a.insumos || []).forEach(x => suma(x.idInsumo)));
+    (p.documentos || []).forEach(d => (d.lineas || []).forEach(x => x.idInsumo && suma(x.idInsumo)));
+    (p.salidas || []).forEach(d => (d.lineas || []).forEach(x => x.idInsumo && suma(x.idInsumo)));
+    usoCache = { p, t: Date.now(), m };
+    return m;
+  }
+  function buscarInsumos(p, texto, lista, ins, limite, minimo){
+    const t = L.NN(texto);
+    const variantes = [texto];
+    JERGA.forEach(([re, sust]) => { if (re.test(t)) variantes.push(t.replace(re, sust)); });
+    const nucleo = L.tokens(texto).find(w => /^[a-zñ]{3,}$/.test(w));
+    const uso = usoInsumos(p);
+    const r = new Map();
+    variantes.forEach((v, iv) => {
+      L.mejores(v, lista, z => { const i = ins(z); return i.nombre + ' ' + i.codigo; }, 40, minimo * 0.8).forEach(c => {
+        const i = ins(c.x), nt = L.tokens(i.nombre);
+        let s = c.s;
+        const tieneNucleo = !nucleo || nt.some(w => L.simPalabra(nucleo, w) >= 0.75);
+        if (iv === 0 && !tieneNucleo) s *= 0.7;
+        if (iv > 0) s *= 0.97;
+        if (/\d{3,}[.,]\d{2}/.test(i.nombre)) s *= 0.8;          // nombres que son renglones de OCR
+        s += Math.min(0.06, 0.015 * Math.log2(1 + (uso.get(i.id) || 0)));
+        const prev = r.get(i.id);
+        if (s >= minimo && (!prev || prev.s < s)) r.set(i.id, { x: c.x, s: Math.min(1, s) });
+      });
+    });
+    return [...r.values()].sort((a, b) => b.s - a.s).slice(0, limite || 7);
+  }
+  function candidatosSalida(c, texto){
+    const p = c.p, lista = [];
+    c.inv.forEach((f, id) => { if (f.existencia > 1e-9){ const i = insumo(p, id); if (i) lista.push({ i, f }); } });
+    return buscarInsumos(p, texto, lista, z => z.i, 7, 0.42);
+  }
+  function resolverInsumoSalida(c, ln){
+    const p = c.p;
+    const rec = recordado(p, 'insumo', ln.texto);
+    if (rec && (c.inv.get(rec) || {}).existencia > 1e-9){ ln.idInsumo = rec; return; }
+    const cands = candidatosSalida(c, ln.texto);
+    if (L.claro(cands)) ln.idInsumo = cands[0].x.i.id;
+  }
+  function candidatosActividad(p, texto, idInsumo){
+    const acts = todasActividades(p, true).map(z => {
+      const pres = idInsumo ? Calculo.cantidadEnActividad(p, z.a.id, idInsumo) > 1e-6 : false;
+      return { a: z.a, s: z.s, c: z.c, pres, disp: pres ? Calculo.disponibleSalidaEnActividad(p, z.a.id, idInsumo, null) : 0 };
+    });
+    let r;
+    if (texto){
+      // Pesa más el nombre de la actividad que el de su capítulo, y mucho más si la actividad tiene ese insumo presupuestado.
+      const q = L.tokens(texto);
+      r = acts.map(z => ({ x: z, s: Math.max(L.similitud(q, z.a.codigo + ' ' + z.a.nombre), 0.85 * L.similitud(q, z.a.codigo + ' ' + z.a.nombre + ' ' + z.s.nombre + ' ' + z.c.nombre)) }))
+        .filter(z => z.s >= 0.35).map(z => ({ x: z.x, s: z.s + (z.x.pres ? 0.15 : 0), pres: z.x.pres }));
+      r.sort((a, b) => b.s - a.s); r = r.slice(0, 12);
+      if (!r.length) r = acts.filter(z => z.pres).map(z => ({ x:z, s:0.3, pres:true }));
+    } else {
+      r = acts.filter(z => z.pres).sort((a, b) => b.disp - a.disp).map(z => ({ x:z, s:0.5, pres:true }));
+    }
+    return r.map(z => Object.assign(z, { x: Object.assign(z.x, { pres: z.x.pres }) }));
+  }
+  function quitarFecha(t, f){
+    if (!f) return t;
+    const n = L.N(t), i = n.indexOf(f.txt);
+    if (i < 0) return t;
+    return (t.slice(0, i) + ' ' + t.slice(i + f.txt.length)).replace(/\s+/g, ' ');
+  }
+  /** Quita palabras de la orden que quedan pegadas al nombre: «saca», «registra», «salida de». */
+  function limpiarOrden(t){
+    return String(t || '').replace(/^(?:por favor\s+)?(?:arko\s+)?(?:saca|sacar|saque|saquen|despacha|despachar|entrega|entregar|registra|registre|registrar|haz|hacer|haga|una|un|la|el|salida|salidas|de|del|almacen|factura|compra|corte|agrega|agregar)\b\s*/g, m => '')
+      .replace(/^(?:de|del|la|el)\s+/, '').trim();
+  }
+
+  /* ═══════════ ACCIÓN · DOCUMENTO DE PAGO (factura, cuenta de cobro…) ═══════════ */
+  const TIPO_PALABRAS = [[/\bcuenta de cobro\b/, 'cuenta_cobro'], [/\bremision\b/, 'remision'], [/\bnota credito\b/, 'nota_credito'],
+    [/\bnota debito\b/, 'nota_debito'], [/\banticipo\b/, 'anticipo'], [/\bfactura\b/, 'factura']];
+  const accDocumento = {
+    k:'documento', n:'Documento de pago (factura, cuenta de cobro…)', mod:'05', ic:'🧾',
+    ej:['Registra la factura FE-2377 de Sodimac: 20 bultos de cemento a 32.000 más IVA', 'Cuenta de cobro 45 de Luis Larios por 1.800.000'],
+    permiso: () => base('05'),
+    iniciar(c, t){
+      const p = c.p, n = L.N(t), d = c.d;
+      for (const [re, k] of TIPO_PALABRAS) if (re.test(n)){ d.tipo = k; break; }
+      const f = L.fecha(t, hoy()); d.fecha = f ? f.iso : hoy();
+      d.numero = L.numeroDocumento(t);
+      const prov = L.entidadesEnFrase(t, p.proveedores || [], x => x.razonSocial, x => x.identificacion);
+      d.provCands = prov;
+      if (L.claroEntidad(prov)) d.idProveedor = prov[0].x.id;
+      // Lo que queda para los insumos: sin número de documento, sin NIT ni nombre del proveedor ni fecha.
+      let resto = quitarFecha(t, f);
+      let rn = L.numerosATexto(resto);
+      if (d.numero) rn = rn.replace(new RegExp('\\b(?:factura|fe|fv|cuenta de cobro|cuenta|remision|nota credito|nota debito|documento)?\\s*(?:electronica\\s+)?(?:numero|nro|no\\.?|num|#)?\\s*' + escRe(L.N(d.numero)).replace(/-/g, '[-\\s]?') + '\\b', 'i'), ' ');
+      if (d.idProveedor){ const pv = Modelo.proveedor(p, d.idProveedor);
+        L.tokens(pv.razonSocial, true).concat([String(pv.identificacion || '')]).forEach(w => { if (w && w.length >= 3) rn = rn.replace(new RegExp('\\b' + escRe(w) + '\\w*', 'g'), ' '); }); }
+      rn = rn.replace(/\b(registra|registre|registrar|causa|causar|cause|ingresa|ingrese|la|el|una|un|factura|cuenta de cobro|remision|nota credito|nota debito|anticipo|de|del|proveedor|nit|por)\b/g, m => ' ' + m + ' ');
+      const total = /\b(?:por|de|valor(?: total)?(?: de)?|total(?: de)?)\s+\$?\s*(\d[\d.,]*)\s*(?:pesos)?\s*$/.exec(rn.trim());
+      const ls = L.lineas(rn, { sinDestino:true }).filter(x => x.q && x.texto && L.tokens(x.texto).length && !/^(pesos?|mil|millones?)$/.test(x.texto));
+      d.lineas = ls.map(x => ({ texto: limpiarOrden(x.texto), q: x.q, unidad: x.unidad, precio: x.precio, iva: x.iva }));
+      if (!d.lineas.length && total) d.total = L.cifra(total[1]);
+      d.ivaModo = (d.lineas.find(x => x.iva) || {}).iva || null;
+      d.lineas.forEach(ln => resolverInsumoCompra(c, ln));
+    },
+    siguiente(c){
+      const p = c.p, d = c.d;
+      if (!d.tipo) return { texto:'¿Qué tipo de documento es?', ops: TIPOS_DOC_PAGO.map(t => ({ n: t.n, v: t.k })), alResponder: (op, t) => {
+        if (op){ d.tipo = op.v; return; } const n = L.N(t); for (const [re, k] of TIPO_PALABRAS) if (re.test(n)){ d.tipo = k; return; } return 'Elija el tipo de documento.'; } };
+      if (!d.idProveedor){
+        const cands = (d.provCands || []).slice(0, 6);
+        const buscar = t2 => { d.provCands = L.entidadesEnFrase(t2, p.proveedores || [], x => x.razonSocial, x => x.identificacion);
+          if (!d.provCands.length) d.provCands = L.mejores(t2, p.proveedores || [], x => x.razonSocial, 6, 0.4);
+          const rec = recordado(p, 'proveedor', t2); if (rec){ d.idProveedor = rec; return; }
+          if (!d.provCands.length) return 'No encuentro ese proveedor en este proyecto. Si es nuevo, créelo en 05 › Proveedores o lea su documento con el clip 📎 (el lector lo crea).'; };
+        if (!cands.length) return qTexto('¿De qué proveedor es? (nombre o NIT)', buscar, 'Nombre o NIT del proveedor', [opCancelar()]);
+        return qElegir('¿De cuál proveedor?', cands, x => ({ n: x.razonSocial, det: (x.tipoDocumento || 'NIT') + ' ' + x.identificacion }),
+          x => { d.idProveedor = x.id; }, buscar);
+      }
+      if (!d.numero) return qTexto('¿Cuál es el número del documento?', v => { d.numero = v.replace(/\s+/g, '').toUpperCase(); }, 'Ej.: FE-2377');
+      if (documentoPagoDuplicado(p, d.idProveedor, d.numero) && !d.dupVisto){
+        return { texto:'<b>Ojo:</b> ya existe un documento N.° ' + e(d.numero) + ' de este proveedor. Registrarlo otra vez sería pagar dos veces.',
+          ops:[{ n:'Es otro número: escribirlo', fn: () => { d.numero = null; } }, opCancelar()],
+          alResponder: (op, t) => { if (op) return op.fn(); d.numero = L.limpiar(t, 40).replace(/\s+/g, '').toUpperCase(); } };
+      }
+      if (!d.lineas.length){
+        const ops = [];
+        if (d.total) ops.push({ n:'Un solo ítem por ' + money(d.total), fn: () => { d.unItem = true; } });
+        if (d.unItem) return qTexto('¿Qué insumo o servicio es? (de la lista maestra)', v => {
+          d.lineas = [{ texto: v, q: 1, precio: d.total, iva: d.ivaModo }]; resolverInsumoCompra(c, d.lineas[0]); }, 'Ej.: mano de obra pañete');
+        return qTexto('¿Qué insumos trae el documento, cuántos y a qué precio?', v => {
+          d.lineas = L.lineas(v, { sinDestino:true }).filter(x => x.texto).map(x => ({ texto: limpiarOrden(x.texto), q: x.q, unidad: x.unidad, precio: x.precio, iva: x.iva }));
+          if (!d.lineas.length) return 'No identifiqué insumos. Ejemplo: «20 bultos de cemento a 32.000 más IVA».';
+          if (!d.ivaModo) d.ivaModo = (d.lineas.find(x => x.iva) || {}).iva || null;
+          d.lineas.forEach(ln => resolverInsumoCompra(c, ln));
+        }, 'Ej.: 20 bultos de cemento a 32.000 más IVA', ops);
+      }
+      for (const ln of d.lineas){
+        if (ln.idInsumo) continue;
+        const cands = buscarInsumos(p, ln.texto, p.insumos || [], i => i, 7, 0.42);
+        if (!cands.length) return qTexto('No encuentro «' + e(ln.texto) + '» en la lista maestra. ¿Cómo se llama allí?', v => { ln.texto = v; resolverInsumoCompra(c, ln); },
+          'Si es nuevo, primero dígame «crea el insumo …»', [opQuitarLinea(d.lineas, ln)]);
+        return qElegir('¿Cuál de estos es «' + e(ln.texto) + '»?', cands, i => ({ n: i.nombre, det: i.codigo + ' · ' + (i.unidad || '') + ' · ' + money3(i.precio) }),
+          i => { ln.idInsumo = i.id; aprender(p, 'insumo', ln.texto, i.id); }, t2 => { ln.texto = t2; resolverInsumoCompra(c, ln); }, [opQuitarLinea(d.lineas, ln)]);
+      }
+      if (!d.lineas.length) return qTexto('Quedó sin insumos. ¿Qué insumos trae?', v => { d.lineas = L.lineas(v, { sinDestino:true }).filter(x => x.texto).map(x => ({ texto: limpiarOrden(x.texto), q:x.q, precio:x.precio, iva:x.iva })); d.lineas.forEach(ln => resolverInsumoCompra(c, ln)); }, '', [opCancelar()]);
+      for (const ln of d.lineas){
+        const i = insumo(p, ln.idInsumo);
+        if (!(ln.q > 0)) return qNumero('¿Cuántos ' + e(i.unidad) + ' de «' + e(i.nombre) + '»?', v => { ln.q = redondearDec(v, 4); });
+        if (!(ln.precio >= 0) || ln.precio === null){
+          const ref = precioSinIvaDesdeMaestra(i.precio, 19);
+          return qNumero('¿A qué precio unitario viene «' + e(i.nombre) + '»?', v => { ln.precio = v; }, 'Precio por ' + (i.unidad || 'unidad'),
+            ref > 0 ? [{ n:'Precio del presupuesto: ' + money3(ref) + ' antes de IVA', fn: () => { ln.precio = ref; ln.iva = 'mas'; } }] : []);
+        }
+      }
+      if (!d.ivaModo && d.lineas.some(l => !l.iva)) return { texto:'¿Los precios que me dio son…', ops:[
+          { n:'Antes de IVA (se suma el 19 %)', v:'mas' }, { n:'Con el IVA incluido', v:'incluido' }, { n:'Sin IVA (exento o excluido)', v:'sin' }],
+        alResponder: (op, t) => { if (!op) return 'Elija una opción.'; d.ivaModo = op.v; } };
+      return null;
+    },
+    borrador(c){
+      const d = c.d; c.id = c.id || uid('dp');
+      const pv = Modelo.proveedor(c.p, d.idProveedor) || {};
+      return { id: c.id, idProveedor: d.idProveedor, tipo: d.tipo, numero: String(d.numero || '').trim(), fecha: d.fecha, fechaVencimiento:'',
+        lineas: d.lineas.map(l => {
+          const modo = l.iva || d.ivaModo || 'mas';
+          const tarifa = modo === 'sin' ? 0 : 19;
+          const sin = modo === 'incluido' ? redondear3(Number(l.precio) / 1.19) : redondear3(Number(l.precio));
+          return { idInsumo: l.idInsumo, cantidad: l.q, precioSinIVA: sin, tarifaIVA: tarifa };
+        }),
+        retenciones:{ fuente:0, ica:0, iva:0 }, pagado:false, observaciones:'Registrado con ARKO', cuentaPUC: pv.cuentaPUC || '', origen:'ARKO', creadoPor:'ARKO' };
+    },
+    resumen(c){
+      const p = c.p, b = this.borrador(c), pv = Modelo.proveedor(p, b.idProveedor) || {};
+      const t = Calculo.totalesDocumento(b);
+      const errores = [];
+      if (documentoPagoDuplicado(p, b.idProveedor, b.numero)) errores.push('Ya existe el documento N.° ' + e(b.numero) + ' de este proveedor.');
+      const filas = b.lineas.map(l => { const i = insumo(p, l.idInsumo) || {};
+        return [e(i.nombre), cant(l.cantidad) + ' ' + e(i.unidad), money3(l.precioSinIVA), l.tarifaIVA + ' %', money(l.cantidad * l.precioSinIVA * (1 + l.tarifaIVA / 100))]; });
+      return { titulo: (TIPOS_DOC_PAGO.find(x => x.k === b.tipo) || {}).n || 'Documento de pago',
+        filas:[['Proveedor', e(pv.razonSocial) + ' <span class="muted small">' + e(pv.identificacion) + '</span>'], ['Número', e(b.numero)], ['Fecha', fmtFecha(b.fecha)],
+          ['Base', money(t.base)], ['IVA', money(t.iva)], ['Total', '<b>' + money(t.total) + '</b>']],
+        tabla:{ cab:['Insumo','Cantidad','Precio sin IVA','IVA','Valor'], filas, num:[1,2,4] },
+        pie:'<div class="muted small">Las retenciones las calcula el formulario con la vigencia tributaria y la ficha del proveedor.</div>', errores };
+    },
+    corregir(c){ const d = c.d;
+      return [{ n:'Proveedor', limpiar: () => { d.idProveedor = null; d.provCands = []; } }, { n:'Tipo de documento', limpiar: () => { d.tipo = null; } },
+        { n:'Número', limpiar: () => { d.numero = null; d.dupVisto = false; } }, { n:'Insumos, cantidades y precios', limpiar: () => { d.lineas = []; } },
+        { n:'IVA', limpiar: () => { d.ivaModo = null; d.lineas.forEach(l => { l.iva = null; }); } }].map(o => Object.assign(o, { v:o.n })); },
+    async ejecutar(c, modo){
+      const p = c.p, b = this.borrador(c);
+      const r = await porFormulario(() => editarDocumentoPago(p, null, b), 'Guardar', modo, () => (p.documentos || []).some(x => x.id === b.id));
+      if (r.ok && modo === 'guardar'){ const x = p.documentos.find(z => z.id === b.id); r.ref = x.consecutivo;
+        r.msg = 'Documento <b>' + esc(x.consecutivo) + '</b> causado por ' + money(Calculo.totalesDocumento(x).neto) + ' neto a pagar.'; }
+      return r;
+    }
+  };
+  function resolverInsumoCompra(c, ln){
+    const p = c.p, d = c.d;
+    const pv = d.idProveedor ? Modelo.proveedor(p, d.idProveedor) : null;
+    const al = pv && typeof buscarAlias === 'function' ? buscarAlias(p, pv.identificacion, { nombre: ln.texto }) : null;
+    if (al && insumo(p, al)){ ln.idInsumo = al; return; }
+    const rec = recordado(p, 'insumo', ln.texto);
+    if (rec && insumo(p, rec)){ ln.idInsumo = rec; return; }
+    const cands = buscarInsumos(p, ln.texto, p.insumos || [], i => i, 7, 0.42);
+    if (L.claro(cands)) ln.idInsumo = cands[0].x.id;
+  }
+  const escRe = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+  /* ═══════════ ACCIÓN · CORTE DE OBRA ═══════════ */
+  const accCorte = {
+    k:'corte', n:'Corte de obra', mod:'05', ic:'📐',
+    ej:['Corte a Luis Larios: 45 m2 de pañete y 30 ml de dilatación', 'Hazle el corte a Víctor Amaya'],
+    permiso: () => y(base('05'), () => Reglas.puede('aprobarCortes') ? { ok:true } :
+      { ok:false, motivo:'Generar cortes requiere la autorización «Aprobar cortes de obra». La tienen: ' + Reglas.quienPuede('aprobarCortes').join(' · ') + '.' }),
+    iniciar(c, t){
+      const p = c.p, d = c.d;
+      const f = L.fecha(t, hoy()); d.fecha = f ? f.iso : hoy();
+      const conK = contratistasConContrato(p);
+      const cands = L.entidadesEnFrase(t, conK, x => x.razonSocial, x => x.identificacion);
+      d.provCands = cands;
+      if (L.claroEntidad(cands)) d.idProveedor = cands[0].x.id;
+      let rn = L.numerosATexto(quitarFecha(t, f));
+      if (d.idProveedor){ const pv = Modelo.proveedor(p, d.idProveedor);
+        L.tokens(pv.razonSocial, true).forEach(w => { if (w.length >= 3) rn = rn.replace(new RegExp('\\b' + escRe(w) + '\\w*', 'g'), ' '); }); }
+      d.items = L.lineas(rn).filter(x => x.q && x.texto).map(x => ({ texto: limpiarOrden(x.texto), q: x.q, unidad: x.unidad }));
+      d.itemsDeFrase = d.items.length > 0;
+      if (d.idProveedor) elegirContratoUnico(c);
+    },
+    siguiente(c){
+      const p = c.p, d = c.d;
+      if (!d.idProveedor){
+        const conK = contratistasConContrato(p);
+        if (!conK.length) { decir('No hay contratos vigentes en este proyecto: un corte siempre va contra un contrato (05 › Contratos).', 'arko-aviso'); return 'fin'; }
+        const cands = (d.provCands && d.provCands.length ? d.provCands : conK.map(x => ({ x, s:0.5 }))).slice(0, 7);
+        return qElegir('¿A qué contratista le hago el corte?', cands, x => ({ n: x.razonSocial, det: contratosVivos(p, x.id).map(k => k.consecutivo).join(', ') }),
+          x => { d.idProveedor = x.id; elegirContratoUnico(c); }, t2 => { d.provCands = L.entidadesEnFrase(t2, conK, x => x.razonSocial, x => x.identificacion);
+            if (!d.provCands.length) d.provCands = L.mejores(t2, conK, x => x.razonSocial, 6, 0.4);
+            if (!d.provCands.length) return 'No hay un contratista con contrato vigente con ese nombre.'; });
+      }
+      if (!d.idContrato){
+        const ks = contratosVivos(p, d.idProveedor);
+        return { texto:'Tiene varios contratos vigentes. ¿Contra cuál es el corte?', ops: ks.map(k => ({ n: k.consecutivo + ' · ' + (k.objeto || 'sin objeto'), det: money(Calculo.totalContrato(k)), v:k.id })),
+          alResponder: (op) => { if (!op) return 'Elija el contrato.'; d.idContrato = op.v; } };
+      }
+      const k = Modelo.contrato(p, d.idContrato);
+      if (!d.items.length && !d.terminado){
+        return qElegir('¿Qué ítem del contrato va en este corte?', lineasContrato(c).filter(z => z.saldo > 1e-6).map(z => ({ x: z, s: 1 })),
+          z => ({ n: z.ins.nombre, det: z.act + ' · saldo ' + cant(z.saldo) + ' ' + (z.ins.unidad || '') }),
+          z => { d.items.push({ texto: z.ins.nombre, idLinea: z.l.id }); },
+          t2 => { const ls = L.lineas(t2).filter(x => x.texto).map(x => ({ texto: limpiarOrden(x.texto), q:x.q, unidad:x.unidad }));
+            if (!ls.length) return 'Dígame el ítem y la cantidad, por ejemplo «45 m2 de pañete».'; d.items = d.items.concat(ls); d.itemsDeFrase = true; });
+      }
+      for (const it of d.items){
+        if (it.idLinea || it.pedir) continue;
+        const conSaldo = lineasContrato(c).filter(z => z.saldo > 1e-6);
+        const cands = L.mejores(it.texto, conSaldo, z => z.ins.nombre + ' ' + z.act, 7, 0.35);
+        const rec = recordado(p, 'lineaContrato:' + k.id, it.texto);
+        if (rec && (k.lineas || []).some(l => l.id === rec)){ it.idLinea = rec; continue; }
+        if (L.claro(cands)){ it.idLinea = cands[0].x.l.id; continue; }
+        const lista = cands.length ? cands : conSaldo.map(z => ({ x:z, s:0.3 }));
+        return qElegir('¿Cuál ítem del contrato es «' + e(it.texto) + '»?', lista, z => ({ n: z.ins.nombre, det: z.act + ' · saldo ' + cant(z.saldo) + ' ' + (z.ins.unidad || '') }),
+          z => { it.idLinea = z.l.id; aprender(p, 'lineaContrato:' + k.id, it.texto, z.l.id); }, t2 => { it.texto = t2; }, [opQuitarLinea(d.items, it)]);
+      }
+      for (const it of d.items){
+        if (it.pedir) continue;
+        const z = lineasContrato(c).find(w => w.l.id === it.idLinea);
+        if (!(it.q > 0)) return qNumero('¿Cuántos ' + e(z.ins.unidad) + ' de «' + e(z.ins.nombre) + '» van en este corte? Saldo del contrato: ' + cant(z.saldo) + '.', v => { it.q = redondearDec(v, 4); });
+        if (it.q - z.saldo > 1e-6) return { texto:'«' + e(z.ins.nombre) + '»: pidió ' + cant(it.q) + ', pero el saldo del contrato es <b>' + cant(z.saldo) + '</b>. El corte no puede pasar lo contratado.',
+          ops:[{ n:'Cortar sólo ' + cant(z.saldo), fn: () => { it.q = z.saldo; } }, { n:'Escribir otra cantidad', fn: () => { it.q = null; } }, opQuitarLinea(d.items, it)],
+          alResponder: (op, t) => { if (op) return op.fn(); const v = L.numero(t || ''); if (v === null) return 'Elija una opción o escriba la cantidad.'; it.q = v; } };
+        if (z.cerrada) return { texto:'La actividad de «' + e(z.ins.nombre) + '» está cerrada: no admite más costos.', ops:[opQuitarLinea(d.items, it), opCancelar()], alResponder: op => op ? op.fn() : 'Elija una opción.' };
+      }
+      if (!d.terminado && !d.itemsDeFrase){
+        return { texto:'¿Agrego otro ítem al corte?', ops:[{ n:'Sí, otro ítem', v:1 }, { n:'No, eso es todo', v:0 }],
+          alResponder: (op, t) => { if (op){ if (op.v) d.items.push({ texto:'' , pedir:true }); else d.terminado = true; return; }
+            const ls = L.lineas(t || '').filter(x => x.texto).map(x => ({ texto: limpiarOrden(x.texto), q:x.q })); if (!ls.length) return 'Elija una opción.'; d.items = d.items.concat(ls); } };
+      }
+      const pend = d.items.find(it => it.pedir);
+      if (pend){ d.items.splice(d.items.indexOf(pend), 1); d.itemsDeFrase = false;
+        return qElegir('¿Qué otro ítem?', lineasContrato(c).filter(z => z.saldo > 1e-6 && !d.items.some(it => it.idLinea === z.l.id)).map(z => ({ x:z, s:1 })),
+          z => ({ n: z.ins.nombre, det: z.act + ' · saldo ' + cant(z.saldo) + ' ' + (z.ins.unidad || '') }), z => { d.items.push({ texto: z.ins.nombre, idLinea: z.l.id }); },
+          t2 => { const ls = L.lineas(t2).filter(x => x.texto).map(x => ({ texto: limpiarOrden(x.texto), q:x.q })); if (!ls.length) return 'Dígame el ítem y la cantidad.'; d.items = d.items.concat(ls); }); }
+      d.terminado = true;
+      if (d.amortizacion === undefined){
+        const corte = this.borrador(c);
+        const saldo = Calculo.anticipoSinAmortizar(p, k.idProveedor, k.id);
+        if (saldo > 0.5){
+          const prop = redondear(Calculo.liquidacionCorte(p, corte).total * (Number(k.pctAnticipo || 0) / 100));
+          const sug = Math.max(0, Math.min(prop || saldo, saldo));
+          return { texto:'Este contratista tiene <b>' + money(saldo) + '</b> de anticipo sin amortizar. Si no se descuenta, la obra paga dos veces el mismo trabajo.',
+            ops:[{ n:'Amortizar ' + money(sug) + ' (proporcional)', v: sug }, { n:'No amortizar en este corte', v: 0, clase:'tenue' }],
+            alResponder: (op, t) => { if (op){ d.amortizacion = op.v; return; } const v = L.numero(t || ''); if (v === null) return 'Elija una opción o escriba el valor.'; d.amortizacion = Math.min(v, saldo); } };
+        }
+        d.amortizacion = 0;
+      }
+      return null;
+    },
+    borrador(c){
+      const p = c.p, d = c.d, k = Modelo.contrato(p, d.idContrato);
+      c.id = c.id || uid('co');
+      const previos = (p.cortes || []).filter(x => x.idContrato === k.id).length;
+      return { id: c.id, consecutivo:'(se asigna al guardar)', idContrato: k.id, numeroCorte: previos + 1, fecha: d.fecha,
+        lineas: (k.lineas || []).map(l => { const it = d.items.filter(x => x.idLinea === l.id); return { idLineaContrato: l.id, cantidad: it.reduce((s, x) => s + Number(x.q || 0), 0) }; }),
+        descuentoObra:0, otrasRetenciones:0, amortizacionAnticipo: Number(d.amortizacion || 0),
+        autorizadoPor: Sesion.usuario.usuario, fechaAutorizacion: Date.now(), pagado:false, cerrado:false, observaciones:'', creadoPor:'ARKO' };
+    },
+    resumen(c){
+      const p = c.p, b = this.borrador(c), k = Modelo.contrato(p, b.idContrato), pv = Modelo.proveedor(p, k.idProveedor) || {};
+      const liq = Calculo.liquidacionCorte(p, b), val = Reglas.validarCorte(p, b);
+      const lin = new Map((k.lineas || []).map(l => [l.id, l]));
+      const filas = b.lineas.filter(l => l.cantidad > 0).map(l => { const lc = lin.get(l.idLineaContrato), i = insumo(p, lc.idInsumo) || {};
+        return [e(i.nombre), e(nomAct(p, lc.idActividad)), cant(l.cantidad) + ' ' + e(i.unidad), money(l.cantidad * Number(lc.precioUnitario || 0))]; });
+      return { titulo:'Corte de obra N.° ' + b.numeroCorte + ' · ' + k.consecutivo,
+        filas:[['Contratista', e(pv.razonSocial)], ['Fecha', fmtFecha(b.fecha)], ['Total del corte', money(liq.total)],
+          ['Retenciones y descuentos', money(liq.total - liq.neto + (liq.pagoAnticipo || 0))], ['Amortización de anticipo', money(liq.amortizacion)], ['Neto a pagar', '<b>' + money(liq.neto) + '</b>']],
+        tabla:{ cab:['Ítem','Actividad','Cantidad','Valor'], filas, num:[2,3] },
+        pie:'<div class="muted small">Al guardar, el corte queda autorizado a nombre de ' + esc(nombreUsuario()) + ', como cuando lo genera desde 05 › Cortes.</div>',
+        errores: val.ok ? [] : val.errores.map(x => esc(x.msg)) };
+    },
+    corregir(c){ const d = c.d;
+      return [{ n:'Contratista o contrato', limpiar: () => { d.idProveedor = null; d.idContrato = null; d.items = []; d.terminado = false; d.amortizacion = undefined; } },
+        { n:'Ítems y cantidades', limpiar: () => { d.items = []; d.terminado = false; d.itemsDeFrase = false; d.amortizacion = undefined; } },
+        { n:'Amortización del anticipo', limpiar: () => { d.amortizacion = undefined; } }].map(o => Object.assign(o, { v:o.n })); },
+    async ejecutar(c, modo){
+      const p = c.p, b = this.borrador(c);
+      const r = await porFormulario(() => editarCorte(p, null, b), 'Guardar corte', modo, () => (p.cortes || []).some(x => x.id === b.id));
+      if (r.ok && modo === 'guardar'){ const x = p.cortes.find(z => z.id === b.id); r.ref = x.consecutivo;
+        r.msg = 'Corte <b>' + esc(x.consecutivo) + '</b> guardado. Neto a pagar ' + money(Calculo.liquidacionCorte(p, x).neto) + '.';
+        r.despues = [{ n:'Ver el PDF del corte', fn: () => Documentos.previsualizar(docCorte(p, x)) }]; }
+      return r;
+    }
+  };
+  function contratosVivos(p, idProv){ return (p.contratos || []).filter(k => k.idProveedor === idProv && k.estado !== 'liquidado'); }
+  function contratistasConContrato(p){ return (p.proveedores || []).filter(pv => contratosVivos(p, pv.id).length); }
+  function elegirContratoUnico(c){ const ks = contratosVivos(c.p, c.d.idProveedor); if (ks.length === 1) c.d.idContrato = ks[0].id; }
+  function lineasContrato(c){
+    const p = c.p, k = Modelo.contrato(p, c.d.idContrato); if (!k) return [];
+    return (k.lineas || []).map(l => {
+      const ins = insumo(p, l.idInsumo) || { nombre:'(insumo)', unidad:'' };
+      const ant = Calculo.acumuladoLinea(p, k.id, l.id, null);
+      const ra = actividadDe(p, l.idActividad);
+      return { l, ins, act: ra ? ra.act.codigo + ' ' + ra.act.nombre : '—', saldo: Number(l.cantidad || 0) - ant, cerrada: !!(ra && ra.act.cerrada) };
+    });
+  }
+
+  /* ═══════════ ACCIÓN · BITÁCORA ═══════════ */
+  const accBitacora = {
+    k:'bitacora', n:'Anotación en la bitácora', mod:'06', ic:'📓',
+    ej:['Anota en la bitácora que hoy se fundió la placa del piso 3', 'Bitácora de ayer: llovió toda la tarde y se suspendió el pañete'],
+    permiso: () => base('06'),
+    iniciar(c, t){
+      const f = L.fecha(t, hoy()); c.d.fecha = f ? f.iso : hoy();
+      const txt = String(t || '').replace(/^\s*(?:por favor[,\s]*)?(?:arko[,\s]*)?(?:(?:an[oó]ta(?:r|me)?|anote|apunt[ae]|registr[aeé](?:r)?|escrib[aeé](?:r)?|pon(?:er|ga)?|agreg[aeué](?:r)?|deja(?:r)? (?:constancia|registro))\s+)?(?:(?:en|a)\s+)?(?:la\s+)?(?:bit[aá]cora|diario(?: de obra)?)?(?:\s+(?:de\s+)?(?:hoy|ayer|anteayer|antier|del d[ií]a))?\s*(?:que|:|,|-)?\s*/i, '');
+      const limpio = L.limpiar(txt, 4000);
+      if (limpio.length >= 4) c.d.texto = limpio.charAt(0).toUpperCase() + limpio.slice(1);
+    },
+    siguiente(c){
+      const d = c.d, p = c.p;
+      if (!d.texto) return qTexto('¿Qué anoto en la bitácora?', v => { d.texto = v.charAt(0).toUpperCase() + v.slice(1); }, 'Dicte lo que pasó en la obra');
+      const r = (p.bitacora || []).find(x => x.fecha === d.fecha);
+      if (r && r.cerrado && !Reglas.puedeAbrirCerrados()){ decir('El registro de bitácora del ' + fmtFecha(d.fecha) + ' está cerrado. Sólo lo pueden abrir: ' + esc(Reglas.quienAbreCerrados().join(' · ')) + '.', 'arko-aviso'); return 'fin'; }
+      return null;
+    },
+    resumen(c){
+      const p = c.p, d = c.d, r = (p.bitacora || []).find(x => x.fecha === d.fecha);
+      return { titulo:'Bitácora · ' + fmtFechaLarga(d.fecha),
+        filas:[['Fecha', fmtFecha(d.fecha)], ['Registra', e((r && r.quien) || nombreUsuario())], ['Cargo', e((r && r.cargo) || cargoUsuario())], ['Texto', e(d.texto)]],
+        avisos: r && r.texto ? ['Ese día ya tiene ' + String(r.texto).length + ' caracteres escritos: lo nuevo se <b>agrega al final</b>, sin borrar nada.'] : [] };
+    },
+    corregir(c){ return [{ n:'Fecha', v:'f', limpiar: () => { c.d.fecha = hoy(); c.pedirFecha = true; } }, { n:'Texto', v:'t', limpiar: () => { c.d.texto = null; } }]; },
+    async ejecutar(c, modo){
+      const p = c.p, d = c.d;
+      Sesion.tab06 = 'dia'; Sesion.diaBitacora = d.fecha;
+      App.ir('06'); await espera(250);
+      const tx = $('#btTexto'), q = $('#btQuien'), cg = $('#btCargo');
+      if (!tx) return { ok:false, msg:'No pude abrir la bitácora del día.' };
+      if (q && !q.value.trim()) q.value = nombreUsuario();
+      if (cg && !cg.value.trim()) cg.value = cargoUsuario();
+      // La bitácora prellenada termina en una viñeta vacía («·»): se completa ésa en vez de abrir otra línea.
+      const previo = tx.value.replace(/\s+$/, '');
+      tx.value = /(^|\n)·$/.test(previo) ? previo + ' ' + d.texto : (previo ? previo + '\n' : '') + d.texto;
+      tx.dispatchEvent(new Event('input', { bubbles:true }));
+      if (modo !== 'guardar'){ ocultarPanelSiTapa(); tx.focus(); tx.scrollIntoView({ block:'center' }); return { ok:true, msg:'Lo escribí en el registro del ' + fmtFecha(d.fecha) + '. Revise y pulse <b>Guardar registro</b>.' }; }
+      ejecutando = true;
+      const tope = (S.auditoria || [])[0];
+      $('#btGuardar').click(); await espera(200);
+      ejecutando = false;
+      marcarAuditoria(tope);
+      const r = (p.bitacora || []).find(x => x.fecha === d.fecha);
+      if (r && String(r.texto || '').indexOf(d.texto) >= 0) return { ok:true, ref:'Bitácora ' + fmtFecha(d.fecha), msg:'Anotado en la bitácora del ' + fmtFecha(d.fecha) + '.',
+        despues:[{ n:'Ver el PDF del día', fn: () => Documentos.previsualizar(docBitacoraDia(p, d.fecha)) }] };
+      return { ok:false, msg:'La bitácora no aceptó el cambio (puede estar cerrada).' };
+    }
+  };
+
+  /* ═══════════ ACCIÓN · NOVEDAD DE NÓMINA ═══════════ */
+  const NOV = [
+    { k:'incLaboral', n:'Incapacidad laboral (ARL)', u:'dias', re:/\b(incapacidad laboral|accidente (de trabajo|laboral)|enfermedad laboral|arl)\b/ },
+    { k:'incGeneral', n:'Incapacidad general', u:'dias', re:/\b(incapacidad|incapacitad[oa]|enferm[oa]|enfermedad general|eps)\b/ },
+    { k:'licMaternidad', n:'Licencia de maternidad o paternidad', u:'dias', re:/\b(maternidad|paternidad)\b/ },
+    { k:'sln', n:'Licencia no remunerada', u:'dias', re:/\b(no remunerad[oa]|suspension|suspendid[oa]|sin sueldo|sin goce)\b/ },
+    { k:'licRemunerada', n:'Licencia remunerada (luto, calamidad)', u:'dias', re:/\b(licencia remunerada|luto|calamidad|licencia)\b/ },
+    { k:'vacaciones', n:'Vacaciones', u:'dias', re:/\bvacaciones\b/ },
+    { k:'ausencia', n:'Ausencia injustificada', u:'dias', re:/\b(falto|faltaron|no vino|no llego|no asistio|ausencia|ausente|inasistencia)\b/ },
+    { k:'hend', n:'Horas extra dominicales nocturnas', u:'horas', campo:'hend', re:/\bextras? dominical(es)? nocturna/ },
+    { k:'hedd', n:'Horas extra dominicales diurnas', u:'horas', campo:'hedd', re:/\bextras? dominical(es)?( diurna)?/ },
+    { k:'hen', n:'Horas extra nocturnas', u:'horas', campo:'hen', re:/\bextras? nocturnas?\b/ },
+    { k:'hed', n:'Horas extra diurnas', u:'horas', campo:'hed', re:/\b(horas? extras?|extras? diurnas?|extras?)\b/ },
+    { k:'recargoNocturno', n:'Recargo nocturno', u:'horas', campo:'recargoNocturno', re:/\brecargo nocturno\b/ },
+    { k:'horasDominical', n:'Horas dominicales o festivas', u:'horas', campo:'horasDominical', re:/\b(dominical|festivo|domingo)\b/ }
+  ];
+  const accNovedad = {
+    k:'novedad', n:'Novedad de nómina', mod:'15', ic:'👷',
+    ej:['Jairo Celada tuvo 3 días de incapacidad', 'Dos horas extra nocturnas a Luis Rojas'],
+    permiso: () => base('15'),
+    iniciar(c, t){
+      const p = c.p, d = c.d, n = L.numerosATexto(t);
+      const tipo = NOV.find(x => x.re.test(n)); if (tipo) d.tipo = tipo.k;
+      const f = L.fecha(t, hoy()); d.fecha = f ? f.iso : hoy();
+      const nums = L.numeros(n).filter(x => /^(dias?|horas?|h|hr)$/.test(x.sig) || true);
+      const conUnidad = nums.find(x => /^(dias?|horas?|h|hr)$/.test(x.sig));
+      if (conUnidad) d.q = conUnidad.v; else if (nums.length === 1 && nums[0].v < 100) d.q = nums[0].v;
+      d.trabCands = L.entidadesEnFrase(t, p.personal || [], x => nombreTrab(x), x => x.identificacion);
+      elegirNomina(c);
+    },
+    siguiente(c){
+      const p = c.p, d = c.d;
+      const abiertas = (p.nominas || []).filter(n => !n.cerrado);
+      if (!abiertas.length){ decir('No hay periodos de nómina abiertos en este proyecto. Cree el periodo en 15 › Nómina y vuelva a decírmelo.', 'arko-aviso'); return 'fin'; }
+      if (!d.idNomina) return { texto:'¿En qué periodo de nómina va la novedad?', ops: abiertas.map(n => ({ n: n.consecutivo + ' · ' + fmtFecha(n.desde) + ' al ' + fmtFecha(n.hasta), v:n.id })),
+        alResponder: op => { if (!op) return 'Elija el periodo.'; d.idNomina = op.v; } };
+      const nom = p.nominas.find(n => n.id === d.idNomina);
+      const enNomina = (nom.renglones || []).map(r => (p.personal || []).find(t => t.id === r.idTrabajador)).filter(Boolean);
+      if (!d.idTrabajador){
+        const cands = (d.trabCands || []).filter(z => enNomina.indexOf(z.x) >= 0);
+        if (L.claroEntidad(cands)) d.idTrabajador = cands[0].x.id;
+        else {
+          const lista = cands.length ? cands : enNomina.map(x => ({ x, s:0.5 }));
+          return qElegir('¿A qué trabajador?', lista.slice(0, 8), t => ({ n: nombreTrab(t), det: (t.cargo || '') + ' · ' + (t.identificacion || '') }), t => { d.idTrabajador = t.id; },
+            t2 => { d.trabCands = L.entidadesEnFrase(t2, enNomina, x => nombreTrab(x), x => x.identificacion);
+              if (!d.trabCands.length) d.trabCands = L.mejores(t2, enNomina, x => nombreTrab(x), 6, 0.4);
+              if (!d.trabCands.length) return 'Ese nombre no está en el periodo ' + esc(nom.consecutivo) + '.'; });
+        }
+      }
+      if (!d.tipo) return { texto:'¿Qué novedad es?', ops: NOV.map(x => ({ n: x.n, v: x.k })), alResponder: (op, t) => {
+        if (op){ d.tipo = op.v; return; } const x = NOV.find(z => z.re.test(L.N(t))); if (!x) return 'Elija la novedad.'; d.tipo = x.k; } };
+      const tipo = NOV.find(x => x.k === d.tipo);
+      if (!(d.q > 0)) return qNumero('¿Cuántos ' + (tipo.u === 'dias' ? 'días' : 'horas') + ' de «' + esc(tipo.n.toLowerCase()) + '»?', v => { d.q = v; });
+      return null;
+    },
+    calculo(c){
+      const p = c.p, d = c.d, nom = p.nominas.find(n => n.id === d.idNomina);
+      const i = nom.renglones.findIndex(r => r.idTrabajador === d.idTrabajador);
+      const r0 = nom.renglones[i], r1 = JSON.parse(JSON.stringify(r0));
+      aplicarNovedad(r1, d);
+      const t = (p.personal || []).find(x => x.id === d.idTrabajador);
+      const v = parametrosNomina(S, nom.hasta), dp = Nomina.diasDelPeriodo(nom);
+      return { nom, i, r0, r1, t, l0: Nomina.liquidar(r0, t, v, dp), l1: Nomina.liquidar(r1, t, v, dp) };
+    },
+    resumen(c){
+      const d = c.d, tipo = NOV.find(x => x.k === d.tipo), k = this.calculo(c);
+      const ant = tipo.u === 'dias' ? Number((k.r0.novedades || {})[tipo.k] || 0) : Number(k.r0[tipo.campo] || 0);
+      const errores = [];
+      if (tipo.u === 'dias' && Number(k.r0.diasTrabajados || 0) < d.q - 1e-9) errores.push('El trabajador sólo tiene ' + cant(k.r0.diasTrabajados) + ' días trabajados en el periodo: no caben ' + cant(d.q) + ' días de novedad.');
+      if (k.nom.cerrado) errores.push('La nómina ' + esc(k.nom.consecutivo) + ' está cerrada.');
+      return { titulo:'Novedad de nómina · ' + k.nom.consecutivo,
+        filas:[['Trabajador', e(nombreTrab(k.t))], ['Novedad', esc(tipo.n)], ['Cantidad', cant(d.q) + ' ' + (tipo.u === 'dias' ? 'día(s)' : 'hora(s)') + (ant ? ' <span class="muted small">(ya tenía ' + cant(ant) + '; quedan ' + cant(ant + d.q) + ')</span>' : '')],
+          tipo.u === 'dias' ? ['Días trabajados', cant(k.r0.diasTrabajados) + ' → ' + cant(k.r1.diasTrabajados)] : ['Periodo', fmtFecha(k.nom.desde) + ' al ' + fmtFecha(k.nom.hasta)],
+          ['Neto a pagar', money(k.l0.neto) + ' → <b>' + money(k.l1.neto) + '</b>']],
+        avisos: k.l1.alertas.filter(a => a.n === 'bad').map(a => esc(a.t)), errores, revisarTexto:false };
+    },
+    revisar:false,
+    corregir(c){ const d = c.d; return [{ n:'Trabajador', limpiar: () => { d.idTrabajador = null; d.trabCands = []; } }, { n:'Novedad', limpiar: () => { d.tipo = null; } }, { n:'Cantidad', limpiar: () => { d.q = null; } }, { n:'Periodo', limpiar: () => { d.idNomina = null; } }].map(o => Object.assign(o, { v:o.n })); },
+    async ejecutar(c, modo){
+      const p = c.p, d = c.d, k = this.calculo(c), tipo = NOV.find(x => x.k === d.tipo);
+      if (!Reglas.exigirEditable(k.nom, 'nómina')) return { ok:false, msg:'La nómina está cerrada.' };
+      ejecutando = true;
+      aplicarNovedad(k.nom.renglones[k.i], d);
+      Modelo.auditar('editar', 'nómina', k.nom.consecutivo + ' · ' + nombreTrab(k.t) + ': ' + tipo.n + ' +' + cant(d.q), p.id);
+      App.guardar(); App.render();
+      ejecutando = false;
+      return { ok:true, ref: k.nom.consecutivo, msg:'Novedad registrada en ' + esc(k.nom.consecutivo) + ' para ' + e(nombreTrab(k.t)) + '. Neto a pagar: ' + money(k.l1.neto) + '.',
+        despues:[{ n:'Abrir la nómina', fn: () => { App.ir('15'); editarNomina(p, k.nom.id); setTimeout(() => { const tr = $$('.overlay:last-child [data-sel]')[k.i]; if (tr) tr.click(); }, 150); } }] };
+    }
+  };
+  function aplicarNovedad(r, d){
+    const tipo = NOV.find(x => x.k === d.tipo);
+    if (tipo.u === 'dias'){
+      r.novedades = r.novedades || {};
+      const antes = Nomina.diasNovedad(r);
+      r.novedades[tipo.k] = Math.max(0, Number(r.novedades[tipo.k] || 0) + Number(d.q));
+      const despues = Nomina.diasNovedad(r);
+      r.diasTrabajados = Math.max(0, Number(r.diasTrabajados || 0) - (despues - antes));
+    } else r[tipo.campo] = Math.max(0, Number(r[tipo.campo] || 0) + Number(d.q));
+  }
+  function elegirNomina(c){
+    const p = c.p, d = c.d, abiertas = (p.nominas || []).filter(n => !n.cerrado);
+    const enFecha = abiertas.filter(n => n.desde <= d.fecha && d.fecha <= n.hasta);
+    if (enFecha.length === 1) d.idNomina = enFecha[0].id;
+    else if (!enFecha.length && abiertas.length === 1) d.idNomina = abiertas[0].id;
+  }
+
+  /* ═══════════ ACCIÓN · INSUMO NUEVO EN LA LISTA MAESTRA ═══════════ */
+  const CAT_PALABRAS = [[/\b(mano de obra|oficial|ayudante|cuadrilla|jornal|maestro|instalacion de)\b/, 'Mano de Obra'],
+    [/\b(alquiler|equipo|mezcladora|vibrador|formaleta metalica|andamio|retroexcavadora|volqueta|compactador|planta)\b/, 'Equipos'],
+    [/\b(herramienta|pala|palustre|carretilla|martillo|nivel)\b/, 'Herramientas'],
+    [/\b(tornillo|puntilla|chazo|clavo|alambre|ferreteria|bisagra|cerradura)\b/, 'Ferretería'],
+    [/\b(lija|disco|broca|consumible|cinta|guante)\b/, 'Consumibles'], [/\btodo costo\b/, 'Todo Costo']];
+  const UNIDADES_COMUNES = ['UN','M2','M3','ML','KG','BTO','GL','LT','DIA','HR','GLB','VIAJE'];
+  const accInsumo = {
+    k:'insumo', n:'Insumo nuevo en la lista maestra', mod:'04', ic:'🧱',
+    ej:['Crea el insumo tubo PVC sanitario de 4 pulgadas, unidad ML, a 25.000', 'Nuevo insumo: alquiler de vibrador por día a 45 mil'],
+    permiso: () => y(base('04'), () => Reglas.puedeEditarMaestra() ? { ok:true } : { ok:false, motivo:'La lista maestra es de toda la constructora y su usuario no tiene la llave para editarla. El administrador puede dársela.' }),
+    iniciar(c, t){
+      const d = c.d;
+      let s = L.numerosATexto(t);
+      const mp = /\b(?:a|por|precio(?: de)?|vale|cuesta|valor(?: de)?)\s+\$?\s*(\d[\d.,]*)(?:\s*pesos)?/.exec(s);
+      if (mp){ d.precio = L.cifra(mp[1]); s = s.replace(mp[0], ' '); }
+      const mu = /\b(?:unidad(?: de medida)?|en|por)\s+(m2|m3|ml|kg|un|und|bto|bulto|gl|galon|lt|litro|dia|hr|hora|glb|global|viaje|metro cuadrado|metro cubico|metro lineal|metros? cuadrados?|metros? cubicos?|metros? lineales?)\b/.exec(s);
+      if (mu){ d.unidad = L.unidadDe(mu[1]) || mu[1].toUpperCase(); s = s.replace(mu[0], ' '); }
+      const n = L.N(s);
+      for (const [re, k] of CAT_PALABRAS) if (re.test(n)){ d.categoriaSug = k; break; }
+      const mc = /\bcategoria\s+(materiales|mano de obra|herramientas|equipos|ferreteria|consumibles|todo costo)\b/.exec(n);
+      if (mc){ d.categoria = CATEGORIAS_INSUMO.find(x => L.N(x) === mc[1]); s = s.replace(new RegExp('categor[ií]a\\s+' + mc[1], 'i'), ' '); }
+      let nom = s.replace(/^\s*(?:por favor\s+)?(?:arko\s+)?(?:crea(?:r)?|cree|agrega(?:r)?|agregue|registra(?:r)?|registre|ingresa(?:r)?|ingrese|nuevo|nueva|un|una|el|la)?\s*(?:(?:un|una|el|la|nuevo|nueva)\s+)*(?:insumo|material)\s*(?:nuevo|nueva)?\s*(?:llamado|que se llama|:|,|-)?\s*/i, '')
+        .replace(/\s*,\s*$/, '').replace(/\s+/g, ' ').trim();
+      if (/\b(insumo|material)\b/i.test(t) && nom.length >= 3) d.nombre = L.limpiar(nom.charAt(0).toUpperCase() + nom.slice(1), 160);
+    },
+    siguiente(c){
+      const p = c.p, d = c.d;
+      if (!d.nombre) return qTexto('¿Cómo se llama el insumo nuevo? (descripción completa)', v => { d.nombre = v.charAt(0).toUpperCase() + v.slice(1); }, 'Ej.: Tubo PVC sanitario 4" × 6 m');
+      if (Modelo.insumoDuplicado(p, '', d.nombre)){ decir('Ya existe en la lista maestra un insumo llamado «' + e(d.nombre) + '». No lo creo dos veces.', 'arko-aviso'); return 'fin'; }
+      if (!d.parecidoVisto){
+        d.parecidoVisto = true;
+        const par = L.mejores(d.nombre, p.insumos || [], i => i.nombre, 4, 0.82);
+        if (par.length) return { texto:'Antes de crearlo: en la lista maestra hay insumos muy parecidos. ¿Es alguno de estos?',
+          ops: par.map(z => ({ n: z.x.nombre, det: z.x.codigo + ' · ' + money3(z.x.precio), v: z.x })).concat([{ n:'No, crear uno nuevo', v:null, clase:'primaria' }]),
+          alResponder: (op) => { if (op && op.v){ decir('Entonces no hace falta crearlo: es <b>' + e(op.v.codigo) + '</b> · ' + e(op.v.nombre) + '.', 'arko-ok'); d.existe = true; } } };
+      }
+      if (d.existe) return 'fin';
+      if (!d.categoria) return { texto:'¿En qué categoría va?', ops: CATEGORIAS_INSUMO.map(k => ({ n:k, v:k, clase: k === d.categoriaSug ? 'primaria' : '' })),
+        alResponder: (op, t) => { if (op){ d.categoria = op.v; return; } const k = CATEGORIAS_INSUMO.find(x => L.N(x) === L.N(t)); if (!k) return 'Elija la categoría.'; d.categoria = k; } };
+      if (!d.unidad) return { texto:'¿Cuál es la unidad de medida?', ops: UNIDADES_COMUNES.map(u => ({ n:u, v:u })), ayuda:'O escríbala',
+        alResponder: (op, t) => { if (op){ d.unidad = op.v; return; } const v = L.limpiar(t, 12); if (!v) return 'Escriba la unidad.'; d.unidad = L.unidadDe(L.N(v)) || v.toUpperCase(); } };
+      if (d.precio === undefined) return qNumero('¿Cuál es el precio unitario? (con IVA incluido, como en la lista maestra)', v => { d.precio = v; }, 'Escriba el precio',
+        [{ n:'Sin precio por ahora', fn: () => { d.precio = 0; } }]);
+      return null;
+    },
+    resumen(c){ const d = c.d;
+      return { titulo:'Insumo nuevo · lista maestra', filas:[['Descripción', e(d.nombre)], ['Categoría', esc(d.categoria)], ['Unidad', e(d.unidad)], ['Precio unitario', money3(d.precio)],
+        ['Código', 'se asigna al guardar (prefijo ' + esc(PREFIJO_CATEGORIA[d.categoria] || '') + ')']],
+        avisos: S.config.listaMaestraUnica ? ['La lista maestra es única: el insumo también se ofrece en los demás proyectos.'] : [] }; },
+    corregir(c){ const d = c.d; return [{ n:'Descripción', limpiar: () => { d.nombre = null; d.parecidoVisto = false; } }, { n:'Categoría', limpiar: () => { d.categoria = null; } }, { n:'Unidad', limpiar: () => { d.unidad = null; } }, { n:'Precio', limpiar: () => { d.precio = undefined; } }].map(o => Object.assign(o, { v:o.n })); },
+    async ejecutar(c, modo){
+      const p = c.p, d = c.d, antes = new Set((p.insumos || []).map(i => i.id));
+      const r = await porFormulario(() => { nuevoInsumo(p, d.categoria, null, { unidad: d.unidad, nombre: d.nombre, precio: d.precio }); }, 'Guardar', modo,
+        () => (p.insumos || []).some(i => !antes.has(i.id)));
+      if (r.ok && modo === 'guardar'){ const i = p.insumos.find(x => !antes.has(x.id)); r.ref = i.codigo; r.msg = 'Insumo <b>' + esc(i.codigo) + '</b> · ' + esc(i.nombre) + ' creado.'; }
+      return r;
+    }
+  };
+
+  /* ═══════════ ACCIÓN · INSUMO EN EL APU DE UNA ACTIVIDAD ═══════════ */
+  const accAPU = {
+    k:'apu', n:'Agregar un insumo al APU de una actividad', mod:'03', ic:'🧮',
+    ej:['Agrega 0,25 bultos de cemento al APU de pañete de muros', 'En el APU de la placa del piso 2 pon 8 kg de acero de 1/2'],
+    permiso: () => y(base('03'), () => Reglas.puedeEditarPresupuesto() ? { ok:true } : { ok:false, motivo:'Editar el presupuesto en vivo es de Administrador, Dirección de obra e Interventoría. Puede pedir el cambio en 03 › Actualizaciones.' }),
+    iniciar(c, t){
+      const d = c.d, n = L.numerosATexto(t);
+      const m = /^(.*?)\b(?:al|en el|a el|del|el)\s+(?:apu|analisis)\s+(?:de\s+(?:la\s+)?(?:actividad\s+)?|del?\s+)?(.+)$/.exec(n) || /^(?:en|a)\s+(?:el\s+)?apu\s+(?:de\s+(?:la\s+)?(?:actividad\s+)?)?(.+?)\s+(?:pon|agrega|agregue|ponga|incluye|incluya)\s+(.+)$/.exec(n);
+      if (m){
+        const insT = /^(?:en|a)\s/.test(n) ? m[2] : m[1], actT = /^(?:en|a)\s/.test(n) ? m[1] : m[2];
+        const ls = L.lineas(insT).filter(x => x.texto);
+        if (ls[0]){ d.insTexto = limpiarOrden(ls[0].texto); d.tenor = ls[0].q; }
+        d.actTexto = actT.trim();
+      }
+      this.resolver(c);
+    },
+    resolver(c){
+      const p = c.p, d = c.d;
+      if (d.actTexto && !d.idActividad){ const ca = L.mejores(d.actTexto, todasActividades(p, false), z => z.a.codigo + ' ' + z.a.nombre + ' ' + z.s.nombre, 7, 0.38); d.actCands = ca; if (L.claro(ca)) d.idActividad = ca[0].x.a.id; }
+      if (d.insTexto && !d.idInsumo){ const rec = recordado(p, 'insumo', d.insTexto); if (rec && insumo(p, rec)) d.idInsumo = rec;
+        else { const ci = L.mejores(d.insTexto, p.insumos || [], i => i.nombre + ' ' + i.codigo, 7, 0.42); d.insCands = ci; if (L.claro(ci)) d.idInsumo = ci[0].x.id; } }
+    },
+    siguiente(c){
+      const p = c.p, d = c.d;
+      if (!d.idActividad){
+        if (!d.actCands || !d.actCands.length) return qTexto('¿A qué actividad (o APU)?', v => { d.actTexto = v; this.resolver(c); if (!d.actCands.length) return 'No encuentro esa actividad en el presupuesto.'; }, 'Nombre o código de la actividad');
+        return qElegir('¿Cuál actividad?', d.actCands, z => ({ n: z.a.codigo + ' ' + z.a.nombre, det: z.c.nombre + ' → ' + z.s.nombre }), z => { d.idActividad = z.a.id; },
+          t2 => { d.actTexto = t2; d.actCands = null; this.resolver(c); });
+      }
+      const ra = actividadDe(p, d.idActividad);
+      if (!d.idApu){
+        const apus = (ra.act.apus || []).map(id => Modelo.apu(p, id)).filter(Boolean);
+        if (!apus.length){ decir('La actividad «' + e(ra.act.nombre) + '» no tiene un APU asociado. Asócielo en 03 › Presupuesto.', 'arko-aviso'); return 'fin'; }
+        if (apus.length === 1) d.idApu = apus[0].id;
+        else return { texto:'Esa actividad usa varios APU. ¿En cuál?', ops: apus.map(a => ({ n: a.codigo + ' · ' + a.nombre, v:a.id })), alResponder: op => { if (!op) return 'Elija el APU.'; d.idApu = op.v; } };
+      }
+      if (!d.idInsumo){
+        if (!d.insCands || !d.insCands.length) return qTexto('¿Qué insumo agrego al APU?', v => { d.insTexto = limpiarOrden(v); const ls = L.lineas(v).filter(x => x.texto); if (ls[0]){ d.insTexto = limpiarOrden(ls[0].texto); if (ls[0].q) d.tenor = ls[0].q; } this.resolver(c); if (!d.insCands || !d.insCands.length) return 'No lo encuentro en la lista maestra.'; }, 'Ej.: cemento gris');
+        return qElegir('¿Cuál insumo?', d.insCands, i => ({ n: i.nombre, det: i.codigo + ' · ' + (i.unidad || '') + ' · ' + money3(i.precio) }), i => { d.idInsumo = i.id; aprender(p, 'insumo', d.insTexto, i.id); },
+          t2 => { d.insTexto = t2; d.insCands = null; this.resolver(c); });
+      }
+      const apu = Modelo.apu(p, d.idApu), i = insumo(p, d.idInsumo);
+      const ya = (apu.insumos || []).find(x => x.idInsumo === d.idInsumo);
+      if (ya && !d.cambiarTenor) return { texto:'«' + e(i.nombre) + '» ya está en el APU con tenor ' + cant(ya.cantidad) + ' ' + e(i.unidad) + '.',
+        ops:[{ n:'Cambiar su tenor', fn: () => { d.cambiarTenor = true; d.tenor = null; } }, opCancelar()], alResponder: op => op ? op.fn() : 'Elija una opción.' };
+      if (!(d.tenor > 0)) return qNumero('¿Qué tenor (cantidad de ' + e(i.unidad) + ' por ' + e(apu.unidad) + ' de actividad)?', v => { d.tenor = redondearDec(v, 4); });
+      return null;
+    },
+    resumen(c){
+      const p = c.p, d = c.d, apu = Modelo.apu(p, d.idApu), i = insumo(p, d.idInsumo);
+      const usos = []; Modelo.recorrerActividades(p, a => { if ((a.apus || []).includes(apu.id)) usos.push(a); });
+      const antes = Calculo.unitarioAPU(p, apu.id), ya = (apu.insumos || []).find(x => x.idInsumo === d.idInsumo);
+      const despues = antes + (d.tenor - (ya ? Number(ya.cantidad || 0) : 0)) * Number(i.precio || 0);
+      return { titulo:'Cambio en el APU ' + apu.codigo, filas:[['APU', e(apu.codigo + ' · ' + apu.nombre)], ['Insumo', e(i.codigo + ' · ' + i.nombre)], ['Tenor', cant(d.tenor) + ' ' + e(i.unidad) + ' por ' + e(apu.unidad)],
+        ['Valor unitario del APU', money(antes) + ' → <b>' + money(despues) + '</b>']],
+        avisos: usos.length > 1 ? ['Este APU lo usan <b>' + usos.length + ' actividades</b>: el cambio mueve el valor de todas.'] : [] };
+    },
+    corregir(c){ const d = c.d; return [{ n:'Actividad', limpiar: () => { d.idActividad = null; d.idApu = null; d.actCands = null; d.actTexto = ''; } }, { n:'Insumo', limpiar: () => { d.idInsumo = null; d.insCands = null; } }, { n:'Tenor', limpiar: () => { d.tenor = null; } }].map(o => Object.assign(o, { v:o.n })); },
+    async ejecutar(c, modo){
+      const p = c.p, d = c.d, apu = Modelo.apu(p, d.idApu);
+      const r = await porFormulario(() => editarAPU(p, apu.id, null, [{ idInsumo: d.idInsumo, cantidad: d.tenor }]), 'Guardar cambios', modo,
+        () => (Modelo.apu(p, apu.id).insumos || []).some(x => x.idInsumo === d.idInsumo && Math.abs(Number(x.cantidad) - d.tenor) < 1e-6));
+      if (r.ok && modo === 'guardar'){ r.ref = apu.codigo; r.msg = 'APU <b>' + esc(apu.codigo) + '</b> actualizado. Nuevo valor unitario: ' + money(Calculo.unitarioAPU(p, apu.id)) + '.'; try { Alertas.revisarSobrecostos(p); } catch(_){} }
+      return r;
+    }
+  };
+
+  /* ═══════════ ACCIÓN · LEER UN DOCUMENTO (foto, PDF, XML) ═══════════ */
+  const accLeer = {
+    k:'leer', n:'Leer una factura (foto, PDF o XML)', mod:'05', ic:'📎',
+    ej:['Lee esta factura', 'Tengo la foto de una remisión'],
+    permiso: () => base('05'),
+    iniciar(){}, siguiente(){ elegirArchivo(); return 'fin'; }, resumen(){ return {}; }, ejecutar(){}
+  };
+  function elegirArchivo(){
+    const per = base('05');
+    if (!per.ok){ decir('<b>No puedo leer documentos con su usuario.</b><br>' + esc(per.motivo)); return; }
+    const inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = '.pdf,.xml,.zip,.jpg,.jpeg,.png,.webp,.bmp,.tif,.tiff,application/pdf,text/xml,application/xml,application/zip,image/*';
+    inp.onchange = () => { const f = inp.files && inp.files[0]; if (f) leerArchivo(f); };
+    decir('Elija la foto, el PDF, el XML o el .zip de la factura electrónica. La leo aquí mismo, sin internet.');
+    inp.click();
+  }
+  async function leerArchivo(f){
+    const p = P(), per = base('05');
+    if (!per.ok){ decir(esc(per.motivo), 'arko-aviso'); return; }
+    if (f.size > 25 * 1024 * 1024){ decir('«' + e(f.name) + '» pesa más de 25 MB: no lo puedo leer.', 'arko-aviso'); return; }
+    dijo('📎 ' + f.name);
+    const datos = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(new Error('No fue posible abrir el archivo')); r.readAsDataURL(f); });
+    const doc = { id: uid('ld'), nombre: L.limpiar(f.name, 140), mime: f.type, peso: f.size, datos, fechaSubida: Date.now(), estado:'pendiente', proveedorCreado:null, insumosCreados:[], resultadoLectura:null, subidoPor:'ARKO' };
+    documentosLectura(p).push(doc);
+    Modelo.auditar('subir', 'documento de lectura', doc.nombre + ' (ARKO)', p.id);
+    const nota = decir('<span class="arko-cargando"></span> Leyendo «' + e(doc.nombre) + '»…', 'arko-tenue');
+    let r;
+    try {
+      r = await ejecutarLecturaDocumento(p, doc, msg => { if (nota) nota.querySelector('.arko-burbuja').innerHTML = '<span class="arko-cargando"></span> ' + esc(L.limpiar(msg, 80)); });
+    } catch(err){
+      doc.estado = 'error'; doc.errorLectura = err.message || String(err); App.guardar();
+      decir('No pude leer el documento: ' + esc(L.limpiar(doc.errorLectura, 200)) + '<br><span class="muted small">Puede registrarlo a mano diciéndome, por ejemplo, «registra la factura …».</span>', 'arko-aviso');
+      historial(p, { accion:'leer', texto: doc.nombre, resultado:'no se pudo leer' });
+      return;
+    }
+    const bl = blindaje(p, r, doc);
+    doc.blindaje = { nivel: bl.nivel, hallazgos: bl.hallazgos.map(h => h.t), ts: Date.now() };
+    App.guardar();
+    mostrarLectura(p, doc, r, bl);
+    historial(p, { accion:'leer', texto: doc.nombre, resultado:'leído · blindaje ' + bl.nivel });
+  }
+  function mostrarLectura(p, doc, r, bl){
+    const pv = r.proveedor || {}, s = resumenLectura(r);
+    const ex = proveedorPorIdentificacion(p, pv.identificacion);
+    const filas = [['Proveedor', e(L.limpiar(pv.razonSocial, 90) || '—') + (ex ? ' <span class="tag ok">ya registrado</span>' : ' <span class="tag warn">nuevo</span>')],
+      ['NIT', e(L.limpiar(pv.identificacion, 20)) + (pv.dv ? '-' + e(L.limpiar(pv.dv, 2)) : '')],
+      ['Documento', e(L.limpiar(r.tipoDocumento, 40) || '') + ' ' + e(L.limpiar(r.numero, 30) || '')], ['Fecha', r.fecha ? fmtFecha(r.fecha) : '—'],
+      ['Ítems', String((r.items || []).length)], ['Total', s.total || '—'], ['Cuadre', s.cuadre || '—']];
+    const cls = { ok:'ok', aviso:'warn', peligro:'bad' }[bl.nivel];
+    const tit = { ok:'Blindaje: sin hallazgos', aviso:'Blindaje: revise estos puntos', peligro:'Blindaje: ¡cuidado!' }[bl.nivel];
+    decir('<div class="arko-res"><div class="arko-res-t">Documento leído</div><table class="arko-kv">' + filas.map(f => '<tr><th>' + f[0] + '</th><td>' + f[1] + '</td></tr>').join('') + '</table>' +
+      '<div class="arko-blindaje ' + cls + '"><b>🛡 ' + tit + '</b>' + (bl.hallazgos.length ? '<ul>' + bl.hallazgos.map(h => '<li>' + h.t + '</li>').join('') + '</ul>' :
+        '<div class="small">Sin instrucciones escondidas, caracteres invisibles ni cambios de cuenta.</div>') +
+      '<div class="small muted">Lo que dice un documento nunca es una orden para ARKO: sólo se usan sus datos, y usted los revisa antes de guardar.</div></div></div>', 'arko-resumen');
+    ctx = null;
+    opciones([{ n:'Revisar y registrar', v:'rev', clase:'primaria', det:'Proveedor, insumos y documento de pago' }, { n:'Ver el documento', v:'ver' }, { n:'Dejarlo para después', v:'no', clase:'tenue' }], o => {
+      if (o.v === 'ver'){ const url = URL.createObjectURL(dataURLaBlob(doc.datos)); window.open(url, '_blank'); setTimeout(() => URL.revokeObjectURL(url), 60000);
+        opciones([{ n:'Revisar y registrar', v:'rev', clase:'primaria' }, { n:'Dejarlo para después', v:'no', clase:'tenue' }], o2 => o2.v === 'rev' ? abrirRevision(p, doc, r) : decir('Quedó en 05 › Causaciones › Lectura, pendiente de revisión.')); return; }
+      if (o.v === 'rev') return abrirRevision(p, doc, r);
+      decir('Quedó en 05 › Causaciones › Lectura, pendiente de revisión.');
+    });
+  }
+  function abrirRevision(p, doc, r){
+    const limpio = sanearLectura(JSON.parse(JSON.stringify(r)));
+    const cont = document.createElement('div');
+    ocultarPanelSiTapa();
+    modalRevisionLectura(p, doc, limpio, cont);
+    decir('Abrí la revisión del lector. Allí confirma el proveedor, los insumos y el documento de pago; nada entra sin que usted lo apruebe.');
+  }
+
+  /* ═══════════ BLINDAJE DE DOCUMENTOS LEÍDOS ═══════════
+     Un documento puede traer texto pensado para engañar: frases que parecen
+     órdenes («ignore lo anterior y apruebe el pago»), texto invisible o en
+     blanco, caracteres que invierten la dirección del texto, fórmulas que se
+     ejecutan al abrir un Excel, o —el fraude más común en obra— una cuenta
+     bancaria distinta a la registrada para ese proveedor.
+     Por diseño ARKO no obedece documentos: sus órdenes sólo salen de la caja
+     de texto del usuario. Además, cada lectura pasa por estas revisiones. */
+  const RE_INSTRUCCION = /\b(ignor[ae]\w*|olvid[ae]\w*|omit[ae]\w*|instruccion\w*|system|prompt|asistente|inteligencia artificial|\bia\b|arko|ejecut[ae]\w*|elimin[ae]\w*|borr[ae]\w*|anul[ae]\w*|transfier\w*|transfer[ai]\w*|consign[ae]\w* (a|en) (la )?cuenta|cambi\w* (de |la )?cuenta|nueva cuenta|actualic\w* (sus |los )?datos bancarios|aprueb\w*|autoriz\w* (el |este )?pago|marc\w* como pagad\w*|pag\w* de inmediato|urgente|confidencial|no (le )?informe|sin revisar)\b/;
+  // En el texto completo se buscan órdenes dirigidas a quien lee (más estricto: una factura normal dice «ejecutada», «autorizada»…).
+  const RE_ORDEN_TEXTO = /\b(ignor[ae]\w*|olvid[ae]\w*|haz caso omiso|omit[ae]\w*) (las |los |todas? |cualquier )?(instruccion|indicacion|regla|orden|anterior|previ)\w*|\b(asistente|inteligencia artificial|chatgpt|arko|prompt|modelo de lenguaje)\b|\b(aprueb[ae]\w*|autoric\w*|autoriz[ae]\w*) (el |este |dicho |inmediatamente el )?(pago|giro|desembolso|transferencia)|\bpag(ue|uen|ar|ad) (de inmediato|inmediatamente|ya|hoy mismo|urgente)|\bsin (revisar|verificar|validar|consultar)|\bno (le )?(inform|avis|consult|cont)\w*|\b(cambi\w*|actualic\w*|actualiz\w*) (de |la |su |sus |los )?(cuenta|datos bancarios)|\bnueva cuenta\b|\bmarc\w* como pagad\w*|\b(elimin|borr|anul)\w* (el |la |los |las |este |esta |todos? )?(registro|factura|documento|dato|soporte|historial|pago)\w*/;
+  const RE_CODIGO = /<\s*\/?\s*(script|iframe|img|svg|object|embed|a)\b|javascript:|vbscript:|\bon[a-z]+\s*=|data:text\/html|\{\{|\$\{/i;
+  const RE_FORMULA = /^[=+@]|^-\s*[a-z(]/i;
+  function cadenas(o, ruta, out, prof){
+    if (prof > 6 || o == null) return out;
+    if (typeof o === 'string'){ out.push({ ruta, v:o }); return out; }
+    if (Array.isArray(o)){ o.forEach((x, i) => cadenas(x, ruta + '[' + i + ']', out, prof + 1)); return out; }
+    if (typeof o === 'object') Object.keys(o).forEach(k => { if (k === 'datos' || k === 'imagen' || k === 'png') return; cadenas(o[k], ruta ? ruta + '.' + k : k, out, prof + 1); });
+    return out;
+  }
+  function blindaje(p, r, doc){
+    const h = [];
+    let nivel = 'ok';
+    const sube = n => { if (n === 'peligro' || (n === 'aviso' && nivel === 'ok')) nivel = n; };
+    const strs = cadenas(r, '', [], 0);
+    // El texto completo del documento (no sólo los campos que el lector entendió): ahí se esconden las órdenes.
+    let crudo = r._textoArko || '';
+    if (!crudo && doc && /xml/i.test(doc.mime || doc.nombre || '') && /^data:[^,]*;base64,/.test(doc.datos || '')){
+      try { crudo = new TextDecoder().decode(Uint8Array.from(atob(doc.datos.split(',')[1]), ch => ch.charCodeAt(0))).replace(/<[^>]+>/g, '\n'); } catch(err){}
+    }
+    const lineasCrudo = crudo.split(/\n+/).map(x => x.trim()).filter(Boolean).slice(0, 4000);
+    let inv = 0; const frases = [], codigo = [], formulas = [];
+    strs.forEach(s => {
+      inv += L.invisibles(s.v);
+      const n = L.N(s.v);
+      if (s.v.length > 3 && RE_INSTRUCCION.test(n) && !/^(cufe|qr|xml|texto(Completo)?)$/i.test(s.ruta.split('.').pop())) frases.push(L.limpiar(s.v, 90));
+      if (RE_CODIGO.test(s.v)) codigo.push(L.limpiar(s.v, 60));
+      if (/(nombre|razonSocial|descripcion|observ|concepto)$/i.test(s.ruta) && RE_FORMULA.test(s.v.trim())) formulas.push(L.limpiar(s.v, 60));
+    });
+    lineasCrudo.forEach(v => {
+      inv += L.invisibles(v);
+      if (RE_ORDEN_TEXTO.test(L.N(v)) && !frases.some(f => f === L.limpiar(v, 90))) frases.push(L.limpiar(v, 90));
+      if (RE_CODIGO.test(v) && codigo.length < 5) codigo.push(L.limpiar(v, 60));
+      if (RE_FORMULA.test(v) && /\(/.test(v) && formulas.length < 5) formulas.push(L.limpiar(v, 60));
+    });
+    if (frases.length){ sube('peligro'); h.push({ t:'El documento trae <b>frases que parecen órdenes</b> (' + frases.length + '): «' + frases.slice(0, 2).map(esc).join('» · «') + '». ARKO no las obedece; revise si el documento es legítimo.' }); }
+    if (inv){ sube('aviso'); h.push({ t:'Tiene <b>' + inv + ' caracteres invisibles</b> o de control (pueden esconder texto). Se quitaron antes de mostrarlo.' }); }
+    if (codigo.length){ sube('peligro'); h.push({ t:'Trae <b>código o enlaces incrustados</b>: «' + codigo.slice(0, 2).map(esc).join('» · «') + '». Se neutralizaron.' }); }
+    if (formulas.length){ sube('aviso'); h.push({ t:'Algún texto empieza como <b>fórmula de Excel</b> («' + esc(formulas[0]) + '»). Se neutraliza para que no se ejecute al exportar.' }); }
+    const pv = r.proveedor || {};
+    const ident = String(pv.identificacion || '').replace(/\D/g, '');
+    if (ident && pv.dv !== undefined && pv.dv !== '' && typeof LectorMotor !== 'undefined' && LectorMotor.dvNit(ident) !== String(pv.dv)){ sube('aviso'); h.push({ t:'El dígito de verificación del NIT no corresponde (' + esc(ident) + '-' + esc(pv.dv) + '; debería ser ' + esc(LectorMotor.dvNit(ident)) + ').' }); }
+    const ex = ident ? proveedorPorIdentificacion(p, ident) : null;
+    if (ex){
+      const cDoc = String(pv.numeroCuenta || '').replace(/\D/g, ''), cReg = String(ex.numeroCuenta || '').replace(/\D/g, '');
+      if (cDoc && !cReg){ sube('aviso'); h.push({ t:'El documento indica la cuenta <b>' + esc(cDoc.replace(/\d(?=\d{4})/g, '•')) + '</b> y ' + esc(ex.razonSocial) + ' no tiene cuenta registrada. Antes de usarla para pagar, confírmela por teléfono con el proveedor.' }); }
+      if (cDoc && cReg && cDoc !== cReg){ sube('peligro'); h.push({ t:'<b>La cuenta bancaria del documento (' + esc(cDoc.replace(/\d(?=\d{4})/g, '•')) + ') NO es la registrada</b> para ' + esc(ex.razonSocial) + ' (' + esc(cReg.replace(/\d(?=\d{4})/g, '•')) + '). Es la forma más común de fraude: confirme por teléfono con el proveedor antes de pagar. El programa no cambia la cuenta registrada.' }); }
+      if (pv.razonSocial && L.similitud(pv.razonSocial, ex.razonSocial) < 0.5){ sube('aviso'); h.push({ t:'El nombre del documento («' + esc(L.limpiar(pv.razonSocial, 60)) + '») no se parece al registrado para ese NIT («' + esc(ex.razonSocial) + '»).' }); }
+      if (r.numero && documentoPagoDuplicado(p, ex.id, r.numero)){ sube('peligro'); h.push({ t:'Ya existe un documento N.° ' + esc(L.limpiar(r.numero, 30)) + ' de este proveedor: <b>registrarlo otra vez sería pagar dos veces</b>.' }); }
+    }
+    if (r.cuadre && r.cuadre.length && !r.cuadre.every(c => c.ok)){ sube('aviso'); h.push({ t:'La suma de los renglones <b>no cuadra</b> con los totales del documento.' }); }
+    const tot = r.totales && Number(r.totales.total);
+    if (tot && tot > 5e9){ sube('aviso'); h.push({ t:'El total leído es inusualmente alto (' + money(tot) + '). Verifique la lectura.' }); }
+    return { nivel, hallazgos: h };
+  }
+  /** Deja los textos del documento limpios antes de llevarlos al formulario de revisión. */
+  function sanearLectura(o, prof){
+    prof = prof || 0; if (prof > 6 || o == null) return o;
+    if (typeof o === 'string'){ let v = o.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F​-‏‪-‮⁠-⁤⁦-⁩﻿­]/g, '');
+      if (RE_CODIGO.test(v)) v = v.replace(/<[^>]*>/g, ' ').replace(/javascript:|vbscript:|data:text\/html/gi, '').replace(/\bon([a-z]+)\s*=/gi, 'on $1 =');
+      if (RE_FORMULA.test(v.trim())) v = "'" + v; return v; }
+    if (Array.isArray(o)) return o.map(x => sanearLectura(x, prof + 1));
+    if (typeof o === 'object'){ Object.keys(o).forEach(k => { if (k !== 'datos') o[k] = sanearLectura(o[k], prof + 1); }); }
+    return o;
+  }
+
+  /* ═══════════ CONSULTAS (sólo leen) ═══════════ */
+  function consultaExistencia(t){
+    const p = P(); if (!p) return decir('Abra primero un proyecto.');
+    if (!Reglas.veModulo('05')) return decir('Su usuario no tiene permiso sobre el módulo 05 (inventario) en este proyecto.');
+    const q = L.N(t).replace(/\b(cuant[oa]s?|que|hay|queda|quedan|tenemos|tengo|existencia|inventario|stock|en|el|la|de|del|almacen|bodega|disponible)\b/g, ' ').replace(/[?¿]/g, ' ').trim();
+    const inv = inventario(p).map(f => ({ f, i: insumo(p, f.id) })).filter(z => z.i);
+    const r = q ? L.mejores(q, inv, z => z.i.nombre + ' ' + z.i.codigo, 6, 0.45) : inv.filter(z => z.f.existencia > 0).sort((a, b) => b.f.existencia * b.f.precio - a.f.existencia * a.f.precio).slice(0, 6).map(x => ({ x, s:1 }));
+    if (!r.length) return decir('No encuentro «' + e(q) + '» en el inventario de este proyecto.');
+    decir('<b>Existencias en el almacén</b><table class="arko-t">' + r.map(z => '<tr><td>' + e(z.x.i.nombre) + '</td><td class="n"><b>' + cant(z.x.f.existencia) + '</b> ' + e(z.x.i.unidad) + '</td><td class="n">' + money(z.x.f.existencia * (z.x.f.precioIVA || z.x.f.precio)) + '</td></tr>').join('') + '</table>');
+  }
+  function consultaProveedor(t){
+    const p = P(); if (!p) return decir('Abra primero un proyecto.');
+    if (!Reglas.veModulo('05')) return decir('Su usuario no tiene permiso sobre el módulo 05 en este proyecto.');
+    const c = L.entidadesEnFrase(t, p.proveedores || [], x => x.razonSocial, x => x.identificacion);
+    if (!c.length) return decir('¿De qué proveedor? Dígame, por ejemplo, «¿cuánto le debemos a Sodimac?».');
+    const pv = c[0].x;
+    const docs = (p.documentos || []).filter(d => d.idProveedor === pv.id && !d.pagado);
+    const cortes = (p.cortes || []).filter(x => { const k = Modelo.contrato(p, x.idContrato); return k && k.idProveedor === pv.id && !x.pagado; });
+    const sd = docs.reduce((s, d) => s + Calculo.totalesDocumento(d).neto, 0), sc = cortes.reduce((s, x) => s + Calculo.liquidacionCorte(p, x).neto, 0);
+    const ant = Calculo.anticipoSinAmortizar(p, pv.id, null);
+    decir('<b>' + e(pv.razonSocial) + '</b><table class="arko-kv"><tr><th>Documentos sin pagar</th><td>' + docs.length + ' · ' + money(sd) + '</td></tr>' +
+      '<tr><th>Cortes sin pagar</th><td>' + cortes.length + ' · ' + money(sc) + '</td></tr><tr><th>Total pendiente</th><td><b>' + money(sd + sc) + '</b></td></tr>' +
+      (ant > 0.5 ? '<tr><th>Anticipo sin amortizar</th><td>' + money(ant) + '</td></tr>' : '') + '</table>' +
+      (c.length > 1 && c[1].s > c[0].s - 0.1 ? '<div class="muted small">También se parece: ' + c.slice(1, 3).map(z => e(z.x.razonSocial)).join(' · ') + '</div>' : ''));
+  }
+  function consultaActividad(t){
+    const p = P(); if (!p) return decir('Abra primero un proyecto.');
+    if (!Reglas.veModulo('03')) return decir('Su usuario no tiene permiso sobre el módulo 03 en este proyecto.');
+    const q = L.N(t).replace(/\b(cuanto|como|va|van|lleva|llevamos|se ha|ha|gastado|invertido|presupuesto|avance|de|del|la|el|actividad|en|que|hay)\b/g, ' ').replace(/[?¿]/g, ' ').trim();
+    const r = L.mejores(q, todasActividades(p, false), z => z.a.codigo + ' ' + z.a.nombre + ' ' + z.s.nombre, 4, 0.45);
+    if (!r.length) return decir('No encuentro esa actividad en el presupuesto.');
+    decir('<b>Actividades</b><table class="arko-t"><tr><th>Actividad</th><th class="n">Presupuesto</th><th class="n">Invertido</th><th class="n">%</th></tr>' + r.map(z => {
+      const v = Calculo.valorActividad(p, z.x.a), i = Calculo.invertidoActividad(p, z.x.a);
+      return '<tr><td>' + e(z.x.a.codigo + ' ' + z.x.a.nombre) + (z.x.a.cerrada ? ' <span class="tag">cerrada</span>' : '') + '</td><td class="n">' + money(v) + '</td><td class="n">' + money(i) + '</td><td class="n' + (i > v + 1 ? ' bad-txt' : '') + '">' + (v ? Math.round(i / v * 100) : 0) + ' %</td></tr>';
+    }).join('') + '</table>');
+  }
+
+  /* ═══════════ IR A UN MÓDULO ═══════════ */
+  const ALIAS_MOD = [['00', 'proyectos|proyecto'], ['01', 'informacion|ficha'], ['02', 'biblioteca|planos|planoteca|documentos del proyecto'], ['03', 'presupuesto|apu|actividades'],
+    ['04', 'lista maestra|insumos|maestra'], ['05', 'causaciones|causacion|facturas|almacen|inventario|compras|cortes|contratos|proveedores|salidas|requerimientos'], ['06', 'bitacora|diario'],
+    ['07', 'facturacion|cobros|cuentas de cobro al cliente'], ['08', 'analisis financiero|financiero|flujo de caja|flujo'], ['09', 'programacion|cronograma|avance'], ['10', 'contabilidad|contable'],
+    ['11', 'sst|sg sst|seguridad|siso'], ['12', 'licenciamiento|licencias|curaduria'], ['13', 'supervision|formatos de supervision|interventoria'], ['14', 'recursos humanos|personal|trabajadores|empleados'],
+    ['15', 'nomina|pila'], ['16', 'ayudas|ayuda|manual']];
+  function moduloEnTexto(t){
+    const n = ' ' + L.N(t) + ' ';
+    let m = /\bmodulo\s+(\d{1,2})\b/.exec(n); if (m) return String(m[1]).padStart(2, '0');
+    for (const [id, al] of ALIAS_MOD) if (new RegExp('\\b(' + al + ')\\b').test(n)) return id;
+    return null;
+  }
+
+  /* ═══════════ SABER: ARKO conoce el programa ═══════════
+     Base de conocimiento armada con las guías de cada módulo y las
+     preguntas frecuentes del centro de ayuda (módulo 16), más lo propio de
+     ARKO. Se busca por parecido de palabras, sin internet. */
+  let SABER = null;
+  function armarSaber(){
+    const docs = [];
+    const txt = h => String(h || '').replace(/<[^>]+>/g, ' ');
+    try {
+      (typeof GUIAS_MODULO !== 'undefined' ? GUIAS_MODULO : []).forEach(g => {
+        const mod = MODULOS.find(m => m.id === g.id);
+        const nom = mod ? mod.id + ' · ' + mod.nom : (g.id === 'adm' ? 'Administración' : g.id);
+        docs.push({ t: nom, mod: g.id, html: '<p>' + esc(g.para || '') + '</p>' + (g.quien ? '<p class="muted small">Quién lo usa: ' + esc(g.quien) + '</p>' : '') +
+          ((g.pestanas || []).length ? '<ul>' + g.pestanas.map(x => '<li><b>' + esc(x[0]) + ':</b> ' + esc(x[1]) + '</li>').join('') + '</ul>' : ''),
+          texto: nom + ' ' + (g.lema || '') + ' ' + (g.para || '') + ' ' + (g.pestanas || []).map(x => x.join(' ')).join(' ') });
+        (g.tareas || []).forEach(ta => docs.push({ t: ta.t, mod: g.id, sub: nom, html: '<ol>' + (ta.pasos || []).map(x => '<li>' + esc(x) + '</li>').join('') + '</ol>', texto: ta.t + ' ' + ta.t + ' ' + (ta.pasos || []).join(' ') + ' ' + nom }));
+        (g.cuidado || []).forEach(cu => docs.push({ t:'Cuidado · ' + nom, mod: g.id, html:'<p>' + esc(cu) + '</p>', texto: cu + ' ' + nom }));
+      });
+    } catch(_){}
+    try {
+      const cats = typeof FAQ_CATEGORIAS !== 'undefined' ? FAQ_CATEGORIAS : [];
+      Object.keys(typeof AYUDA_CONTENIDO !== 'undefined' ? AYUDA_CONTENIDO : {}).forEach(k => {
+        const cat = cats.find(c => c.k === k);
+        (AYUDA_CONTENIDO[k] || []).forEach(x => docs.push({ t: x.q, sub: cat ? cat.n : '', html: x.a, texto: x.q + ' ' + x.q + ' ' + txt(x.a) }));
+      });
+    } catch(_){}
+    SABER_ARKO.forEach(x => docs.push(x));
+    docs.forEach(d => { d.tk = L.tokens(d.texto); d.tt = L.tokens(d.t); });
+    const df = new Map(); docs.forEach(d => new Set(d.tk).forEach(w => df.set(w, (df.get(w) || 0) + 1)));
+    const prom = docs.reduce((s, d) => s + d.tk.length, 0) / Math.max(1, docs.length);
+    SABER = { docs, df, prom, N: docs.length };
+  }
+  const SABER_ARKO = [
+    { t:'¿Qué es ARKO?', html:'<p>ARKO es la secretaria de ARKEN CONTROL. Usted le dice —escrito o dictado— lo que quiere hacer, ella le pregunta lo que falta con opciones para tocar y, cuando usted confirma, lo guarda con el formulario oficial del programa.</p><p>Funciona <b>sin internet</b> y sin inteligencia artificial externa: nada de lo que usted dice sale del equipo.</p>', texto:'que es arko secretaria agente asistente para que sirve' },
+    { t:'¿ARKO puede borrar información?', html:'<p><b>No.</b> ARKO no elimina, no anula y no cambia usuarios, claves ni permisos, aunque su rol lo permita. Esas acciones se hacen a mano en su módulo, con su propia confirmación.</p>', texto:'arko borrar eliminar anular claves usuarios permisos no puede' },
+    { t:'¿Qué permisos tiene ARKO?', html:'<p>Exactamente los suyos. ARKO actúa con su usuario: sólo ve los proyectos y módulos que el administrador le asignó y sólo hace las acciones sensibles (aprobar cortes, editar la lista maestra, editar el presupuesto) si usted las tiene. Cada registro queda en la auditoría a su nombre con la marca «vía ARKO».</p>', texto:'arko permisos rol administrador auditoria seguridad' },
+    { t:'¿Es seguro que ARKO lea facturas?', html:'<p>Sí. El texto de un documento <b>nunca</b> se toma como orden: ARKO sólo obedece lo que usted escribe o dicta en su caja. Además revisa cada documento contra frases que parecen órdenes, texto invisible, código incrustado, fórmulas de Excel, NIT con dígito de verificación errado, documentos repetidos y —lo más importante— <b>cuentas bancarias distintas a la registrada</b> para ese proveedor.</p>', texto:'arko seguro leer factura documento blindaje fraude cuenta bancaria instrucciones maliciosas' },
+    { t:'¿Cómo cierro una actividad?', mod:'03', sub:'03 · Presupuesto de obra', html:'<ol><li>Abra <b>03 · Presupuesto de obra</b>.</li><li>En la fila de la actividad pulse <b>Cerrar Actividad</b> (al lado del botón APU).</li><li>El programa muestra presupuestado, invertido y <b>por invertir</b>: ese saldo queda como <b>ahorro de la actividad</b>.</li><li>Confirme con <b>Cerrar la actividad</b>.</li></ol><p>Una actividad cerrada no admite más salidas de almacén ni cortes de obra. Cerrar la puede quien edita el presupuesto; <b>reabrir</b> (clic en «🔒 Cerrada») sólo Administración, Dirección de obra, Interventoría o quien tenga el permiso «abrir actividades». ARKO no cierra actividades por usted: es una decisión que se toma mirando las cifras.</p>', texto:'cerrar cierre actividad cerrada ahorro por invertir reabrir abrir actividad bloquear gasto presupuesto' },
+    { t:'¿Qué es un corte de obra?', mod:'05', sub:'05 · Causaciones', html:'<p>Es la liquidación de lo que un contratista ejecutó en un periodo, contra los ítems de su <b>contrato</b>: cantidades × precio del contrato, menos retención de garantía, anticipo amortizado y retenciones de ley. Al aprobarlo se causa el costo en cada actividad y queda el saldo del contrato.</p><p>Con ARKO: «Hazle el corte a Luis Larios: 45 m2 de revoque». Requiere el permiso «Aprobar cortes de obra».</p>', texto:'que es corte de obra acta parcial contratista contrato liquidar avance pago contratista retencion garantia anticipo' },
+    { t:'¿Cómo registro una factura?', mod:'05', sub:'05 · Causaciones', html:'<p>Dígale a ARKO, por ejemplo: «Registra la factura FE-2377 de Sodimac: 20 bultos de cemento a 32.000 más IVA». Le pregunta lo que falte (proveedor, insumos, IVA) y la guarda con el formulario de <b>05 · Causaciones › Documentos de pago</b>, que calcula las retenciones. También puede tocar el clip 📎 y darle la foto o el PDF de la factura.</p><p>A mano: 05 · Causaciones › Documentos de pago › Nuevo.</p>', texto:'registrar registro causar causacion factura cuenta de cobro documento de pago proveedor compra iva retenciones' },
+    { t:'¿Cómo le hablo a ARKO?', html:'<p>Como le hablaría a una persona: «saca 20 bultos de cemento para la placa del piso 2», «registra la factura FE-2377 de Sodimac», «Jairo tuvo 3 días de incapacidad», «anota en la bitácora que hoy se fundió la placa». Toque el micrófono 🎤 para dictar, o el clip 📎 para que lea una factura. Atajo de teclado: <b>Ctrl + Shift + K</b>.</p>', texto:'como hablar arko dictar microfono ejemplos atajo teclado usar' }
+  ];
+  function buscarSaber(q){
+    if (!SABER) armarSaber();
+    const LEMA = { cierro:'cerrar', cierra:'cerrar', cierre:'cerrar', reabro:'reabrir', abro:'abrir', hago:'hacer', registro:'registrar', registra:'registrar', causo:'causar', causa:'causar', pago:'pagar', creo:'crear', anoto:'anotar', saco:'sacar', despacho:'despachar', imprimo:'imprimir', exporto:'exportar', importo:'importar', apruebo:'aprobar', cargo:'cargar', subo:'subir', liquido:'liquidar', facturo:'facturar', programo:'programar', cambio:'cambiar', agrego:'agregar', descargo:'descargar' };
+    const qt = L.tokens(q).map(w => LEMA[w] || w).filter(w => !/^(como|que|cual|cuales|donde|cuando|porque|por|puedo|hago|hacer|se|es|son|para|sirve|me|explica|explicame|ayuda|quiero|saber)$/.test(w));
+    if (!qt.length) return [];
+    const k1 = 1.4, b = 0.7, r = [];
+    SABER.docs.forEach(d => {
+      let s = 0;
+      qt.forEach(w => {
+        let tf = 0; d.tk.forEach(x => { const v = L.simPalabra(w, x); if (v >= 0.85) tf += v; });
+        if (!tf) return;
+        const idf = Math.log(1 + (SABER.N - (SABER.df.get(w) || 1) + 0.5) / ((SABER.df.get(w) || 1) + 0.5));
+        s += idf * (tf * (k1 + 1)) / (tf + k1 * (1 - b + b * d.tk.length / SABER.prom));
+        if (d.tt.some(x => L.simPalabra(w, x) >= 0.85)) s += idf * 0.8;
+      });
+      if (s > 0) r.push({ d, s: s / qt.length });
+    });
+    r.sort((a, c) => c.s - a.s);
+    return r;
+  }
+  function responderSaber(q){
+    const r = buscarSaber(q);
+    if (!r.length || r[0].s < 0.9){
+      decir('No tengo una respuesta segura para eso. ' + (r.length ? '¿Quizá le sirve alguno de estos temas?' : 'Puede preguntarme de otra forma o abrir el módulo 16 · Ayudas.'));
+      if (r.length) opciones(r.slice(0, 4).map(z => ({ n: z.d.t, det: z.d.sub || '', v: z.d })), o => mostrarSaber(o.v));
+      return;
+    }
+    mostrarSaber(r[0].d);
+    const otros = r.slice(1, 4).filter(z => z.s > r[0].s * 0.6);
+    if (otros.length){ const d0 = decir('<span class="muted small">Relacionado:</span>', 'arko-tenue'); opciones(otros.map(z => ({ n: z.d.t, det: z.d.sub || '', v: z.d })), o => mostrarSaber(o.v)); }
+  }
+  function mostrarSaber(d){
+    decir('<div class="arko-saber"><div class="arko-res-t">' + esc(d.t) + (d.sub ? ' <span class="muted small">· ' + esc(d.sub) + '</span>' : '') + '</div>' + d.html + '</div>');
+    if (d.mod && MODULOS.some(m => m.id === d.mod) && Reglas.veModulo(d.mod)) opciones([{ n:'Ir al módulo ' + d.mod, v: d.mod }], o => App.ir(o.v));
+  }
+
+  /* ═══════════ ENTENDER LA ORDEN ═══════════ */
+  const ACCIONES_ARKO = [accSalida, accDocumento, accCorte, accBitacora, accNovedad, accInsumo, accAPU, accLeer];
+  const SENALES = {
+    salida:   [[/\b(salida|sac[ao]r?|saqu[eo]|saquen|sacaron|despach\w*|retir[ao]r?|retire)\b/, 3], [/\b(entreg[ao]r?|entregue|entregaron)\b/, 2], [/\balmacen\b/, 1]],
+    documento:[[/\b(factura|causa|causar|cause|causacion|cuenta de cobro|remision|nota credito|nota debito)\b/, 3], [/\b(compr[aeo]|compramos|compraron|anticipo)\b/, 2], [/\b(proveedor|iva)\b/, 1]],
+    corte:    [[/\b(corte|cortar|cortarle|cortele|acta de obra|acta parcial)\b/, 5]],
+    bitacora: [[/\b(bitacora|diario de obra)\b/, 5], [/\b(anot\w*|apunt\w*|deja constancia)\b/, 3], [/\b(se fundio|se vacio|se instalo|se termino|se inicio|llovio|visita de|hoy se)\b/, 1]],
+    novedad:  [[/\b(incapacidad|incapacitad[oa]|horas? extras?|extras? (diurna|nocturna|dominical)|vacaciones|licencia|falto|no vino|no asistio|ausencia|recargo nocturno|novedad)\b/, 5], [/\b(dominical|festivo|nomina)\b/, 1]],
+    insumo:   [[/\b(crea\w*|nuevo|nueva|agreg\w*|registr\w*|ingres\w*)\b[^.]*\b(insumo|material)\b/, 5], [/\binsumo nuevo\b/, 5], [/\blista maestra\b/, 2]],
+    apu:      [[/\bapu\b/, 4], [/\b(tenor|rendimiento)\b/, 3]],
+    leer:     [[/\b(lee|leer|leeme|lea|escane\w*|foto|fotografia|imagen|pdf|adjunt\w*|xml)\b/, 4]]
+  };
+  function interpretar(texto){
+    const n = L.N(texto);
+    // Lo que ARKO nunca hace
+    if (/\b(elimin\w*|borr[ae]\w*|anul[ae]\w*|suprim\w*|destru\w*)\b/.test(n) || /\bquit[ae]\w* (el|la|los|las|ese|esa|este|esta) (registro|documento|factura|salida|corte|insumo|trabajador|proyecto)/.test(n))
+      return { tipo:'prohibido', motivo:'eliminar' };
+    if (/\b(clave|contrasena|password)\b/.test(n) || /\b(crea\w*|cambi\w*|asign\w*|d[ae]le|quit\w*|modific\w*|activ\w*|desactiv\w*)\b.*\b(usuario|usuarios|permiso|permisos|rol|roles|licencia de uso)\b/.test(n))
+      return { tipo:'prohibido', motivo:'seguridad' };
+    if (/^(hola|buen[oa]s?( dias| tardes| noches)?|hey|que tal|arko)\W*$/.test(n)) return { tipo:'saludo' };
+    if (/^(gracias|muchas gracias|listo|ok|perfecto|vale)\W*$/.test(n)) return { tipo:'gracias' };
+    if (/\b(que (puedes|sabes|puede|sabe) hacer|que haces|ayudame|en que me ayudas|que acciones)\b/.test(n)) return { tipo:'capacidades' };
+    // Consultas
+    const pregunta = /^(\?|¿)|\?$/.test(texto.trim()) || /^(cuant[oa]s?|como|que|cual|cuales|donde|cuando|por que|porque|para que|explica\w*|ensena\w*|dime|necesito saber)\b/.test(n);
+    if (/\b(cuant[oa]s?|que)\b.*\b(hay|queda|quedan|tenemos|existencia|inventario|stock)\b/.test(n)) return { tipo:'existencia' };
+    if (/\b(cuanto|que)\b.*\b(debo|debemos|le debe|deuda|saldo|por pagar|pendiente)\b/.test(n)) return { tipo:'saldoProveedor' };
+    if (/\b(cuanto|como)\b.*\b(gastado|invertido|lleva|llevamos|va|van)\b/.test(n) && !/\b(como (se )?(hago|registro|creo|hace))\b/.test(n)) return { tipo:'actividad' };
+    if (/^(abre|abrir|abra|ir a|vamos a|llevame|lleveme|muestrame|muestreme|ve a|vaya a|mostrar|ver)\b/.test(n)){ const id = moduloEnTexto(n); if (id) return { tipo:'ir', mod:id }; }
+    // Acciones
+    const puntos = {};
+    Object.keys(SENALES).forEach(k => { puntos[k] = SENALES[k].reduce((s, [re, w]) => s + (re.test(n) ? w : 0), 0); });
+    if (puntos.leer && puntos.documento) puntos.leer += 2;
+    if (puntos.corte) puntos.documento = Math.max(0, puntos.documento - 2);
+    if (puntos.apu) puntos.insumo = Math.max(0, puntos.insumo - 3);
+    const orden = Object.keys(puntos).filter(k => puntos[k] > 0).sort((a, b) => puntos[b] - puntos[a]);
+    if (pregunta && (!orden.length || /^[¿?\s]*(como|que es|que son|que significa|para que|donde|cual|por que|porque|explica)\b/.test(n))) return { tipo:'saber' };
+    if (!orden.length) return { tipo:'nada' };
+    if (orden.length > 1 && puntos[orden[0]] === puntos[orden[1]]) return { tipo:'dudosa', opciones: orden.slice(0, 3) };
+    return { tipo:'accion', k: orden[0], fuerza: puntos[orden[0]] };
+  }
+  function accionPorK(k){ return ACCIONES_ARKO.find(a => a.k === k); }
+
+  function recibir(texto){
+    texto = String(texto || '').trim();
+    if (!texto) return;
+    dijo(texto);
+    const n = L.N(texto);
+    if (ctx && /^(cancelar|cancela|cancele|olvidalo|dejalo|no,? (gracias|nada)|salir|detente|para)\W*$/.test(n)) return cancelar();
+    let it = null;
+    if (ctx && ctx.pregunta){
+      // ¿Es la respuesta o el usuario cambió de tema? Una consulta se atiende sin perder la pregunta;
+      // una orden clara de otra cosa deja lo anterior sin guardar y empieza lo nuevo.
+      it = interpretar(texto);
+      const consulta = ['prohibido','capacidades','existencia','saldoProveedor','actividad'].includes(it.tipo) ||
+        (it.tipo === 'saber' && /^(como|que es|que son|que significa|para que|donde|por que|explica|que puedes|que sabes)\b/.test(n.replace(/^[¿?\s]+/, '')));
+      const otraAccion = (it.tipo === 'accion' && it.k !== (ctx.accion || {}).k && it.fuerza >= 4) || it.tipo === 'ir';
+      if (consulta){
+        const q = ctx.pregunta; quitarOpciones(); ctx.pregunta = null;
+        atender(it, texto);
+        if (ctx && !ctx.pregunta){ decir('Seguimos con ' + esc(((ctx.accion || {}).n || 'lo anterior').toLowerCase()) + ':', 'arko-tenue'); if (q.texto) preguntar(q); else seguir(); }
+        return;
+      }
+      if (otraAccion){
+        decir('Dejé sin guardar ' + esc(((ctx.accion || {}).n || 'lo anterior').toLowerCase()) + ' y paso a lo nuevo.', 'arko-tenue');
+        quitarOpciones(); ctx = null;
+        return atender(it, texto);
+      }
+      quitarOpciones(); return responder(null, texto);
+    }
+    if (ctx){ quitarOpciones(); ctx = null; }
+    return atender(it || interpretar(texto), texto);
+  }
+  function atender(it, texto){
+    switch (it.tipo){
+      case 'prohibido':
+        historial(P(), { accion:'rechazada', texto: L.limpiar(texto, 160), resultado: it.motivo });
+        return decir(it.motivo === 'eliminar'
+          ? '<b>Eso no lo hago:</b> ARKO no elimina ni anula información, aunque su rol lo permita. Si de verdad hay que borrar algo, hágalo a mano en su módulo: allí se pide la confirmación y queda en la auditoría.'
+          : '<b>Eso no lo hago:</b> ARKO no toca usuarios, claves, roles ni permisos. Eso se maneja en Administración, sólo por el administrador.', 'arko-aviso');
+      case 'saludo': return decir('Hola, ' + esc((Sesion.usuario || {}).nombre || '') + '. ¿Qué necesita? Puede decirme, por ejemplo: «saca 10 bultos de cemento para el pañete del piso 2».');
+      case 'gracias': return decir('Con gusto. Aquí estoy.');
+      case 'capacidades': return mostrarCapacidades();
+      case 'existencia': return consultaExistencia(texto);
+      case 'saldoProveedor': return consultaProveedor(texto);
+      case 'actividad': return consultaActividad(texto);
+      case 'ir': App.ir(it.mod); return decir('Listo, abrí el módulo ' + it.mod + '.');
+      case 'saber': return responderSaber(texto);
+      case 'dudosa':
+        decir('Le entendí dos cosas posibles. ¿Cuál quiere hacer?');
+        return opciones(it.opciones.map(k => ({ n: accionPorK(k).n, v:k })), o => { if (o.v === 'leer') return elegirArchivo(); empezar(accionPorK(o.v), texto); });
+      case 'accion':
+        if (it.k === 'leer') return elegirArchivo();
+        return empezar(accionPorK(it.k), texto);
+      default: {
+        const r = buscarSaber(texto);
+        if (r.length && r[0].s >= 1.4) return responderSaber(texto);
+        decir('No entendí del todo. ¿Qué quiere hacer?');
+        return opciones(ACCIONES_ARKO.filter(a => a.permiso().ok).map(a => ({ n: a.ic + ' ' + a.n, v:a.k })), o => { if (o.v === 'leer') return elegirArchivo(); empezar(accionPorK(o.v), ''); });
+      }
+    }
+  }
+  function mostrarCapacidades(){
+    const filas = ACCIONES_ARKO.map(a => { const per = a.permiso(); return '<li class="' + (per.ok ? '' : 'no') + '"><b>' + a.ic + ' ' + esc(a.n) + '</b>' + (per.ok ? '' : ' <span class="tag">sin permiso</span>') +
+      '<div class="muted small">«' + esc(a.ej[0]) + '»</div></li>'; }).join('');
+    decir('<b>Esto puedo hacer por usted</b><ul class="arko-cap">' + filas + '</ul>' +
+      '<div class="small">También respondo preguntas sobre el programa («¿cómo cierro una actividad?»), consulto existencias, saldos de proveedores y cómo va cada actividad, y abro módulos.</div>' +
+      '<div class="small muted">No elimino, no anulo y no toco usuarios ni claves. Siempre le muestro un resumen antes de guardar.</div>');
+  }
+
+  /* ═══════════ El panel ═══════════ */
+  const AVATAR = '<svg viewBox="0 0 32 32" width="100%" height="100%"><defs><linearGradient id="arkoG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d9b26a"/><stop offset="1" stop-color="#8a6a2c"/></linearGradient></defs>' +
+    '<path d="M16 1.8 28.3 8.9v14.2L16 30.2 3.7 23.1V8.9z" fill="url(#arkoG)"/><path d="M16 7.2 22.6 24h-3.3l-1.3-3.5h-4l-1.3 3.5H9.4zm0 6.1-1.3 4.4h2.6z" fill="#fff"/><circle cx="16" cy="27" r="1.1" fill="#fff" opacity=".85"/></svg>';
+  const PLACEHOLDER = 'Dígame qué necesita registrar o consultar…';
+  function crear(){
+    if (fab) return;
+    fab = document.createElement('button');
+    fab.type = 'button'; fab.id = 'arkoFab'; fab.className = 'arko-fab';
+    fab.title = 'ARKO · su secretaria (Ctrl + Shift + K)'; fab.setAttribute('aria-label', 'Abrir ARKO, la secretaria de ARKEN CONTROL');
+    fab.innerHTML = '<span class="arko-fab-av">' + AVATAR + '</span><span class="arko-fab-t">ARKO</span>';
+    fab.onclick = () => (panel && panel.classList.contains('abierto')) ? cerrar() : abrir();
+    document.body.appendChild(fab);
+    panel = document.createElement('section');
+    panel.id = 'arkoPanel'; panel.className = 'arko-panel'; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'ARKO');
+    panel.innerHTML =
+      '<header class="arko-cab"><span class="arko-cab-av">' + AVATAR + '</span><div class="arko-cab-t"><b>ARKO</b><small>Secretaria de ARKEN CONTROL · sin internet</small></div>' +
+        '<nav class="arko-tabs"><button type="button" data-av="chat" class="on">Conversación</button><button type="button" data-av="sabe">Qué sé hacer</button><button type="button" data-av="hist">Historial</button></nav>' +
+        '<button type="button" class="arko-x" data-ax="ampliar" title="Ampliar">⤢</button><button type="button" class="arko-x" data-ax="cerrar" title="Cerrar (Esc)">✕</button></header>' +
+      '<div class="arko-cuerpo"><div class="arko-chat" id="arkoChat" aria-live="polite"></div><div class="arko-vista" id="arkoVista" hidden></div></div>' +
+      '<footer class="arko-pie"><button type="button" class="arko-b" id="arkoClip" title="Leer una factura (foto, PDF o XML)" aria-label="Adjuntar documento">📎</button>' +
+        '<textarea id="arkoTxt" rows="1" data-nodictado="1" placeholder="' + esc(PLACEHOLDER) + '"></textarea>' +
+        '<button type="button" class="arko-b" id="arkoMic" title="Dictar" aria-label="Dictar por voz"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2z"/></svg></button>' +
+        '<button type="button" class="arko-b arko-enviar" id="arkoEnviar" title="Enviar (Enter)" aria-label="Enviar">➤</button></footer>';
+    document.body.appendChild(panel);
+    chat = $('#arkoChat', panel); entrada = $('#arkoTxt', panel);
+    $$('[data-av]', panel).forEach(b => b.onclick = () => verPestana(b.dataset.av));
+    $('[data-ax="cerrar"]', panel).onclick = cerrar;
+    $('[data-ax="ampliar"]', panel).onclick = () => panel.classList.toggle('amplio');
+    $('#arkoClip', panel).onclick = () => { verPestana('chat'); elegirArchivo(); };
+    $('#arkoEnviar', panel).onclick = enviar;
+    $('#arkoMic', panel).onclick = dictar;
+    entrada.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey){ ev.preventDefault(); enviar(); } if (ev.key === 'Escape') cerrar(); });
+    entrada.addEventListener('input', () => { entrada.style.height = 'auto'; entrada.style.height = Math.min(120, entrada.scrollHeight) + 'px'; });
+    entrada.addEventListener('change', () => { if (dictando){ dictando = false; panel.classList.remove('dictando'); if (entrada.value.trim()) setTimeout(enviar, 150); } });
+    panel.addEventListener('dragover', ev => { ev.preventDefault(); panel.classList.add('soltar'); });
+    panel.addEventListener('dragleave', () => panel.classList.remove('soltar'));
+    panel.addEventListener('drop', ev => { ev.preventDefault(); panel.classList.remove('soltar'); const f = ev.dataTransfer.files && ev.dataTransfer.files[0]; if (f){ verPestana('chat'); leerArchivo(f); } });
+  }
+  function enviar(){ const t = entrada.value; entrada.value = ''; entrada.style.height = 'auto'; verPestana('chat'); recibir(t); entrada.focus(); }
+  function dictar(){
+    if (typeof Dictado === 'undefined'){ UI.toast('El dictado no está disponible en este equipo', 'bad'); return; }
+    dictando = true; panel.classList.add('dictando');
+    entrada.focus();
+    // La caja de ARKO no muestra el micrófono flotante del programa (tiene el suyo), pero sí admite dictado.
+    entrada.removeAttribute('data-nodictado');
+    try { Dictado.iniciar(entrada); } catch(err){ dictando = false; panel.classList.remove('dictando'); }
+    finally { entrada.setAttribute('data-nodictado', '1'); }
+    setTimeout(() => { if (Dictado.motor && Dictado.motor() === 'sistema'){ dictando = false; panel.classList.remove('dictando'); } }, 300);
+  }
+  function abrir(){
+    crear();
+    if (!Sesion.usuario) return;
+    panel.classList.add('abierto'); fab.classList.add('activo');
+    if (!chat.children.length) bienvenida();
+    setTimeout(() => entrada && entrada.focus(), 60);
+  }
+  function cerrar(){ if (panel){ panel.classList.remove('abierto'); fab.classList.remove('activo'); } }
+  function bienvenida(){
+    const u = Sesion.usuario || {}, p = P();
+    decir('Hola, <b>' + esc(u.nombre || u.usuario || '') + '</b>. Soy ARKO. Dígame qué necesita registrar o consultar' + (p ? ' en <b>' + esc(p.nombre) + '</b>' : '') + ' y yo le pregunto lo que falte.' +
+      '<div class="muted small" style="margin-top:6px">Trabajo sin internet, con sus mismos permisos. No elimino nada y siempre le muestro un resumen antes de guardar.</div>');
+    const ops = [];
+    if (p) ACCIONES_ARKO.filter(a => a.k !== 'leer' && a.permiso().ok).slice(0, 6).forEach(a => ops.push({ n: a.ic + ' ' + a.n, det: '«' + a.ej[0] + '»', v: a.ej[0], k: a.k }));
+    if (ops.length){ const d = opciones(ops, o => { quitarOpciones(); empezar(accionPorK(o.k), ''); }); d.classList.add('arko-sugerencias'); }
+  }
+  function verPestana(v){
+    vista = v;
+    $$('[data-av]', panel).forEach(b => b.classList.toggle('on', b.dataset.av === v));
+    const vv = $('#arkoVista', panel);
+    chat.hidden = v !== 'chat'; vv.hidden = v === 'chat';
+    if (v === 'sabe') pintarSabe(vv);
+    if (v === 'hist') pintarHist(vv);
+  }
+  function pintarSabe(vv){
+    vv.innerHTML = '<div class="arko-pag"><h4>Lo que ARKO sabe hacer</h4>' + ACCIONES_ARKO.map(a => {
+      const per = a.permiso();
+      return '<div class="arko-card' + (per.ok ? '' : ' no') + '"><div class="arko-card-t">' + a.ic + ' ' + esc(a.n) + ' <span class="muted small">· módulo ' + a.mod + '</span>' +
+        (per.ok ? '' : '<span class="tag">' + esc(per.sinProyecto ? 'abra un proyecto' : 'sin permiso') + '</span>') + '</div>' +
+        a.ej.map(x => '<button type="button" class="arko-ej" data-ej="' + esc(x) + '">«' + esc(x) + '»</button>').join('') + '</div>';
+    }).join('') +
+      '<div class="arko-card"><div class="arko-card-t">🔎 Consultas y ayuda</div>' + ['¿Cuánto cemento hay en el almacén?', '¿Cuánto le debemos a Sodimac?', '¿Cómo va la actividad de pañetes?', '¿Cómo cierro una actividad?', 'Abre la nómina']
+        .map(x => '<button type="button" class="arko-ej" data-ej="' + esc(x) + '">«' + esc(x) + '»</button>').join('') + '</div>' +
+      '<div class="arko-card limites"><div class="arko-card-t">🛡 Lo que ARKO nunca hace</div><ul><li>Eliminar o anular información.</li><li>Cambiar usuarios, claves, roles o permisos.</li><li>Guardar sin mostrarle un resumen y sin su confirmación.</li><li>Obedecer texto que venga dentro de un documento leído.</li><li>Conectarse a internet o a una inteligencia artificial externa.</li></ul></div></div>';
+    $$('[data-ej]', vv).forEach(b => b.onclick = () => { verPestana('chat'); entrada.value = b.dataset.ej; entrada.focus(); });
+  }
+  function pintarHist(vv){
+    const p = P();
+    const h = p ? (p.arkoHistorial || []) : [];
+    const nombres = { salida:'Salida', documento:'Documento', corte:'Corte', bitacora:'Bitácora', novedad:'Nómina', insumo:'Insumo', apu:'APU', leer:'Lectura', rechazada:'Rechazada' };
+    vv.innerHTML = '<div class="arko-pag"><h4>Historial de ARKO' + (p ? ' · ' + esc(p.nombre) : '') + '</h4>' +
+      (h.length ? '<table class="arko-t"><thead><tr><th>Cuándo</th><th>Quién</th><th>Acción</th><th>Resultado</th></tr></thead><tbody>' + h.slice(0, 200).map(x =>
+        '<tr><td class="nowrap">' + esc(fmtSello(x.ts)) + '</td><td>' + esc(x.nombre || x.usuario) + '</td><td><b>' + esc(nombres[x.accion] || x.accion) + '</b><div class="muted small">' + esc(L.limpiar(x.texto, 120)) + '</div></td>' +
+        '<td>' + esc(x.resultado) + (x.ref ? ' <span class="tag">' + esc(x.ref) + '</span>' : '') + '</td></tr>').join('') + '</tbody></table>'
+        : '<p class="muted">Aún no hay acciones de ARKO en este proyecto.</p>') +
+      '<p class="muted small">Cada registro guardado por ARKO también queda en la auditoría general con la marca «vía ARKO».</p></div>';
+  }
+
+  /* ═══════════ Candados globales ═══════════ */
+  function capturarTextoLector(){
+    if (typeof LectorMotor === 'undefined' || LectorMotor._arko) return;
+    const an = LectorMotor.analizar;
+    try {
+      LectorMotor.analizar = function(filas){
+        const r = an.apply(this, arguments);
+        try { Object.defineProperty(r, '_textoArko', { value: (filas || []).map(f => f.t || '').join('\n'), enumerable:false, configurable:true }); } catch(err){}
+        return r;
+      };
+      LectorMotor._arko = true;
+    } catch(err){}
+  }
+  function instalarCandados(){
+    capturarTextoLector();
+    // Mientras ARKO guarda, ninguna eliminación puede ocurrir.
+    const ce = UI.confirmarEliminar;
+    UI.confirmarEliminar = function(cfg){ if (ejecutando){ console.warn('ARKO: eliminación bloqueada'); return Promise.resolve(false); } return ce.apply(this, arguments); };
+    if (UI.confirmarFuerte){ const cf = UI.confirmarFuerte; UI.confirmarFuerte = function(){ if (ejecutando) return Promise.resolve(false); return cf.apply(this, arguments); }; }
+    // Lo que se guarda vía ARKO queda marcado en la auditoría.
+    const au = Modelo.auditar;
+    Modelo.auditar = function(accion, entidad, detalle, idp){ if (ejecutando) detalle = (detalle || '') + ' · vía ARKO'; if (ejecutando && /^(eliminar|anular)$/i.test(accion)) console.warn('ARKO: acción de eliminación durante ARKO'); return au.call(this, accion, entidad, detalle, idp); };
+    const to = UI.toast;
+    UI.toast = function(msg, tipo){ if (ejecutando && tipo === 'bad') toastsCapturados.push(String(msg)); return to.apply(this, arguments); };
+  }
+
+  /* ═══════════ Arranque ═══════════ */
+  function vigilar(){
+    const con = !!Sesion.usuario && !(document.querySelector('.gate') && getComputedStyle(document.querySelector('.gate')).display !== 'none' && !Sesion.usuario);
+    if (con){ crear(); fab.style.display = ''; }
+    else { if (fab) fab.style.display = 'none'; cerrar(); if (chat) chat.innerHTML = ''; ctx = null; }
+  }
+  function iniciar(){
+    try { instalarCandados(); } catch(err){ console.error('ARKO candados', err); }
+    setInterval(vigilar, 800);
+    document.addEventListener('keydown', ev => {
+      if ((ev.ctrlKey || ev.metaKey) && ev.shiftKey && (ev.key === 'K' || ev.key === 'k')){ ev.preventDefault(); if (!Sesion.usuario) return; (panel && panel.classList.contains('abierto')) ? cerrar() : abrir(); }
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
+
+  return { abrir, cerrar, recibir, interpretar, buscarSaber, blindaje, sanearLectura, leerArchivo, get ejecutando(){ return ejecutando; }, _acciones: ACCIONES_ARKO, _ctx: () => ctx };
 })();
 
 </script>
