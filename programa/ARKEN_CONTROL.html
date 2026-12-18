@@ -58811,6 +58811,20 @@ function docManualUsuario(){
 const AYUDA_CONTENIDO = {
 
   arko: [
+    { q:'¿ARKO me hace informes?',
+      a:'<p>Sí, los que usted pida, con sus palabras. Dígale qué quiere (compras, facturas, cuentas por pagar, salidas de almacén, cortes, contratos, requerimientos, inventario, presupuesto y sobrecostos, personal, nómina, bitácora, SST, consultas técnicas, proveedores), ' +
+        'de qué periodo («este mes», «la semana pasada», «del 1 al 15 de diciembre», «en lo que va del año»), cómo agrupado («por proveedor», «por mes», «por actividad», «por cargo»…) y si lo quiere en <b>PDF</b> o <b>Excel</b>.</p>' +
+        '<p>Ejemplos: «compras de noviembre por proveedor», «¿cuánto cemento hemos sacado este mes?», «facturas por pagar vencidas en PDF», «los 5 contratistas a los que más les hemos pagado este año», «actividades con sobrecosto por capítulo», «compras de todos los proyectos por proyecto».</p>' +
+        '<p>Después puede seguir: «ahora por mes», «sólo los de Sodimac», «compáralo con el mes anterior», «en Excel». Con «Guardar este informe» lo repite cuando quiera («repite el informe compras de la semana»). ' +
+        'Pregúntele «¿qué informes puedes hacer?» para ver ejemplos y los informes que ya trae el programa.</p>' +
+        '<p>ARKO sólo lee: nunca cambia datos para un informe, y sólo incluye los proyectos y módulos que su usuario puede ver.</p>' },
+    { q:'¿ARKO llena los formularios por mí?',
+      a:'<p>Sí, cualquiera. Dígale lo que quiere registrar con los datos en una frase, por ejemplo «registra una capacitación de trabajo en alturas el 15 de diciembre, instructor Sura, 2 horas, asistieron Jairo Celada y Elkin Castaño» ' +
+        'o «nueva consulta técnica estructural urgente, asunto refuerzo de la viga del eje 3». ARKO abre el formulario del módulo, lo llena por las etiquetas de los campos, le pregunta lo obligatorio que falte y le muestra todo antes de guardar.</p>' +
+        '<p>Guarda con el mismo botón del formulario, así que corren las mismas validaciones y permisos. Si cancela, cierra el formulario sin guardar.</p>' },
+    { q:'¿ARKO me dice lo que tengo pendiente?',
+      a:'<p>Sí. Pregúntele «¿qué tengo pendiente hoy?» y le muestra, por proyecto, lo que le toca según su rol (documentos por autorizar, bitácoras sin firmar, requerimientos sin visto bueno, informes por firmar…). ' +
+        'Al abrirlo cada día también le sugiere lo más útil: cuentas vencidas, la bitácora de hoy, actividades con sobrecosto o trabajadores con documentos incompletos.</p>' },
     { q:'¿En qué módulos funciona ARKO?',
       a:'<p>En todos. Desde cualquier pantalla puede pedirle cosas como «llévame a la planoteca», «imprime el Gantt», «saca el cronograma en Excel», ' +
         '«nueva no conformidad», «registra una capacitación», «genera el archivo de la PILA» o «dónde veo las facturas no pagadas». ' +
@@ -63832,9 +63846,10 @@ adPUC = function(c){
    segunda fórmula— y cada indicador se calcula aislado: si un dato falta,
    ese indicador muestra «—» y el resto del tablero sigue en pie.
    ════════════════════════════════════════════════════════════════════════ */
-const ARKEN_VERSION = '20.1.0';
+const ARKEN_VERSION = '20.2.0';
 const ARKEN_VERSION_FECHA = '2026-11-08';
 const HISTORIAL_VERSIONES = [
+  ['20.2.0', '2026-12-17', 'ARKO más capaz. Informes a pedido: el usuario pide con sus palabras «compras de noviembre por proveedor», «¿cuánto cemento hemos sacado esta semana?», «facturas vencidas en PDF», «los 5 contratistas a los que más les hemos pagado en el año» o «trabajadores activos por cargo en Excel» y ARKO arma el informe (compras y pagos, compras por insumo, salidas, cortes, contratos, requerimientos, inventario, presupuesto y sobrecostos, personal, nómina, bitácora, SST, calidad y proveedores) con periodos dichos como se dicen («el mes pasado», «del 1 al 15 de diciembre», «en lo que va del año»), filtros, agrupaciones, los mayores o menores, comparación con el periodo anterior, gráfica, vista previa en PDF con el formato ARKEN y Excel; sólo con los proyectos y módulos que el usuario puede ver. Entiende seguimientos («ahora por mes», «sólo los vencidos», «en Excel») y guarda informes para repetirlos. Llena cualquier formulario del programa con lo que el usuario dice y pregunta lo que falta, guardando sólo con su confirmación. «¿Qué tengo pendiente hoy?» y sugerencias según el rol al abrirlo.'],
   ['20.1.0', '2026-12-11', 'ARKO en todo el programa: entiende cientos de sinónimos y formas de decir las cosas (léxico de obra, jerga y errores de dictado), lleva a cualquier módulo y pestaña y pulsa cualquier acción que el usuario tenga permitida, pidiendo confirmación antes de guardar o cerrar. Botón visible «Cancelar solicitud» y muchas formas de decir «cancelar». Al crear insumos guarda sólo el nombre, no la frase entera. ARKO conoce todo el centro de ayuda (guías, rutas de trabajo, preguntas frecuentes, glosario y versión) y funciona como buscador: «¿dónde está el plano estructural?», «búscame la factura de Sodimac», «¿dónde quedó el contrato de Luis?» lo encuentra y lo lleva ahí resaltado, sólo dentro de los proyectos y módulos que el usuario puede ver. Nueva imagen de ARKO y robot animado en la pantalla de ingreso: aparece en un lugar distinto cada vez, saluda y da la bienvenida según la hora.'],
   ['20.0.0', '2026-12-11', 'ARKO, el asistente de ARKEN CONTROL: el usuario dice o dicta lo que quiere hacer y ARKO pregunta lo que falta con opciones, muestra un resumen y guarda con el formulario oficial al confirmar. Salidas de almacén, documentos de pago, cortes, bitácora, novedades de nómina, insumos nuevos y tenores de APU; lectura de facturas con blindaje contra instrucciones escondidas y cambios de cuenta bancaria; consultas y respuestas sobre el programa. Sin internet, con los permisos del usuario y sin eliminar nunca nada.'],
   ['19.2.2', '2026-12-09', 'Restaurar respaldo espera a que el respaldo quede guardado antes de recargar: con datos grandes volvía a aparecer la demostración. Al salir también se espera el último guardado.'],
@@ -78668,6 +78683,13 @@ body:has(.arko-fab) .toasts{ bottom:76px; }
 .ak-ini.discreto .ak-ini-bot{ filter:saturate(.85) brightness(.97) drop-shadow(0 14px 18px rgba(70,48,12,.2)); }
 @media (prefers-reduced-motion: reduce){ .ak-ini, .ak-ini *{ animation:none !important; transition:none !important; } }
 
+
+/* 20.2 · informes y pendientes de ARKO */
+.arko-inf .arko-inf-frase{ margin:4px 0 6px; line-height:1.45 }
+.arko-barras{ width:100%; max-width:360px; display:block; margin:6px 0 8px; color:inherit }
+.arko-t tr.arko-tot td{ font-weight:600; border-top:1px solid currentColor; }
+.arko-ag{ margin:6px 0 2px } .arko-ag ul{ margin:3px 0 0 16px; padding:0 } .arko-ag li{ margin:2px 0 }
+
 </style>
 <script id="v20-arko">
 /* ══════════════════════════════════════════════════════════════════════════
@@ -79344,6 +79366,1014 @@ const ARKO_IMG = {"cuerpo": "data:image/webp;base64,UklGRkyGAABXRUJQVlA4WAoAAAAQ
       ARKO. Además se revisa el documento contra frases e instrucciones
       escondidas, caracteres invisibles y cambios de cuenta bancaria.
    ══════════════════════════════════════════════════════════════════════════ */
+/* ═══════════════════════════════════════════════════════════════════════
+   ARKO · TIEMPO (20.2)
+   Entiende periodos dichos como los dice la gente: «este mes», «la semana
+   pasada», «en noviembre», «del 1 al 15 de diciembre», «los últimos 30 días»,
+   «el primer trimestre», «en lo que va del año», «desde el 5 de noviembre»,
+   «hasta ayer», «2026», «11/2026». Devuelve { desde, hasta, txt } en ISO y el
+   texto sin la parte de la fecha.
+   ═══════════════════════════════════════════════════════════════════════ */
+const ArkoTiempo = (function(){
+  const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  const RE_MES = '(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)';
+  const NUM = { un:1, una:1, uno:1, dos:2, tres:3, cuatro:4, cinco:5, seis:6, siete:7, ocho:8, nueve:9, diez:10, once:11, doce:12, quince:15, veinte:20, treinta:30, sesenta:60, noventa:90 };
+  const N = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+  const pad = n => String(n).padStart(2, '0');
+  const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const deISO = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
+  const mesN = m => m === 'setiembre' ? 8 : MESES.indexOf(m);
+  const finMes = (y, m) => new Date(y, m + 1, 0);
+  const num = w => /^\d+$/.test(w) ? Number(w) : (NUM[w] || null);
+  function lunes(d){ const x = new Date(d); const k = (x.getDay() + 6) % 7; x.setDate(x.getDate() - k); return x; }
+  function sumar(d, n){ const x = new Date(d); x.setDate(x.getDate() + n); return x; }
+  function nombreMes(y, m){ return MESES[m] + ' de ' + y; }
+  /** Año de un mes dicho sin año: el más reciente que ya empezó. */
+  function anioDe(m, hoy){ return m > hoy.getMonth() ? hoy.getFullYear() - 1 : hoy.getFullYear(); }
+
+  /** Busca un periodo en el texto. hoyISO opcional (para pruebas). */
+  function rango(texto, hoyISO){
+    const t = N(texto);
+    const H = deISO(hoyISO) || new Date(); H.setHours(0, 0, 0, 0);
+    const R = (desde, hasta, txt, quitar) => ({ desde: iso(desde), hasta: iso(hasta), txt, resto: quitar ? N(texto).replace(quitar, ' ').replace(/\s+/g, ' ').trim() : t });
+    let m;
+    // del 1 al 15 de diciembre [de 2026] · entre el 3 y el 10 de noviembre
+    if ((m = new RegExp('\\b(?:del|desde el|entre el|entre)\\s+(\\d{1,2})(?:\\s+de\\s+' + RE_MES + ')?\\s+(?:al|hasta el|y el|y)\\s+(\\d{1,2})\\s+de\\s+' + RE_MES + '(?:\\s+(?:de|del)\\s+(\\d{4}))?').exec(t))){
+      const m2 = mesN(m[4]), m1 = m[2] ? mesN(m[2]) : m2;
+      const y = m[5] ? +m[5] : anioDe(m2, H);
+      const a = new Date(m1 > m2 ? y - 1 : y, m1, +m[1]), b = new Date(y, m2, +m[3]);
+      return R(a, b, 'del ' + fmt(a) + ' al ' + fmt(b), m[0]);
+    }
+    // desde el 5 de noviembre [hasta ...]
+    if ((m = new RegExp('\\b(?:desde|a partir)(?: del?| el)?\\s+(\\d{1,2})\\s+de\\s+' + RE_MES + '(?:\\s+(?:de|del)\\s+(\\d{4}))?').exec(t))){
+      const mm = mesN(m[2]), y = m[3] ? +m[3] : anioDe(mm, H);
+      const a = new Date(y, mm, +m[1]);
+      const h = (m2 => m2 ? new Date(m2[3] ? +m2[3] : y, mesN(m2[2]), +m2[1]) : H)(new RegExp('\\bhasta(?: el)?\\s+(\\d{1,2})\\s+de\\s+' + RE_MES + '(?:\\s+(?:de|del)\\s+(\\d{4}))?').exec(t));
+      return R(a, h, 'del ' + fmt(a) + ' al ' + fmt(h), new RegExp(m[0] + '|\\bhasta(?: el)?\\s+\\d{1,2}\\s+de\\s+' + RE_MES + '(\\s+(de|del)\\s+\\d{4})?'));
+    }
+    // hasta el 30 de noviembre
+    if ((m = new RegExp('\\bhasta(?: el)?\\s+(\\d{1,2})\\s+de\\s+' + RE_MES + '(?:\\s+(?:de|del)\\s+(\\d{4}))?').exec(t))){
+      const mm = mesN(m[2]), y = m[3] ? +m[3] : anioDe(mm, H);
+      const h = new Date(y, mm, +m[1]);
+      return R(new Date(2000, 0, 1), h, 'hasta el ' + fmt(h), m[0]);
+    }
+    // fechas dd/mm/aaaa a dd/mm/aaaa
+    if ((m = /\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\s+(?:a|al|hasta|y)\s+(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b/.exec(t))){
+      const a = new Date(+m[3], +m[2] - 1, +m[1]), b = new Date(+m[6], +m[5] - 1, +m[4]);
+      return R(a, b, 'del ' + fmt(a) + ' al ' + fmt(b), m[0]);
+    }
+    if (((m = /\b(?:los |las |en los |en las |de los |de las )?(?:ultim[oa]s|pasad[oa]s)\s+(\d+|\w+)\s+(dias|semanas|meses|anos)\b/.exec(t)) && num(m[1])) ||
+        ((m = /\b(?:los |las |en los |en las |de los |de las )?(\d+|\w+)\s+(?:ultim[oa]s|pasad[oa]s)\s+(dias|semanas|meses|anos)\b/.exec(t)) && num(m[1]))){
+      const n = num(m[1]); const k = m[2];
+      const a = k === 'dias' ? sumar(H, -(n - 1)) : k === 'semanas' ? sumar(H, -(7 * n - 1)) : k === 'meses' ? new Date(H.getFullYear(), H.getMonth() - n, H.getDate() + 1) : new Date(H.getFullYear() - n, H.getMonth(), H.getDate() + 1);
+      return R(a, H, (k === 'semanas' ? 'las últimas ' : 'los últimos ') + n + ' ' + k.replace('anos', 'años').replace('dias', 'días'), m[0]);
+    }
+    if (/\b(hoy|el dia de hoy)\b/.test(t) && !/\bhasta hoy\b/.test(t)) return R(H, H, 'hoy', /\b(?:de |del |para )?(?:hoy|el dia de hoy)\b/);
+    if (/\b(antier|anteayer|antes de ayer)\b/.test(t)) { const d = sumar(H, -2); return R(d, d, 'anteayer', /\b(?:de )?(antier|anteayer|antes de ayer)\b/); }
+    if (/\bayer\b/.test(t) && !/\bhasta ayer\b/.test(t)) { const d = sumar(H, -1); return R(d, d, 'ayer', /\b(?:de )?ayer\b/); }
+    if (/\b(esta semana|la semana actual|en la semana|semana en curso)\b/.test(t)) return R(lunes(H), H, 'esta semana', /\b(?:de |en |durante )?(esta semana|la semana actual|en la semana|semana en curso)\b/);
+    if (/\b(semana pasada|semana anterior|ultima semana)\b/.test(t)) { const a = sumar(lunes(H), -7); return R(a, sumar(a, 6), 'la semana pasada', /\b(?:de |en |durante )?(la )?(semana pasada|semana anterior|ultima semana)\b/); }
+    if (/\b(este mes|mes actual|en el mes|mes en curso|lo que va del mes|en lo que va del mes)\b/.test(t)) return R(new Date(H.getFullYear(), H.getMonth(), 1), H, nombreMes(H.getFullYear(), H.getMonth()), /\b(?:de |en |durante |en lo que va )?(del )?(este mes|mes actual|el mes|mes en curso|lo que va del mes)\b/);
+    if (/\b(mes pasado|mes anterior|ultimo mes)\b/.test(t)) { const a = new Date(H.getFullYear(), H.getMonth() - 1, 1); return R(a, finMes(a.getFullYear(), a.getMonth()), nombreMes(a.getFullYear(), a.getMonth()), /\b(?:de |en |durante )?(el )?(mes pasado|mes anterior|ultimo mes)\b/); }
+    if ((m = /\b(primer|1er|segundo|2do|tercer|3er|cuarto|4to|ultimo)\s+trimestre(?:\s+(?:de|del)\s+(\d{4}))?\b/.exec(t)) || (m = /\b(q[1-4])(?:\s+(?:de|del)?\s*(\d{4}))?\b/.exec(t))){
+      const k = { primer:0, '1er':0, segundo:1, '2do':1, tercer:2, '3er':2, cuarto:3, '4to':3, q1:0, q2:1, q3:2, q4:3 }[m[1]];
+      let q = k, y = m[2] ? +m[2] : H.getFullYear();
+      if (m[1] === 'ultimo'){ q = Math.floor(H.getMonth() / 3) - 1; if (q < 0){ q = 3; y--; } }
+      const a = new Date(y, q * 3, 1), b = finMes(y, q * 3 + 2);
+      return R(a, b > H && !m[2] ? H : b, 'el ' + ['primer','segundo','tercer','cuarto'][q] + ' trimestre de ' + y, m[0]);
+    }
+    if ((m = /\b(primer|segundo)\s+semestre(?:\s+(?:de|del)\s+(\d{4}))?\b/.exec(t))){
+      const y = m[2] ? +m[2] : H.getFullYear(), s = m[1] === 'primer' ? 0 : 6;
+      return R(new Date(y, s, 1), finMes(y, s + 5), 'el ' + m[1] + ' semestre de ' + y, m[0]);
+    }
+    if (/\b(este ano|ano actual|en lo que va del ano|lo que va del ano|en el ano)\b/.test(t)) return R(new Date(H.getFullYear(), 0, 1), H, 'lo que va de ' + H.getFullYear(), /\b(?:de |en |durante )?(en )?(lo que va del ano|este ano|ano actual|el ano)\b/);
+    if (/\b(ano pasado|ano anterior)\b/.test(t)) { const y = H.getFullYear() - 1; return R(new Date(y, 0, 1), new Date(y, 11, 31), String(y), /\b(?:de |en |durante )?(el )?(ano pasado|ano anterior)\b/); }
+    // noviembre [de 2026] · en noviembre · el mes de noviembre · 11/2026
+    if ((m = new RegExp('\\b(?:en |de |durante |el mes de |del mes de )?' + RE_MES + '(?:\\s+(?:de|del)?\\s*(\\d{4}))?\\b').exec(t)) && !new RegExp('\\d\\s+de\\s+' + RE_MES).test(t)){
+      const mm = mesN(m[1]), y = m[2] ? +m[2] : anioDe(mm, H);
+      return R(new Date(y, mm, 1), finMes(y, mm), nombreMes(y, mm), m[0]);
+    }
+    if ((m = /\b(\d{1,2})[/-](\d{4})\b/.exec(t)) && +m[1] >= 1 && +m[1] <= 12){
+      const mm = +m[1] - 1, y = +m[2]; return R(new Date(y, mm, 1), finMes(y, mm), nombreMes(y, mm), m[0]);
+    }
+    if ((m = /\b(?:en |del |de |el ano |durante )?(20[2-3]\d)\b/.exec(t)) && !/[/-]\s*20[2-3]\d|20[2-3]\d\s*[/-]/.test(t)){
+      const y = +m[1]; return R(new Date(y, 0, 1), new Date(y, 11, 31), String(y), m[0]);
+    }
+    // un día concreto: «el 5 de noviembre», «el lunes», «12/11/2026»
+    if (typeof ArkoNLU !== 'undefined'){
+      const f = ArkoNLU.fecha(texto, iso(H));
+      if (f && f.iso){ const d = deISO(f.iso); return R(d, d, 'el ' + fmt(d), N(f.txt)); }
+    }
+    return null;
+  }
+  function fmt(d){ return d.getDate() + ' de ' + MESES[d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() ? ' de ' + d.getFullYear() : ''); }
+  /** Periodo anterior del mismo largo (para comparar «frente al mes anterior»). */
+  function anterior(r){
+    const a = deISO(r.desde), b = deISO(r.hasta);
+    if (a.getDate() === 1 && sumar(b, 1).getDate() === 1 && a.getMonth() === b.getMonth()){ const x = new Date(a.getFullYear(), a.getMonth() - 1, 1); return { desde: iso(x), hasta: iso(finMes(x.getFullYear(), x.getMonth())), txt: nombreMes(x.getFullYear(), x.getMonth()) }; }
+    const dias = Math.round((b - a) / 864e5) + 1;
+    const h = sumar(a, -1), d = sumar(a, -dias);
+    return { desde: iso(d), hasta: iso(h), txt: 'del ' + fmt(d) + ' al ' + fmt(h) };
+  }
+  const dentro = (f, r) => !r || (f && String(f).slice(0, 10) >= r.desde && String(f).slice(0, 10) <= r.hasta);
+  return { rango, anterior, dentro, iso, deISO, MESES, lunes, sumar };
+})();
+
+
+/* ═══════════════════════════════════════════════════════════════════════
+   ARKO · INFORMES A PEDIDO (20.2)
+   El usuario pide un informe como se lo pediría a una persona:
+     «compras de noviembre por proveedor», «¿cuánto cemento hemos sacado este
+     mes?», «facturas sin pagar de Sodimac en PDF», «los 10 contratistas a los
+     que más les hemos pagado en el año», «trabajadores activos por cargo en
+     Excel», «actividades con sobrecosto de la cimentación».
+   ARKO arma la consulta (fuente, periodo, filtros, agrupación, orden, tope),
+   la ejecuta SÓLO sobre los proyectos y módulos que el usuario puede ver, y
+   la entrega en pantalla, en PDF (vista previa con el formato ARKEN) o en
+   Excel. Sólo lee: nunca cambia datos.
+   ═══════════════════════════════════════════════════════════════════════ */
+const ArkoInformes = (function(){
+  const L = ArkoNLU, T = ArkoTiempo;
+  const N = s => L.N(String(s == null ? '' : s));
+  const num = v => Number(v || 0);
+  const r2 = v => Math.round(num(v) * 100) / 100;
+  const fF = f => { try { return f ? fmtFecha(f) : ''; } catch(_){ return f || ''; } };
+  const $m = v => { try { return money(v); } catch(_){ return '$ ' + Math.round(v).toLocaleString('en-US'); } };
+  const cantF = v => { const x = r2(v); return x.toLocaleString('en-US', { maximumFractionDigits: 2 }); };
+  const MES_C = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+  const etiquetaMes = f => { const m = /^(\d{4})-(\d{2})/.exec(f || ''); return m ? MES_C[+m[2] - 1] + ' ' + m[1] : 'sin fecha'; };
+  const nomTrab = w => ((w.nombre || '') + ' ' + (w.apellidos || '')).trim();
+  const hoy = () => (typeof hoyISO === 'function' ? hoyISO() : T.iso(new Date()));
+
+  /* ─────────── Fuentes de datos ───────────
+     Cada fuente: k, n (cómo se llama), mod (módulos que la dan: basta ver uno),
+     re (palabras que la piden), fecha (campo de fecha), cols (columnas),
+     txt (campos donde se buscan nombres y palabras), filas(p) → objetos. */
+  const C = (k, n, t, extra) => Object.assign({ k, n, t }, extra || {});
+  const FUENTES = [
+    { k:'compras', n:'Compras y pagos', mod:['05','07'], ic:'🧾',
+      re:/\b(compra\w*|factura\w*|gasto\w*|gastad\w*|pago\w*|pagad\w*|causacion\w*|causad\w*|cuentas? de cobro|cuentas? por pagar|deuda\w*|debe\w*|debemos|egreso\w*|documentos? de pago|facturacion|invertid\w*|cartera de proveedores)\b/,
+      fecha:'fecha', valor:'total', unidad:['documento','documentos'],
+      cols:[C('fecha','Fecha','f'), C('tipo','Tipo','s'), C('consecutivo','Consec.','s'), C('numero','Número','s'), C('proveedor','Proveedor / contratista','s'),
+            C('capitulo','Capítulo','s'), C('base','Antes de IVA','$', { suma:1 }), C('iva','IVA','$', { suma:1 }), C('total','Total','$', { suma:1 }),
+            C('retenciones','Deducciones','$', { suma:1 }), C('neto','Neto a pagar','$', { suma:1 }), C('estado','Estado','s'), C('vence','Vence','f')],
+      txt:['proveedor','tipo','capitulo','concepto','numero','consecutivo','nit'],
+      grupos:{ proveedor:'proveedor', contratista:'proveedor', tipo:'tipo', capitulo:'capitulo', estado:'estado' },
+      filas(p){
+        return documentosUnificados(p).map(u => {
+          const venc = u.vencimiento || u.fecha;
+          const estado = u.pagado ? 'Pagado' : (venc && venc < hoy() ? 'Vencido' : 'Por pagar');
+          return { fecha:u.fecha, tipo:u.tipo, consecutivo:u.consecutivo, numero:u.numero, proveedor:u.prov, nit:u.nit, capitulo:u.capitulo || '',
+            base:u.base, iva:u.iva, total:u.total, retenciones: num(u.total) - num(u.neto), neto:u.neto, estado, vence:venc, concepto:u.concepto,
+            pagado:!!u.pagado, diasVencido: !u.pagado && venc && venc < hoy() ? Math.round((T.deISO(hoy()) - T.deISO(venc)) / 864e5) : 0, _ir:['05'] };
+        });
+      } },
+    { k:'insumosComprados', n:'Compras por insumo', mod:['05'], ic:'🧱', re:null, fecha:'fecha', valor:'total', unidad:['línea','líneas'],
+      cols:[C('fecha','Fecha','f'), C('documento','Documento','s'), C('proveedor','Proveedor','s'), C('insumo','Insumo','s'), C('categoria','Categoría','s'),
+            C('unidad','Und.','s'), C('cantidad','Cantidad','n', { suma:1 }), C('precio','Precio unit.','$'), C('base','Antes de IVA','$', { suma:1 }), C('total','Total con IVA','$', { suma:1 })],
+      txt:['insumo','categoria','proveedor','documento','codigo'],
+      grupos:{ proveedor:'proveedor', insumo:'insumo', material:'insumo', categoria:'categoria' },
+      filas(p){
+        const out = [];
+        (p.documentos || []).forEach(d => {
+          const pv = Modelo.proveedor(p, d.idProveedor) || {};
+          (d.lineas || []).forEach(l => {
+            const i = Modelo.insumo(p, l.idInsumo) || {};
+            const base = num(l.cantidad) * num(l.precioSinIVA);
+            out.push({ fecha:d.fecha, documento:(d.consecutivo || '') + (d.numero ? ' · ' + d.numero : ''), proveedor:pv.razonSocial || '—', insumo:i.nombre || '—', codigo:i.codigo || '',
+              categoria:i.categoria || '', unidad:i.unidad || '', cantidad:num(l.cantidad), precio:num(l.precioSinIVA), base, total: base * (1 + num(l.tarifaIVA) / 100), _ir:['05'] });
+          });
+        });
+        return out;
+      } },
+    { k:'salidas', n:'Salidas de almacén (consumos)', mod:['05'], ic:'📦',
+      re:/\b(salida\w*|consum\w*|despach\w*|sacad\w*|sacamos|sacaron|gastad[oa]s? en obra|vale\w* de almacen|entregad\w* (en|a) obra)\b/,
+      fecha:'fecha', valor:'valor', unidad:['línea','líneas'],
+      cols:[C('fecha','Fecha','f'), C('consecutivo','Salida','s'), C('insumo','Insumo','s'), C('categoria','Categoría','s'), C('unidad','Und.','s'),
+            C('cantidad','Cantidad','n', { suma:1 }), C('precio','Costo unit.','$'), C('valor','Valor','$', { suma:1 }), C('actividad','Actividad','s'), C('frente','Frente','s')],
+      txt:['insumo','categoria','actividad','capitulo','frente','solicitante','consecutivo','codigo'],
+      grupos:{ insumo:'insumo', material:'insumo', categoria:'categoria', actividad:'actividad', capitulo:'capitulo', frente:'frente', solicitante:'solicitante' },
+      filas(p){
+        const out = [];
+        (p.salidas || []).forEach(s => (s.lineas || []).forEach(l => {
+          const i = Modelo.insumo(p, l.idInsumo) || {};
+          const r = l.idActividad ? Modelo.actividad(p, l.idActividad) : null;
+          out.push({ fecha:s.fecha, consecutivo:s.consecutivo, insumo:i.nombre || '—', codigo:i.codigo || '', categoria:i.categoria || '', unidad:i.unidad || '',
+            cantidad:num(l.cantidad), precio:num(l.precioUnitario), valor:num(l.cantidad) * num(l.precioUnitario),
+            actividad: r ? r.act.codigo + ' ' + r.act.nombre : '', capitulo: r && r.cap ? r.cap.codigo + ' ' + r.cap.nombre : '', frente:s.frente || '', solicitante:s.solicitante || '', _ir:['05'] });
+        }));
+        return out;
+      } },
+    { k:'cortes', n:'Cortes de obra', mod:['05'], ic:'📐',
+      re:/\b(cortes?|actas? (de obra|parcial\w*)|avance\w* de (los )?contratistas?)\b/, fecha:'fecha', valor:'total', unidad:['corte','cortes'],
+      cols:[C('fecha','Fecha','f'), C('consecutivo','Corte','s'), C('numero','N.°','s'), C('proveedor','Contratista','s'), C('contrato','Contrato','s'),
+            C('base','Valor antes de IVA','$', { suma:1 }), C('iva','IVA','$', { suma:1 }), C('total','Total','$', { suma:1 }), C('retenido','Retenido','$', { suma:1 }),
+            C('neto','Neto a pagar','$', { suma:1 }), C('estado','Estado','s')],
+      txt:['proveedor','contrato','consecutivo'],
+      grupos:{ contratista:'proveedor', proveedor:'proveedor', contrato:'contrato', estado:'estado' },
+      filas(p){
+        return (p.cortes || []).map(c => {
+          const k = Modelo.contrato(p, c.idContrato) || {}, pv = Modelo.proveedor(p, k.idProveedor) || {};
+          const l = Calculo.liquidacionCorte(p, c);
+          return { fecha:c.fecha, consecutivo:c.consecutivo, numero:String(c.numeroCorte || 1), proveedor:pv.razonSocial || '—', contrato:(k.consecutivo || '') + ' ' + (k.objeto || ''),
+            base:l.valorSinIVA, iva:l.iva, total:l.total, retenido:l.retenido, neto:l.neto, estado: c.pagado ? 'Pagado' : 'Por pagar', pagado:!!c.pagado, _ir:['05'] };
+        });
+      } },
+    { k:'contratos', n:'Contratos', mod:['05'], ic:'📝',
+      re:/\b(contrato\w*|contratad\w*|subcontrat\w*|polizas?)\b/, fecha:'fecha', valor:'valor', unidad:['contrato','contratos'],
+      cols:[C('fecha','Fecha','f'), C('consecutivo','Contrato','s'), C('proveedor','Contratista','s'), C('objeto','Objeto','s'), C('valor','Valor contratado','$', { suma:1 }),
+            C('ejecutado','Ejecutado en cortes','$', { suma:1 }), C('saldo','Saldo por ejecutar','$', { suma:1 }), C('pct','% ejecutado','%'), C('estado','Estado','s')],
+      txt:['proveedor','objeto','consecutivo'],
+      grupos:{ contratista:'proveedor', proveedor:'proveedor', estado:'estado' },
+      filas(p){
+        return (p.contratos || []).map(k => {
+          const pv = Modelo.proveedor(p, k.idProveedor) || {};
+          const v = Calculo.totalContrato(k), e = Calculo.ejecutadoContrato(p, k.id);
+          return { fecha:k.fecha, consecutivo:k.consecutivo, proveedor:pv.razonSocial || '—', objeto:k.objeto || '', valor:v, ejecutado:e, saldo:v - e,
+            pct: v ? e / v * 100 : 0, estado: k.estado === 'liquidado' ? 'Liquidado' : (v && e >= v - 1 ? 'Ejecutado' : 'Vigente'), _ir:['05'] };
+        });
+      } },
+    { k:'requerimientos', n:'Requerimientos de materiales', mod:['05'], ic:'📋',
+      re:/\b(requerimiento\w*|pedido\w*|solicitud\w* de material\w*|requisicion\w*)\b/, fecha:'fecha', valor:'total', unidad:['requerimiento','requerimientos'],
+      cols:[C('fecha','Fecha','f'), C('consecutivo','Requerimiento','s'), C('frente','Frente','s'), C('solicitante','Solicitante','s'), C('lineas','Ítems','n', { suma:1 }),
+            C('total','Valor estimado','$', { suma:1 }), C('requerida','Para el','f'), C('estado','Estado','s'), C('vb','Visto bueno','s')],
+      txt:['frente','solicitante','consecutivo','insumos','justificacion'],
+      grupos:{ frente:'frente', solicitante:'solicitante', estado:'estado', visto:'vb' },
+      filas(p){
+        return (p.requerimientos || []).map(r => {
+          const t = Calculo.totalesRequerimiento(r);
+          const est = { pendiente:'Pendiente', parcial:'Parcial', atendido:'Atendido', anulado:'Anulado' }[Calculo.estadoRequerimiento(p, r)] || '';
+          return { fecha:r.fecha, consecutivo:r.consecutivo, frente:r.frente || '', solicitante:r.solicitante || '', lineas:(r.lineas || []).length,
+            total: t.total != null ? t.total : num(t.base) + num(t.iva), requerida:r.fechaRequerida || '', estado:est, justificacion:r.justificacion || '',
+            insumos:(r.lineas || []).map(l => (Modelo.insumo(p, l.idInsumo) || {}).nombre || '').join(' '),
+            vb: (function(v){ v = v || {}; return v.direccion && v.interventoria ? 'Completo' : 'Falta ' + [v.direccion ? null : 'dirección', v.interventoria ? null : 'interventoría'].filter(Boolean).join(' e '); })(r.vistoBueno), _ir:['05'] };
+        });
+      } },
+    { k:'inventario', n:'Inventario de obra', mod:['05'], ic:'🏗️', sinFecha:true,
+      re:/\b(inventario\w*|existencia\w*|stock|almacen|bodega|disponible\w* en obra|que hay en)\b/, valor:'valor', unidad:['insumo','insumos'],
+      cols:[C('codigo','Código','s'), C('insumo','Insumo','s'), C('categoria','Categoría','s'), C('unidad','Und.','s'), C('entradas','Entradas','n'), C('salidas','Salidas','n'),
+            C('existencia','Existencia','n'), C('valor','Valor en almacén','$', { suma:1 })],
+      txt:['insumo','categoria','codigo'],
+      grupos:{ categoria:'categoria' },
+      filas(p){
+        const inv = Calculo.inventario(p, (S.config || {}).metodoInventario) || [];
+        return (Array.isArray(inv) ? inv : Object.values(inv)).filter(x => num(x.entradas) || num(x.existencia)).map(x => ({
+          codigo:x.codigo, insumo:x.nombre, categoria:x.categoria, unidad:x.unidad, entradas:num(x.entradas), salidas:num(x.salidas), existencia:num(x.existencia), valor:num(x.valor), _ir:['05'] }));
+      } },
+    { k:'presupuesto', n:'Presupuesto por actividad', mod:['03'], ic:'📊', sinFecha:true,
+      re:/\b(presupuest\w*|actividad\w*|capitulos?|sobrecost\w*|sobre ?costo\w*|exced\w*|por invertir|invertid\w*|ejecucion presupuestal|como vamos|avance\w* (del|de la) obra)\b/, valor:'presupuestado', unidad:['actividad','actividades'],
+      cols:[C('codigo','Código','s'), C('actividad','Actividad','s'), C('capitulo','Capítulo','s'), C('unidad','Und.','s'), C('cantidad','Cantidad','n'),
+            C('presupuestado','Presupuestado','$', { suma:1 }), C('invertido','Invertido','$', { suma:1 }), C('porInvertir','Por invertir','$', { suma:1 }),
+            C('diferencia','Sobrecosto','$', { suma:1 }), C('pct','% invertido','%'), C('estado','Estado','s')],
+      txt:['actividad','capitulo','subcapitulo','codigo'],
+      grupos:{ capitulo:'capitulo', subcapitulo:'subcapitulo', estado:'estado' },
+      filas(p){
+        const out = [];
+        Modelo.recorrerActividades(p, (a, s, c) => {
+          const v = Calculo.valorActividad(p, a), i = Calculo.invertidoActividad(p, a);
+          out.push({ codigo:a.codigo, actividad:a.nombre, capitulo:c.codigo + ' ' + c.nombre, subcapitulo:s.codigo + ' ' + s.nombre, unidad:a.unidad, cantidad:num(a.cantidad),
+            presupuestado:v, invertido:i, porInvertir: Calculo.porInvertirActividad(p, a), diferencia: Math.max(0, i - v), pct: v ? i / v * 100 : (i ? 100 : 0),
+            estado: a.cerrada ? 'Cerrada' : (i - v > 1 ? 'Con sobrecosto' : (i > 0 ? 'En ejecución' : 'Sin iniciar')), _ir:['03'] });
+        });
+        return out;
+      } },
+    { k:'personal', n:'Personal de obra', mod:['14'], ic:'👷', sinFecha:true,
+      re:/\b(trabajador\w*|personal|obreros?|empleados?|operarios?|cuadrilla\w*|gente en obra|nomina de personal)\b/, valor:null, unidad:['trabajador','trabajadores'],
+      cols:[C('nombre','Nombre','s'), C('identificacion','Identificación','s'), C('cargo','Cargo','s'), C('contratista','Contratista','s'), C('ingreso','Ingreso','f'),
+            C('retiro','Retiro','f'), C('estado','Estado','s'), C('apto','Documentos','s')],
+      txt:['nombre','cargo','contratista','identificacion','eps','arl'],
+      grupos:{ cargo:'cargo', contratista:'contratista', estado:'estado', apto:'apto' },
+      filas(p){
+        const H = hoy();
+        return (p.personal || []).map(w => ({ nombre:nomTrab(w), identificacion:w.identificacion || '', cargo:w.cargo || '', contratista:w.contratista || 'Directo',
+          ingreso:w.fechaIngreso || '', retiro:w.fechaRetiro || '', estado: w.fechaRetiro && w.fechaRetiro <= H ? 'Retirado' : 'Activo',
+          apto: (Reglas.trabajadorApto && Reglas.trabajadorApto(w)) ? 'Completos' : 'Incompletos', eps:w.eps || '', arl:w.arl || '', _ir:['14'] }));
+      } },
+    { k:'nomina', n:'Nómina por periodo', mod:['15'], ic:'💵', fecha:'hasta', valor:'neto', unidad:['periodo','periodos'],
+      re:/\b(nomina\w*|planilla\w*|salario\w*|sueldo\w*|prestacion\w*)\b/,
+      cols:[C('hasta','Corte','f'), C('periodo','Periodo','s'), C('trabajadores','Trabajadores','n'), C('devengado','Devengado','$', { suma:1 }),
+            C('deducciones','Deducciones','$', { suma:1 }), C('neto','Neto pagado','$', { suma:1 }), C('costo','Costo para la empresa','$', { suma:1 }), C('estado','Estado','s')],
+      txt:['periodo','estado'], grupos:{ estado:'estado' },
+      filas(p){
+        return (p.nominas || []).map(n => {
+          let t = {};
+          try { const v = parametrosNomina(S, n.hasta); t = Nomina.totalesPeriodo(n, p, v) || {}; } catch(_){}
+          const g = (...ks) => { for (const k of ks){ const x = t[k]; if (x != null) return typeof x === 'object' ? num(x.total) : num(x); } return 0; };
+          return { hasta:n.hasta, periodo: fF(n.desde) + ' a ' + fF(n.hasta), trabajadores:(n.renglones || []).length, devengado:g('devengado','totalDevengado'),
+            deducciones:g('deducciones','totalDeducciones'), neto:g('neto','netoPagar','totalNeto'), costo:g('costoEmpleador','costoTotal','costo'), estado: n.estado || (n.cerrada ? 'Cerrada' : 'Abierta'), _ir:['15'] };
+        });
+      } },
+    { k:'bitacora', n:'Bitácora de obra', mod:['06'], ic:'📓', fecha:'fecha', valor:null, unidad:['anotación','anotaciones'],
+      re:/\b(bitacora\w*|diario de obra|anotacion\w*|novedades de obra)\b/,
+      cols:[C('fecha','Fecha','f'), C('quien','Registró','s'), C('cargo','Cargo','s'), C('texto','Anotación','s')],
+      txt:['texto','quien','cargo'], grupos:{ quien:'quien', persona:'quien' },
+      filas(p){ return (p.bitacora || []).map(b => ({ fecha:b.fecha, quien:b.quien || '', cargo:b.cargo || '', texto:String(b.texto || '').replace(/\s+/g, ' ').trim(), _ir:['06'] })); } },
+    { k:'sst', n:'Seguridad y salud en el trabajo', mod:['11'], ic:'🦺', fecha:'fecha', valor:null, unidad:['registro','registros'],
+      re:/\b(capacitacion\w*|charlas?|inspeccion\w*|incidente\w*|accidente\w*|sst|sg sst|seguridad (y salud|industrial)|epp)\b/,
+      cols:[C('fecha','Fecha','f'), C('clase','Tipo','s'), C('tema','Tema / descripción','s'), C('responsable','Responsable','s'), C('detalle','Detalle','s')],
+      txt:['clase','tema','responsable','detalle'], grupos:{ tipo:'clase', clase:'clase', responsable:'responsable' },
+      filas(p){
+        const g = p.sgsst || {}, out = [];
+        (g.capacitaciones || []).forEach(x => out.push({ fecha:x.fecha, clase:'Capacitación', tema:x.tema || '', responsable:x.instructor || '', detalle:((x.asistentes || []).length ? (x.asistentes.length + ' asistentes · ') : '') + (x.duracion ? x.duracion + ' h' : ''), _ir:['11'] }));
+        (g.inspecciones || []).forEach(x => out.push({ fecha:x.fecha, clase:'Inspección', tema:x.tipo || x.tema || x.area || '', responsable:x.inspector || x.responsable || '', detalle:x.resultado || x.hallazgos || '', _ir:['11'] }));
+        (g.incidentes || []).forEach(x => out.push({ fecha:x.fecha, clase: /accidente/i.test(x.tipo || '') ? 'Accidente' : 'Incidente', tema:x.descripcion || x.tipo || '', responsable:x.trabajador || x.afectado || '', detalle:(x.arl ? 'Reportado a la ARL' : '') + (x.diasIncapacidad ? ' · ' + x.diasIncapacidad + ' días' : ''), _ir:['11'] }));
+        return out;
+      } },
+    { k:'calidad', n:'Consultas técnicas y no conformidades', mod:['13'], ic:'🔎', fecha:'fecha', valor:null, unidad:['registro','registros'],
+      re:/\b(rfi|consultas? tecnicas?|no conformidad\w*|ncs?)\b/,
+      cols:[C('fecha','Fecha','f'), C('clase','Tipo','s'), C('asunto','Asunto','s'), C('especialidad','Especialidad','s'), C('estado','Estado','s')],
+      txt:['clase','asunto','especialidad','estado'], grupos:{ tipo:'clase', estado:'estado', especialidad:'especialidad' },
+      filas(p){
+        const out = [];
+        (p.rfis || []).forEach(x => out.push({ fecha:x.fecha, clase:'Consulta técnica (RFI)', asunto:x.asunto || '', especialidad:x.especialidad || '', estado:x.estado || '', _ir:['13'] }));
+        (p.noConformidades || []).forEach(x => out.push({ fecha:x.fecha, clase:'No conformidad', asunto:x.descripcion || x.asunto || '', especialidad:x.severidad || '', estado:x.estado || '', _ir:['13'] }));
+        return out;
+      } },
+    { k:'proveedores', n:'Proveedores y contratistas', mod:['00','05'], ic:'🏢', sinFecha:true, valor:null, unidad:['proveedor','proveedores'],
+      re:/\b(directorio|base de proveedores|listado de proveedores|lista de proveedores|datos de (los )?proveedores|cuentas bancarias)\b/,
+      cols:[C('proveedor','Razón social','s'), C('nit','NIT / documento','s'), C('tipo','Tipo','s'), C('ciudad','Ciudad','s'), C('contacto','Contacto','s'), C('correo','Correo','s'), C('banco','Banco','s')],
+      txt:['proveedor','nit','tipo','ciudad'], grupos:{ tipo:'tipo', ciudad:'ciudad' },
+      filas(p){ return (p.proveedores || []).map(v => ({ proveedor:v.razonSocial || '', nit:(v.identificacion || '') + (v.dv ? '-' + v.dv : ''), tipo:v.tipoProveedor || '', ciudad:v.ciudad || '',
+        contacto:v.contacto || '', correo:v.correo || '', banco:v.banco ? v.banco + ' ' + (v.tipoCuenta || '') : '', _ir:['05'] })); } }
+  ];
+  const FUENTE = k => FUENTES.find(f => f.k === k);
+
+  /* ─────────── Vocabulario de la consulta ─────────── */
+  const RE_GRUPO = /\b(?:por|x|agrupad[oa]s? por|agrupar por|separad[oa]s? por|segun|de cada|por cada|cada)\s+(proveedor(?:es)?|contratistas?|mes(?:es)?|semanas?|dias?|ano|anos|insumos?|materiales?|categorias?|capitulos?|subcapitulos?|actividad(?:es)?|frentes?|trabajador(?:es)?|cargos?|estados?|tipos?|proyectos?|obras?|solicitantes?|contratos?|personas?|responsables?|especialidad(?:es)?|clases?|ciudad(?:es)?)\b/;
+  const GRUPO_NORM = { proveedores:'proveedor', contratistas:'contratista', meses:'mes', semanas:'semana', dias:'dia', anos:'ano', insumos:'insumo', materiales:'material', material:'material',
+    categorias:'categoria', capitulos:'capitulo', subcapitulos:'subcapitulo', actividades:'actividad', frentes:'frente', trabajadores:'trabajador', cargos:'cargo', estados:'estado',
+    tipos:'tipo', proyectos:'proyecto', obras:'proyecto', obra:'proyecto', solicitantes:'solicitante', contratos:'contrato', personas:'persona', responsables:'responsable',
+    especialidades:'especialidad', clases:'clase', ciudades:'ciudad' };
+  const GRUPO_TEXTO = { proveedor:'proveedor', contratista:'contratista', mes:'mes', semana:'semana', dia:'día', ano:'año', insumo:'insumo', material:'insumo', categoria:'categoría',
+    capitulo:'capítulo', subcapitulo:'subcapítulo', actividad:'actividad', frente:'frente', trabajador:'trabajador', cargo:'cargo', estado:'estado', tipo:'tipo', proyecto:'proyecto',
+    solicitante:'solicitante', contrato:'contrato', persona:'persona', responsable:'responsable', especialidad:'especialidad', clase:'tipo', ciudad:'ciudad', apto:'documentación' };
+  const VACIAS = new Set(('informe informes reporte reportes listado listados lista relacion resumen resumenes consolidado consulta consultas estadistica estadisticas analisis cuadro tabla ' +
+    'dame deme dime digame muestrame muestreme muestra muestre mostrar genera genere generar haz hazme hagame haga saca sacame saqueme prepara preparame preparar elabora arma armame quiero quisiera necesito ' +
+    'ver veo mirar mira consulta consultar cuanto cuanta cuantos cuantas cual cuales que como hemos han ha hay habido tenemos tengo llevamos lleva van va fue fueron se le les nos me ' +
+    'total totales todo toda todos todas por de del la el los las en con sin para al a y o e un una unos unas su sus mi mis este esta estos estas ese esa eso esto ' +
+    'cada agrupado agrupada agrupados agrupar ordenado ordenada ordenar ordena mayor mayores menor menores mas menos top principales primeros primeras ultimos ultimas ' +
+    'pdf excel xlsx hoja calculo grafica graficas grafico graficos imprime imprimir imprimelo exporta exportar exportalo descarga descargar descargalo archivo vista previa ' +
+    'proyecto proyectos obra obras empresa todos ahora tambien solo solamente unicamente pero ademas igual mismo misma favor porfa arko gracias ok bien entonces otra vez ' +
+    'valor valores monto montos plata dinero pesos cantidad cantidades numero numeros registro registros dato datos detalle detallado detallada completo completa general ' +
+    'periodo fecha fechas desde hasta entre dia dias semana semanas mes meses ano anos hoy ayer actual pasado pasada anterior ultimo ultima ' +
+    'millon millones mil quiero saber decir decirme sabes puedes podrias puede podria hacer hace hecho ' +
+    'pagado pagada pagados pagadas pago pagos pagar pendiente pendientes vencido vencida vencidos vencidas abierto abierta abiertos abiertas cerrado cerrada cerrados cerradas activo activa activos activas retirado retirados ' +
+    'documento documentos incompleto incompletos completos apto aptos ' +
+    'grande grandes grand pequen pequeno pequenos caro caros cara caras costoso costosos costosa costosas agotado agotados agotada agotadas cero visto bueno vb aprobar aprobacion aprobados falta faltan pendient comparado comparada comparar comparalo compara frente versus anterior hemo hemos habemos tiene tienen tenido llevado sacado sacamos sacaron comprado compramos compraron gastado gastamos invertido saldo saldos ejecutar ejecutado ejecutada ejecucion su sus estan esta estado estados asi ya aun todavia').split(/\s+/));
+
+  const RE_PROYECTOS_TODOS = /\b(todos los proyectos|todas las obras|todos mis proyectos|toda la empresa|en la empresa|de la empresa|consolidado|consolidada|en todas las obras|por proyecto|cada proyecto|cada obra|todos los frentes de la empresa)\b/;
+
+  function tokensDe(t){ return L.tokens(t); }
+  function coincideToken(tk, vt){
+    if (vt === tk) return true;
+    if (tk.length >= 4 && (vt.startsWith(tk) || (vt.length >= 5 && tk.startsWith(vt)))) return true;
+    return tk.length >= 5 && L.simPalabra(tk, vt) >= 0.86;
+  }
+  function filaTiene(fila, campos, tk){
+    for (const c of campos){
+      const v = fila[c]; if (v == null || v === '') continue;
+      const toks = fila._tk && fila._tk[c] || ((fila._tk = fila._tk || {})[c] = tokensDe(String(v)).concat(N(v).split(/[^a-z0-9]+/).filter(Boolean)));
+      if (toks.some(vt => coincideToken(tk, vt))) return c;
+    }
+    return null;
+  }
+
+  /* ─────────── Entender la petición ─────────── */
+  function quiereInforme(texto){
+    const n = N(texto);
+    return /\b(informe|informes|reporte|reportes|listado|lista de|relacion de|resumen de|consolidado|estadistica\w*|cuadro de|analisis de)\b/.test(n) ||
+      RE_GRUPO.test(n) || /\b(en|a|como) (pdf|excel|grafica|grafico)\b/.test(n) ||
+      /\b(cuant[oa]s?|cual(es)?|quien(es)?|que)\b/.test(n);
+  }
+  function fuenteDe(n){
+    const sc = FUENTES.filter(f => f.re && f.re.test(n)).map(f => ({ f, s: (n.match(new RegExp(f.re.source, 'g')) || []).length }));
+    if (!sc.length) return null;
+    // desempates con sentido de obra
+    const tiene = k => sc.some(x => x.f.k === k);
+    if (tiene('cortes') && /\bcortes?\b/.test(n)) return FUENTE('cortes');
+    if (tiene('salidas') && /\b(salida|consum|despach|sacad|sacamos|sacaron)/.test(n)) return FUENTE('salidas');
+    if (tiene('contratos') && /\bcontrato/.test(n) && !/\bfactur|compra/.test(n)) return FUENTE('contratos');
+    if (tiene('requerimientos')) return FUENTE('requerimientos');
+    if (tiene('nomina') && !/\b(trabajador|personal|obrero)\w* (activo|retirad|por cargo)/.test(n)) return FUENTE('nomina');
+    if (tiene('presupuesto') && /\b(sobrecost|sobre ?costo|exced|presupuest|por invertir|actividad)/.test(n) && !/\b(compra|factur|salida)/.test(n)) return FUENTE('presupuesto');
+    if (tiene('inventario') && /\b(inventario|existencia|stock|hay en|que hay|almacen)/.test(n) && !/\b(salida|consum|compra|factur)/.test(n)) return FUENTE('inventario');
+    if (tiene('compras')) return FUENTE('compras');
+    sc.sort((a, b) => b.s - a.s);
+    return sc[0].f;
+  }
+
+  /** Arma la especificación. prev: la del informe anterior, para preguntas de seguimiento. */
+  function entender(texto, prev){
+    const n0 = N(texto);
+    // «comparado con el mes anterior» no es el periodo pedido: es la comparación
+    const sinComp = String(texto).replace(/\b(comparad[oa]s?|comparar|compara(lo|las|los)?|frente|vs\.?|versus|contra)\s+(con\s+|a\s+|al\s+)?(el|la|lo)?\s*(mes|periodo|período|año|ano|semana|trimestre|semestre)\s+(anterior|pasad[oa])/ig, ' ');
+    const tiempo = T.rango(sinComp, hoy());
+    let n = tiempo ? tiempo.resto : n0;
+    let fuente = fuenteDe(n0);
+    const seguimiento = !fuente && prev && (/^(y|ahora|solo|solamente|pero|tambien|igual|lo mismo|mismo|y el|y la|y los|y las|y de|agrupa|ordena|en excel|en pdf|como pdf|en grafica|quita|sin filtro|todos|todas|compara|comparalo)\b/.test(n0) || tiempo || RE_GRUPO.test(n0) || /\b(pdf|excel|grafica)\b/.test(n0));
+    const s = seguimiento ? JSON.parse(JSON.stringify(prev)) : { fuente: fuente ? fuente.k : null, tiempo:null, grupo:null, palabras:[], estado:null, top:null, orden:null, alcance:null, proyectos:null, monto:null };
+    if (fuente && seguimiento) s.fuente = fuente.k;
+    if (fuente && !seguimiento) s.fuente = fuente.k;
+    if (tiempo) s.tiempo = { desde: tiempo.desde, hasta: tiempo.hasta, txt: tiempo.txt, origen: sinComp };
+    if (/\b(sin fecha|todo el tiempo|desde el inicio|historico|todo el historico|siempre)\b/.test(n0)) s.tiempo = null;
+    // agrupación
+    let m = RE_GRUPO.exec(n);
+    if (m){ s.grupo = GRUPO_NORM[m[1]] || m[1]; n = n.replace(m[0], ' '); }
+    else if (/\b(sin agrupar|en detalle|detallado|uno por uno|cada documento)\b/.test(n0)) s.grupo = null;
+    // «el proveedor al que más…», «qué contratista…», «cuál insumo…»
+    if (!m && (m = /\b(?:que|cual|cuales|quien|quienes|el|la|los|las)\s+(proveedor(?:es)?|contratistas?|insumos?|materiales?|capitulos?|actividad(?:es)?|trabajador(?:es)?|frentes?|categorias?|mes)\b/.exec(n)) &&
+        /\b(mas|menos|mayor|menor|principal|principales)\b/.test(n0)){
+      s.grupo = GRUPO_NORM[m[1]] || m[1];
+      if (!s.top) s.top = /\b(los|las|cuales|quienes|principales)\b/.test(m[0] + ' ' + n0.slice(0, 20)) ? 5 : 1;
+      n = n.replace(m[0], ' ');
+    }
+    // tope y orden
+    if ((m = /\b(?:top|los|las|primer[oa]s|principales)\s+(\d+|dos|tres|cuatro|cinco|seis|siete|ocho|diez|quince|veinte)(?:\s+(proveedores|contratistas|insumos|materiales|capitulos|actividades|trabajadores|frentes|categorias|meses|cargos))?\b/.exec(n0))){
+      s.top = /\d/.test(m[1]) ? +m[1] : { dos:2, tres:3, cuatro:4, cinco:5, seis:6, siete:7, ocho:8, diez:10, quince:15, veinte:20 }[m[1]];
+      if (m[2] && !s.grupo) s.grupo = GRUPO_NORM[m[2]] || m[2];
+      if (!s.orden) s.orden = 'desc';
+    }
+    else if (seguimiento && RE_GRUPO.test(n0) && !/\b(mas|menos|mayor|menor|top|principal\w*)\b/.test(n0)) s.top = null;
+    // subtipo
+    const fk = s.fuente;
+    if (fk === 'sst'){ s.clase = /\b(capacitacion\w*|charlas?|formacion)\b/.test(n0) ? 'Capacitación' : /\binspeccion\w*/.test(n0) ? 'Inspección' : /\b(incidente\w*|accidente\w*)\b/.test(n0) ? 'Incidente' : (seguimiento ? s.clase : null); }
+    else if (fk === 'calidad'){ s.clase = /\b(rfi|consultas? tecnicas?)\b/.test(n0) ? 'Consulta técnica (RFI)' : /\bno conformidad\w*|\bncs?\b/.test(n0) ? 'No conformidad' : (seguimiento ? s.clase : null); }
+    else s.clase = null;
+    if (/\b(menor|menores|menos)\b/.test(n0) && !/\b(menos de|menores (a|de|que))\b/.test(n0)) s.orden = 'asc';
+    else if (/\b(mayor|mayores|mas)\b/.test(n0) && !/\b(mas de|mayores (a|de|que))\b/.test(n0)) s.orden = 'desc';
+    // montos: «mayores a 5 millones», «de más de 2 millones», «menos de 500 mil»
+    if ((m = /\b(?:mayor(?:es)? (?:a|de|que)|mas de|superior(?:es)? a|por encima de|arriba de)\s+([\d.,]+(?:\s*(?:mil|millones?|m))?|[a-z ]+? (?:mil|millones?))\b/.exec(n0))){ const v = L.numero(m[1]); if (v) s.monto = { min: v }; n = n.replace(N(m[0]), ' '); }
+    if ((m = /\b(?:menor(?:es)? (?:a|de|que)|menos de|inferior(?:es)? a|por debajo de)\s+([\d.,]+(?:\s*(?:mil|millones?|m))?|[a-z ]+? (?:mil|millones?))\b/.exec(n0))){ const v = L.numero(m[1]); if (v) s.monto = Object.assign(s.monto || {}, { max: v }); n = n.replace(N(m[0]), ' '); }
+    // estados
+    if (/\b(sin (visto bueno|vb|aprobar|aprobacion)|por aprobar|falta(n)? (el )?visto bueno|pendientes? de (visto bueno|aprobacion|aprobar))\b/.test(n0)) s.estado = 'sinVisto';
+    else if (/\b(vencid\w*|atrasad\w*|en mora|morosa?s?)\b/.test(n0)) s.estado = 'vencido';
+    else if (/\b(por pagar|sin pagar|no pagad\w*|pendientes? (de|por) pago|pendientes?|debemos|debe|deuda\w*|cuentas por pagar|adeudad\w*)\b/.test(n0)) s.estado = 'porPagar';
+    else if (/\b(pagad[oa]s|ya pagad\w*|cancelad[oa]s)\b/.test(n0)) s.estado = 'pagado';
+    else if (/\b(sobrecost\w*|sobre ?costo\w*|exced\w*|pasad[oa]s del presupuesto|por encima del presupuesto)\b/.test(n0)) s.estado = 'sobrecosto';
+    else if (/\b(retirad[oa]s)\b/.test(n0)) s.estado = 'retirado';
+    else if (/\b(activ[oa]s|vigentes?)\b/.test(n0)) s.estado = 'activo';
+    else if (/\b(abiert[oa]s|sin cerrar|sin responder)\b/.test(n0)) s.estado = 'abierto';
+    else if (/\b(sin existencia|agotad\w*|en cero)\b/.test(n0)) s.estado = 'agotado';
+    else if (/\b(incomplet\w*|no apt\w*|sin documentos|documentos? (pendientes|faltantes))\b/.test(n0)) s.estado = 'incompleto';
+    if (/\b(quita (el|los) filtros?|sin filtros?|todos los estados|quita el estado)\b/.test(n0)){ s.estado = null; s.palabras = []; s.monto = null; }
+    // alcance
+    if (RE_PROYECTOS_TODOS.test(n0)){ s.alcance = 'todos'; if (/\b(por proyecto|cada proyecto|cada obra)\b/.test(n0)) s.grupo = 'proyecto'; }
+    const nombrados = proyectosNombrados(n0);
+    if (nombrados.length){ s.alcance = 'algunos'; s.proyectos = nombrados.map(p => p.id); nombrados.forEach(p => { tokensDe(p.nombre).forEach(t => { n = n.replace(new RegExp('\\b' + t + '\\w*\\b', 'g'), ' '); }); }); }
+    else if (/\b(este proyecto|esta obra|el proyecto actual)\b/.test(n0)){ s.alcance = null; s.proyectos = null; }
+    // formato
+    s.formato = /\b(excel|xlsx|hoja de calculo)\b/.test(n0) ? 'excel' : /\b(pdf|imprim\w*|vista previa)\b/.test(n0) ? 'pdf' : null;
+    s.grafica = /\b(grafica|grafico|graficas|graficos|barras|diagrama)\b/.test(n0);
+    s.comparar = (seguimiento && prev && prev.comparar && !/\b(sin comparar|quita la comparacion)\b/.test(n0) && !tiempo) || /\b(compar\w*|frente al? (mes|periodo|ano|semana) anterior|vs|versus|contra el (mes|periodo) anterior)\b/.test(n0);
+    s.pregunta = /^[¿\s]*(cuant[oa]s?|cual(es)?|quien(es)?|que|como|hay)\b/.test(n0) || /\?\s*$/.test(String(texto));
+    // palabras que quedan: nombres de proveedores, insumos, capítulos, personas, temas…
+    const fu = FUENTE(s.fuente);
+    let quitar = n;
+    FUENTES.forEach(f => { if (f.re) quitar = quitar.replace(new RegExp(f.re.source, 'g'), ' '); });
+    const nuevas = tokensDe(quitar).filter(t => t.length >= 3 && !VACIAS.has(t) && !/^\d+$/.test(t) && !T.MESES.includes(t) && !GRUPO_NORM[t] && !GRUPO_TEXTO[t]);
+    if (seguimiento && /^(solo|solamente|unicamente)\b/.test(n0) && nuevas.length) s.palabras = nuevas;
+    else s.palabras = Array.from(new Set((s.palabras || []).concat(nuevas)));
+    s.texto = String(texto);
+    s.seguimiento = !!seguimiento;
+    return s;
+  }
+  function proyectosNombrados(n){
+    const vis = (typeof Reglas !== 'undefined' && Reglas.proyectosVisibles) ? Reglas.proyectosVisibles() : (S.proyectos || []);
+    const r = [];
+    vis.forEach(p => {
+      const tk = tokensDe(p.nombre).filter(t => t.length >= 4 && !['proyecto','obra','casa','edificio','bodega','torre','vivienda','conjunto','etapa'].includes(t));
+      const cod = p.codigo ? N(p.codigo) : '';
+      if ((tk.length && tk.filter(t => new RegExp('\\b' + t).test(n)).length >= Math.min(2, tk.length)) || (cod && cod.length >= 3 && new RegExp('\\b' + cod.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b').test(n))) r.push(p);
+    });
+    return r;
+  }
+
+  /* ─────────── Permisos ─────────── */
+  function puedeVer(f, pid){
+    return f.mod.some(m => (typeof LicenciaUso === 'undefined' || LicenciaUso.permiteModulo(m)) && Reglas.veModulo(m, pid));
+  }
+  function proyectosDe(s, f){
+    const vis = Reglas.proyectosVisibles ? Reglas.proyectosVisibles() : (S.proyectos || []);
+    let ps;
+    if (s.alcance === 'todos') ps = vis;
+    else if (s.alcance === 'algunos' && s.proyectos) ps = vis.filter(p => s.proyectos.includes(p.id));
+    else if (Sesion.proyectoActivo) ps = vis.filter(p => p.id === Sesion.proyectoActivo);
+    else ps = vis;
+    const fuera = ps.filter(p => !puedeVer(f, p.id));
+    return { ps: ps.filter(p => puedeVer(f, p.id)), fuera };
+  }
+
+  /* ─────────── Ejecutar ─────────── */
+  function valorDe(f, s){
+    if (s.grupo && f.k === 'compras' && s.estado === 'porPagar') return 'neto';
+    return f.valor;
+  }
+  function claveGrupo(f, s, fila){
+    const g = s.grupo;
+    if (g === 'mes') return { k: String(fila[f.fecha] || '').slice(0, 7), n: etiquetaMes(fila[f.fecha]) };
+    if (g === 'ano') return { k: String(fila[f.fecha] || '').slice(0, 4), n: String(fila[f.fecha] || '').slice(0, 4) || 'sin fecha' };
+    if (g === 'semana'){ const d = T.deISO(fila[f.fecha]); if (!d) return { k:'', n:'sin fecha' }; const l = T.iso(T.lunes(d)); return { k:l, n:'Semana del ' + fF(l) }; }
+    if (g === 'dia') return { k: String(fila[f.fecha] || ''), n: fF(fila[f.fecha]) };
+    if (g === 'proyecto') return { k: fila._proyecto, n: fila._proyecto };
+    const campo = (f.grupos || {})[g] || (g === 'trabajador' ? 'nombre' : g);
+    const v = fila[campo];
+    return { k: String(v || '—'), n: String(v || '—') };
+  }
+  function ejecutar(s){
+    // «este mes», «la semana pasada»…: se vuelven a calcular con la fecha de hoy (sirve para los informes guardados)
+    if (s.tiempo && s.tiempo.origen){ const t = T.rango(s.tiempo.origen, hoy()); if (t) s.tiempo = { desde: t.desde, hasta: t.hasta, txt: t.txt, origen: s.tiempo.origen }; }
+    let f = FUENTE(s.fuente);
+    if (!f) return { error:'sinFuente' };
+    // compras de un insumo o por categoría → línea por línea
+    if (f.k === 'compras' && (['insumo','material','categoria'].includes(s.grupo))) f = FUENTE('insumosComprados');
+    const { ps, fuera } = proyectosDe(s, f);
+    if (!ps.length) return { error:'sinPermiso', f, fuera };
+    let filas = [];
+    ps.forEach(p => { let x = []; try { x = f.filas(p) || []; } catch(err){ console.error('ARKO informe', f.k, err); } x.forEach(r => { r._proyecto = p.nombre; r._pid = p.id; }); filas = filas.concat(x); });
+    const total0 = filas.length;
+    const filasTodas = filas.slice();
+    // subtipo dentro de la fuente (capacitaciones, inspecciones, incidentes; RFI o no conformidades)
+    if (s.clase && filas.some(r => r.clase === s.clase || (s.clase === 'Incidente' && r.clase === 'Accidente'))) filas = filas.filter(r => r.clase === s.clase || (s.clase === 'Incidente' && /^(Incidente|Accidente)$/.test(r.clase)));
+    // periodo
+    if (s.tiempo && f.fecha) filas = filas.filter(r => T.dentro(r[f.fecha], s.tiempo));
+    // estado
+    let est = s.estado;
+    // «pendientes» en fuentes sin pagos (requerimientos, RFI, no conformidades…) = abiertos
+    if (est === 'porPagar' && !filas.some(r => r.pagado !== undefined || /^(Por pagar|Vencido|Pagado)$/.test(r.estado || ''))) est = s.estado = 'abierto';
+    if (est){
+      const pr = {
+        porPagar: r => r.pagado === false || /^(Por pagar|Vencido)$/.test(r.estado || ''),
+        vencido: r => r.estado === 'Vencido' || (r.pagado === false && r.vence && r.vence < hoy()),
+        pagado: r => r.pagado === true || r.estado === 'Pagado',
+        sobrecosto: r => num(r.diferencia) > 1 || r.estado === 'Con sobrecosto',
+        retirado: r => r.estado === 'Retirado',
+        activo: r => /^(Activo|Vigente|Abierta|En ejecución|Pendiente|Parcial)$/.test(r.estado || ''),
+        abierto: r => /^(Abierta|Abierto|Pendiente|Parcial|Por pagar|Vigente)$/i.test(r.estado || '') || /abiert/i.test(r.estado || ''),
+        agotado: r => r.existencia != null && num(r.existencia) <= 0.0001,
+        incompleto: r => r.apto === 'Incompletos',
+        sinVisto: r => r.vb ? r.vb !== 'Completo' : undefined
+      }[est];
+      if (pr && filas.some(r => pr(r) !== undefined)) filas = filas.filter(r => pr(r) === true);
+    }
+    // monto
+    const vk = valorDe(f, s);
+    if (s.monto && vk){ filas = filas.filter(r => (s.monto.min == null || num(r[vk]) >= s.monto.min) && (s.monto.max == null || num(r[vk]) <= s.monto.max)); }
+    // palabras: cada una debe aparecer en algún campo de búsqueda; las que no aparecen en ningún registro se ignoran (y se avisa)
+    const ignoradas = [], usadas = [];
+    (s.palabras || []).forEach(tk => {
+      const campos = f.txt.concat(s.alcance ? ['_proyecto'] : []);
+      const con = filas.filter(r => filaTiene(r, campos, tk));
+      if (con.length){ filas = con; usadas.push(tk); }
+      // existe en otros periodos o estados: es un filtro de verdad y no hay registros que lo cumplan
+      else if (filasTodas.some(r => filaTiene(r, campos, tk))){ filas = con; usadas.push(tk); }
+      else if (f.k === 'compras'){
+        // «compras de cemento»: el insumo está en las líneas → se cambia a compras por insumo
+        const fi = FUENTE('insumosComprados');
+        let li = []; ps.forEach(p => { (fi.filas(p) || []).forEach(r => { r._proyecto = p.nombre; li.push(r); }); });
+        if (li.some(r => filaTiene(r, fi.txt, tk))){ s.fuente = 'insumosComprados'; return; }
+        ignoradas.push(tk);
+      }
+      else ignoradas.push(tk);
+    });
+    if (s.fuente !== f.k && FUENTE(s.fuente) && !s._reintento){ s._reintento = true; const r = ejecutar(s); delete s._reintento; return r; }
+    // orden
+    const ordenar = (arr, k, asc) => arr.sort((a, b) => asc ? num(a[k]) - num(b[k]) : num(b[k]) - num(a[k]));
+    let res;
+    if (s.grupo){
+      const gs = new Map();
+      filas.forEach(r => {
+        const g = claveGrupo(f, s, r);
+        if (!gs.has(g.k)) gs.set(g.k, { _n: g.n, _k: g.k, registros: 0 });
+        const o = gs.get(g.k); o.registros++;
+        f.cols.filter(c => c.suma).forEach(c => { o[c.k] = num(o[c.k]) + num(r[c.k]); });
+      });
+      let grupos = Array.from(gs.values());
+      const porTiempo = ['mes','semana','dia','ano'].includes(s.grupo);
+      if (porTiempo && !s.orden && !s.top) grupos.sort((a, b) => String(a._k).localeCompare(String(b._k)));
+      else if (vk) ordenar(grupos, vk, s.orden === 'asc');
+      else grupos.sort((a, b) => s.orden === 'asc' ? a.registros - b.registros : b.registros - a.registros);
+      const totalGrupos = grupos.length;
+      if (s.top) grupos = grupos.slice(0, s.top);
+      res = { modo:'grupo', grupos, totalGrupos };
+    } else {
+      if ((s.top || s.orden) && vk) ordenar(filas, vk, s.orden === 'asc');
+      else if (f.fecha) filas.sort((a, b) => String(b[f.fecha] || '').localeCompare(String(a[f.fecha] || '')));
+      const totalFilas = filas.length;
+      res = { modo:'detalle', filas: s.top ? filas.slice(0, s.top) : filas, totalFilas };
+    }
+    const sumas = {};
+    f.cols.filter(c => c.suma).forEach(c => { sumas[c.k] = filas.reduce((t, r) => t + num(r[c.k]), 0); });
+    res.sumas = sumas; res.n = filas.length; res.todas = filas; res.f = f; res.s = s; res.ps = ps; res.fuera = fuera; res.ignoradas = ignoradas; res.usadas = usadas; res.vk = vk; res.total0 = total0;
+    // comparación con el periodo anterior
+    if (s.comparar && s.tiempo && f.fecha && vk){
+      const ant = T.anterior(s.tiempo);
+      const s2 = Object.assign({}, s, { tiempo: ant, comparar:false, grupo:null, top:null });
+      const r2_ = ejecutar(s2);
+      res.anterior = { txt: ant.txt, valor: r2_.sumas ? num(r2_.sumas[vk]) : 0, n: r2_.n || 0 };
+    }
+    return res;
+  }
+
+  /* ─────────── Describir el resultado ─────────── */
+  function titulo(res){
+    const { f, s } = res;
+    const g = s.grupo ? ' por ' + (GRUPO_TEXTO[s.grupo] || s.grupo) : '';
+    const est = { porPagar:' por pagar', vencido:' vencidos', pagado:' pagados', sobrecosto:' con sobrecosto', retirado:' retirados', activo:' activos', abierto:' abiertos', agotado:' agotados', incompleto:' con documentos incompletos', sinVisto:' sin visto bueno completo' }[s.estado] || '';
+    const pal = res.usadas.length ? ' · «' + res.usadas.join(' ') + '»' : '';
+    const t = s.tiempo ? ' · ' + s.tiempo.txt : '';
+    const cl = s.clase ? ({ 'Capacitación':'Capacitaciones SST', 'Inspección':'Inspecciones SST', 'Incidente':'Incidentes y accidentes', 'Consulta técnica (RFI)':'Consultas técnicas (RFI)', 'No conformidad':'No conformidades' }[s.clase] || f.n) : f.n;
+    return cl + est + g + pal + t;
+  }
+  function alcanceTxt(res){
+    return res.ps.length === 1 ? res.ps[0].nombre : res.ps.length + ' proyectos';
+  }
+  function frase(res){
+    const { f, s, n, sumas, vk } = res;
+    const un = n === 1 ? f.unidad[0] : f.unidad[1];
+    const enP = ' en <b>' + esc(alcanceTxt(res)) + '</b>';
+    if (!n) return 'No encontré ' + f.unidad[1] + (s.tiempo ? ' en ' + esc(s.tiempo.txt) : '') + enP + ' con esas condiciones.';
+    const tot = vk ? ' por <b>' + $m(sumas[vk]) + '</b>' : '';
+    if (res.modo === 'grupo' && s.top === 1 && res.grupos[0]){
+      const g0 = res.grupos[0];
+      const qu = GRUPO_TEXTO[s.grupo] || s.grupo;
+      return 'El ' + qu + ' con ' + (s.orden === 'asc' ? 'menos' : 'más') + ' ' + esc(f.n.toLowerCase()) + (s.tiempo ? ' en ' + esc(s.tiempo.txt) : '') + ' es <b>' + esc(g0._n) + '</b>' +
+        (vk ? ': ' + $m(g0[vk]) : '') + ' (' + g0.registros + ' ' + (g0.registros === 1 ? f.unidad[0] : f.unidad[1]) + ')' +
+        (vk && sumas[vk] ? ', el ' + Math.round(num(g0[vk]) / sumas[vk] * 100) + ' % del total de ' + $m(sumas[vk]) : '') + '.';
+    }
+    let x = (s.tiempo ? 'En ' + esc(s.tiempo.txt) + ' hay ' : 'Hay ') + '<b>' + n + ' ' + un + '</b>' + tot + enP + '.';
+    if (f.k === 'compras' && n){
+      const pp = res.todas.filter(r => !r.pagado), ven = pp.filter(r => r.estado === 'Vencido');
+      if (s.estado !== 'pagado' && pp.length) x += ' Por pagar: ' + pp.length + ' por ' + $m(pp.reduce((t, r) => t + num(r.neto), 0)) + (ven.length ? (ven.length === 1 ? (pp.length === 1 ? ', <b>vencido</b>' : ', de ellos <b>1 vencido</b>') : ', de ellos <b>' + ven.length + ' vencidos</b>') : '') + '.';
+    }
+    if (f.k === 'presupuesto'){
+      const inv = num(sumas.invertido), pre = num(sumas.presupuestado);
+      x = (s.estado === 'sobrecosto' ? '<b>' + n + (n === 1 ? ' actividad' : ' actividades') + ' con sobrecosto</b> por ' + $m(sumas.diferencia) : 'Presupuesto de ' + n + ' actividades: <b>' + $m(pre) + '</b>; invertido <b>' + $m(inv) + '</b> (' + (pre ? Math.round(inv / pre * 100) : 0) + ' %)' +
+        (num(sumas.diferencia) > 1 ? '; sobrecostos por ' + $m(sumas.diferencia) : '')) + enP + '.';
+    }
+    if (f.k === 'personal'){
+      const act = res.todas.filter(r => r.estado === 'Activo').length, inc = res.todas.filter(r => r.apto === 'Incompletos' && r.estado === 'Activo').length;
+      x = '<b>' + n + ' ' + un + '</b>' + enP + (s.estado ? '' : ': ' + act + ' activos') + (inc ? '; ' + inc + ' activos con documentos incompletos' : '') + '.';
+    }
+    if (f.k === 'inventario') x = '<b>' + n + ' insumos</b> con movimiento' + enP + '; valor en almacén ' + $m(sumas.valor) + '.';
+    if (f.k === 'salidas' && res.usadas.length && n){
+      const uns = Array.from(new Set(res.todas.map(r => r.unidad)));
+      if (uns.length === 1) x += ' Cantidad: <b>' + cantF(res.todas.reduce((t, r) => t + num(r.cantidad), 0)) + ' ' + esc(uns[0]) + '</b>.';
+    }
+    if (f.k === 'insumosComprados' && res.usadas.length && n){
+      const uns = Array.from(new Set(res.todas.map(r => r.unidad)));
+      if (uns.length === 1) x += ' Cantidad comprada: <b>' + cantF(res.todas.reduce((t, r) => t + num(r.cantidad), 0)) + ' ' + esc(uns[0]) + '</b>.';
+    }
+    if (res.anterior){
+      const a = res.anterior.valor, b = num(sumas[vk]);
+      const d = a ? (b - a) / a * 100 : null;
+      x += ' Frente a ' + esc(res.anterior.txt) + ' (' + $m(a) + ')' + (d == null ? '' : ': <b>' + (d >= 0 ? '+' : '') + Math.round(d) + ' %</b>') + '.';
+    }
+    return x;
+  }
+  /** Columnas que se muestran (sin repetir lo que ya es filtro). */
+  function columnas(res){
+    const { f, s } = res;
+    if (res.modo === 'grupo'){
+      const nombre = GRUPO_TEXTO[s.grupo] || s.grupo;
+      const suma = f.cols.filter(c => c.suma);
+      const pref = suma.filter(c => c.k === res.vk).concat(suma.filter(c => c.k !== res.vk)).slice(0, 4);
+      return [{ k:'_n', n: nombre.charAt(0).toUpperCase() + nombre.slice(1), t:'s' }, { k:'registros', n:'Registros', t:'n' }].concat(pref);
+    }
+    let cols = f.cols.slice();
+    if (res.ps.length > 1) cols = [{ k:'_proyecto', n:'Proyecto', t:'s' }].concat(cols);
+    return cols;
+  }
+  const celda = (c, v) => c.t === '$' ? $m(v) : c.t === 'n' ? cantF(v) : c.t === '%' ? Math.round(num(v)) + ' %' : c.t === 'f' ? fF(v) : String(v == null ? '' : v);
+  function tablaHTML(res, max){
+    const cols = columnas(res);
+    const filas = res.modo === 'grupo' ? res.grupos : res.filas;
+    const vis = filas.slice(0, max || 12);
+    const corta = c => res.modo === 'detalle' && cols.length > 6 && !['$','f','n','%'].includes(c.t) && !['proveedor','insumo','actividad','nombre'].includes(c.k);
+    const cs = cols.filter(c => !corta(c)).slice(0, 7);
+    const h = '<div class="arko-tw"><table class="arko-t"><thead><tr>' + cs.map(c => '<th' + (['$','n','%'].includes(c.t) ? ' class="n"' : '') + '>' + esc(c.n) + '</th>').join('') + '</tr></thead><tbody>' +
+      vis.map(r => '<tr>' + cs.map(c => '<td' + (['$','n','%'].includes(c.t) ? ' class="n"' : '') + '>' + esc(L.limpiar(celda(c, r[c.k]), 70)) + '</td>').join('') + '</tr>').join('') +
+      (res.vk && filas.length > 1 && cs.some(c => c.k === res.vk) ? '<tr class="arko-tot">' + cs.map((c, i) => '<td' + (['$','n','%'].includes(c.t) ? ' class="n"' : '') + '>' + (i === 0 ? 'Total' : (c.t === '$' && res.sumas[c.k] != null ? $m(res.sumas[c.k]) : (c.k === 'registros' ? res.n : ''))) + '</td>').join('') + '</tr>' : '') +
+      '</tbody></table></div>';
+    const resto = filas.length - vis.length;
+    return h + (resto > 0 ? '<div class="muted small">… y ' + resto + ' más. Véalos todos en PDF o Excel.</div>' : '');
+  }
+  /** Barras horizontales en SVG para la conversación. */
+  function barrasSVG(res){
+    if (res.modo !== 'grupo' || !res.vk || res.grupos.length < 2) return '';
+    const g = res.grupos.slice(0, 8), max = Math.max(...g.map(x => num(x[res.vk]))) || 1;
+    const H = 18, W = 300;
+    return '<svg class="arko-barras" viewBox="0 0 ' + W + ' ' + (g.length * H + 4) + '" role="img" aria-label="Gráfica">' + g.map((x, i) => {
+      const w = Math.max(2, num(x[res.vk]) / max * 150);
+      return '<text x="0" y="' + (i * H + 13) + '" font-size="9" fill="currentColor">' + esc(L.limpiar(x._n, 26)) + '</text>' +
+        '<rect x="130" y="' + (i * H + 4) + '" width="' + w + '" height="11" rx="3" fill="url(#arkoGrad)"/>' +
+        '<text x="' + (134 + w) + '" y="' + (i * H + 13) + '" font-size="8.5" fill="currentColor" opacity=".75">' + esc(compacto(x[res.vk])) + '</text>';
+    }).join('') + '<defs><linearGradient id="arkoGrad" x1="0" x2="1"><stop offset="0" stop-color="#EAD5A3"/><stop offset="1" stop-color="#9C7A45"/></linearGradient></defs></svg>';
+  }
+  function compacto(v){ v = num(v); const a = Math.abs(v); return a >= 1e9 ? (v / 1e9).toFixed(1) + ' mil M' : a >= 1e6 ? (v / 1e6).toFixed(1) + ' M' : a >= 1e3 ? Math.round(v / 1e3) + ' mil' : String(Math.round(v)); }
+  function filtrosTxt(res){
+    const s = res.s, x = [];
+    if (s.tiempo) x.push('Periodo: ' + s.tiempo.txt);
+    if (res.usadas.length) x.push('Contiene: «' + res.usadas.join('», «') + '»');
+    if (s.estado) x.push('Estado: ' + ({ porPagar:'por pagar', vencido:'vencidos', pagado:'pagados', sobrecosto:'con sobrecosto', retirado:'retirados', activo:'activos', abierto:'abiertos', agotado:'agotados', incompleto:'documentos incompletos', sinVisto:'sin visto bueno completo' }[s.estado]));
+    if (s.monto) x.push('Valor ' + (s.monto.min != null ? 'desde ' + $m(s.monto.min) : '') + (s.monto.max != null ? ' hasta ' + $m(s.monto.max) : ''));
+    if (s.top) x.push(s.top === 1 ? (s.orden === 'asc' ? 'El menor' : 'El mayor') : 'Los ' + s.top + (s.orden === 'asc' ? ' menores' : ' mayores'));
+    return x;
+  }
+
+  /* ─────────── PDF y Excel ─────────── */
+  function graficaPNG(res){
+    if (res.modo !== 'grupo' || !res.vk || res.grupos.length < 2) return null;
+    try {
+      const g = res.grupos.slice(0, 12), max = Math.max(...g.map(x => num(x[res.vk]))) || 1;
+      const W = 1400, fila = 46, H = g.length * fila + 40;
+      const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, W, H);
+      const gr = c.createLinearGradient(420, 0, 1180, 0); gr.addColorStop(0, '#EAD5A3'); gr.addColorStop(1, '#9C7A45');
+      c.font = '26px Inter, Arial, sans-serif'; c.textBaseline = 'middle';
+      g.forEach((x, i) => {
+        const y = 20 + i * fila;
+        // la etiqueta se recorta con «…» para que nunca toque la barra
+        let et = String(x._n || '—'); c.fillStyle = '#1A1916';
+        if (c.measureText(et).width > 395){ while (et.length > 3 && c.measureText(et + '…').width > 395) et = et.slice(0, -1); et = et.trim() + '…'; }
+        c.fillText(et, 10, y + 17);
+        const w = Math.max(4, num(x[res.vk]) / max * 760);
+        c.fillStyle = gr; c.beginPath(); (c.roundRect ? c.roundRect(420, y + 4, w, 26, 6) : c.rect(420, y + 4, w, 26)); c.fill();
+        c.fillStyle = '#5F5C56'; c.fillText($m(x[res.vk]), 432 + w, y + 17);
+      });
+      return { dataUrl: cv.toDataURL('image/png'), w: W, h: H };
+    } catch(_){ return null; }
+  }
+  function nombreArchivo(res){
+    const t = N(titulo(res)).replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 60);
+    return 'ARKEN_Informe_' + t + '_' + hoy();
+  }
+  function cfgPDF(res, usuario){
+    const cols = columnas(res);
+    const filas = res.modo === 'grupo' ? res.grupos : res.todas.slice().sort((a, b) => res.f.fecha ? String(b[res.f.fecha] || '').localeCompare(String(a[res.f.fecha] || '')) : 0);
+    const lista = res.modo === 'grupo' ? filas : (res.s.top ? res.filas : filas);
+    const der = { halign:'right' };
+    const body = lista.map(r => cols.map(c => ['$','n','%'].includes(c.t) ? { content: celda(c, r[c.k]), styles: der } : L.limpiar(celda(c, r[c.k]), 160)));
+    if (res.vk && lista.length > 1) body.push(cols.map((c, i) => i === 0 ? { content:'TOTAL', styles:{ fontStyle:'bold' } } : (c.t === '$' && res.sumas[c.k] != null ? { content: $m(res.sumas[c.k]), styles:{ halign:'right', fontStyle:'bold' } } : (c.k === 'registros' ? { content: String(res.n), styles:{ halign:'right', fontStyle:'bold' } } : ''))));
+    const pares = [['Proyecto', alcanceTxt(res)], ['Registros', String(res.n)]];
+    filtrosTxt(res).forEach(x => { const i = x.indexOf(':'); pares.push(i > 0 ? [x.slice(0, i), x.slice(i + 1).trim()] : ['Condición', x]); });
+    if (res.vk) pares.push([(res.f.cols.find(c => c.k === res.vk) || {}).n || 'Total', $m(res.sumas[res.vk])]);
+    if (res.anterior) pares.push(['Periodo anterior (' + res.anterior.txt + ')', $m(res.anterior.valor)]);
+    const img = graficaPNG(res);
+    const p = res.ps.length === 1 ? res.ps[0] : (typeof Modelo !== 'undefined' && Sesion.proyectoActivo ? Modelo.activo() : res.ps[0]);
+    return { nombre: nombreArchivo(res), titulo: titulo(res).toUpperCase(), documento:'Informe a pedido · ARKO', proyecto: p,
+      orientacion: cols.length > 6 ? 'h' : 'p',
+      bloques: [
+        { t:'kv', cols:2, pares },
+        { t:'espacio', alto:4 },
+        img ? { t:'img', dataUrl: img.dataUrl, w: 170, h: 170 * img.h / img.w, centrar:true } : null,
+        img ? { t:'espacio', alto:4 } : null,
+        body.length ? { t:'tabla', tam: cols.length > 8 ? 7 : 8, head:[cols.map(c => c.n)], body } : { t:'texto', txt:'No hay registros con esas condiciones.', gris:true },
+        { t:'espacio', alto:6 },
+        { t:'texto', txt:'Informe preparado por ARKO a pedido de ' + usuario + ' («' + L.limpiar(res.s.texto, 160) + '»). Sólo incluye los proyectos y módulos que este usuario puede ver.', gris:true }
+      ].filter(Boolean) };
+  }
+  function pdf(res, usuario){ Documentos.previsualizar(cfgPDF(res, usuario)); try { Modelo.auditar('exportar', 'informe ARKO', titulo(res) + ' · vía ARKO'); } catch(_){} }
+  function excel(res){
+    const cols = columnas(res);
+    const lista = res.modo === 'grupo' ? res.grupos : (res.s.top ? res.filas : res.todas);
+    const val = (c, v) => ['$','n'].includes(c.t) ? r2(v) : c.t === '%' ? r2(v) / 100 : c.t === 'f' ? fF(v) : String(v == null ? '' : v);
+    const filas = [cols.map(c => c.n)].concat(lista.map(r => cols.map(c => val(c, r[c.k]))));
+    if (res.vk && lista.length > 1) filas.push(cols.map((c, i) => i === 0 ? 'TOTAL' : (c.t === '$' && res.sumas[c.k] != null ? r2(res.sumas[c.k]) : (c.k === 'registros' ? res.n : ''))));
+    const resumen = [['Informe', titulo(res)], ['Proyecto', alcanceTxt(res)], ['Registros', res.n]].concat(filtrosTxt(res).map(x => { const i = x.indexOf(':'); return i > 0 ? [x.slice(0, i), x.slice(i + 1).trim()] : ['Condición', x]; }))
+      .concat([['Pedido', L.limpiar(res.s.texto, 200)]]);
+    Documentos.excel(nombreArchivo(res), [
+      { nombre:'Informe', titulo: titulo(res), filas, anchos: cols.map(c => c.t === 's' ? 32 : 16) },
+      { nombre:'Condiciones', titulo:'Condiciones del informe', filas: resumen, anchos:[24, 80] }
+    ]);
+  }
+
+  /* ─────────── Informes guardados del usuario ─────────── */
+  function guardados(){ const u = (Sesion.usuario || {}).usuario || '_'; S.arkoInformes = S.arkoInformes || {}; S.arkoInformes[u] = S.arkoInformes[u] || []; return S.arkoInformes[u]; }
+  function guardar(nombre, s){
+    const g = guardados(); const k = N(nombre);
+    const x = { nombre: L.limpiar(nombre, 60), spec: JSON.parse(JSON.stringify(Object.assign({}, s, { formato:null }))), ts: Date.now() };
+    const i = g.findIndex(y => N(y.nombre) === k); if (i >= 0) g[i] = x; else g.unshift(x);
+    if (g.length > 40) g.length = 40;
+    return x;
+  }
+  function buscarGuardado(texto){
+    const g = guardados(); if (!g.length) return null;
+    const c = L.mejores(texto, g, y => y.nombre, 1, 0.6);
+    return c.length ? c[0].x : null;
+  }
+
+  /* Ejemplos que ARKO muestra cuando le preguntan qué informes sabe hacer */
+  const EJEMPLOS = [
+    'Compras de este mes por proveedor',
+    '¿Cuánto cemento hemos sacado este mes?',
+    'Facturas por pagar vencidas en PDF',
+    'Los 5 contratistas a los que más les hemos pagado este año',
+    'Salidas de almacén de la semana pasada por actividad',
+    'Actividades con sobrecosto por capítulo',
+    'Trabajadores activos por cargo en Excel',
+    'Contratos con su saldo por ejecutar',
+    'Bitácora de noviembre donde se habla de lluvia',
+    'Compras de todos los proyectos por proyecto en el año',
+    'Gastos por mes de los últimos 6 meses en gráfica'
+  ];
+
+  return { FUENTES, entender, ejecutar, frase, titulo, tablaHTML, barrasSVG, columnas, filtrosTxt, pdf, excel, cfgPDF, quiereInforme, fuenteDe, guardar, guardados, buscarGuardado, EJEMPLOS, GRUPO_TEXTO, alcanceTxt };
+})();
+
+
+/* ═══════════════════════════════════════════════════════════════════════
+   ARKO · LLENAR CUALQUIER FORMULARIO (20.2)
+   Cuando ARKO abre un formulario del programa (nueva capacitación, nueva
+   consulta técnica, nuevo contrato, registrar pago…), lee sus campos por la
+   etiqueta y los llena con lo que el usuario dijo:
+     «registra una capacitación de trabajo en alturas el 15 de diciembre,
+      instructor Sura, 2 horas, asistieron Jairo Celada y Elkin Castaño»
+   Lo que no pudo llenar y es obligatorio (etiqueta con *), lo pregunta.
+   Nunca guarda solo: muestra lo que llenó y espera la confirmación; el
+   botón de guardar es el del formulario, con sus mismas validaciones.
+   ═══════════════════════════════════════════════════════════════════════ */
+const ArkoForm = (function(){
+  const L = ArkoNLU;
+  const N = s => L.N(String(s == null ? '' : s));
+  const VACIAS = new Set(['de','del','la','el','los','las','para','con','por','y','a','en','al','un','una','o','que','se','su','sus','antes','n','no','nro','numero']);
+  const SINONIMOS = [
+    [/\b(urgent\w*|inmediat\w*|prioritari\w*|apremiante)\b/, ['urgente','critica','muy alta','alta']],
+    [/\b(importante|grave)\b/, ['alta','mayor','grave']],
+    [/\b(leve|menor|sin afan|cuando se pueda)\b/, ['baja','leve','menor']]
+  ];
+  const visible = e => !!(e && (e.offsetWidth || e.offsetHeight || e.getClientRects().length));
+  function limpiarEtiqueta(t){ return String(t || '').replace(/\s+/g, ' ').replace(/[*:]+\s*$/, '').replace(/\*/g, '').trim(); }
+  function claves(lab){
+    const base = N(lab).replace(/\(([^)]*)\)/g, ' $1 ');
+    return base.split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !VACIAS.has(w));
+  }
+  /** Campos del formulario abierto, en orden. */
+  function campos(ov){
+    const cuerpo = ov.querySelector('.modal-body') || ov;
+    const out = [];
+    cuerpo.querySelectorAll('.field').forEach(f => {
+      const lab = f.querySelector(':scope > label, label');
+      const el = f.querySelector('input:not([type=hidden]):not([type=file]):not([type=checkbox]):not([type=radio]), select, textarea');
+      if (!lab || !el || el.disabled || el.readOnly || !visible(el)) return;
+      const t = limpiarEtiqueta(lab.textContent);
+      if (!t) return;
+      const tipo = el.tagName === 'SELECT' ? 'select' : el.tagName === 'TEXTAREA' ? 'textarea' : (el.type === 'date' ? 'date' : el.type === 'number' ? 'number' : el.type === 'month' ? 'month' : 'text');
+      const ops = tipo === 'select' ? [...el.options].filter(o => o.value !== '').map(o => ({ v:o.value, t:o.text.trim(), n:N(o.text) })) : null;
+      out.push({ el, lab:t, n:N(t), k:claves(t), req:/\*/.test(lab.textContent) || el.required, tipo, ops, inicial: el.value });
+    });
+    cuerpo.querySelectorAll('label.checkline').forEach(l => {
+      const el = l.querySelector('input[type=checkbox]'); if (!el || el.disabled || !visible(l)) return;
+      const t = l.textContent.replace(/\s+/g, ' ').trim();
+      out.push({ el, lab:t, n:N(t), k:claves(t), tipo:'check', inicial: el.checked });
+    });
+    return out;
+  }
+  function poner(c, v){
+    const el = c.el;
+    if (c.tipo === 'check'){ if (el.checked !== !!v){ el.checked = !!v; el.dispatchEvent(new Event('change', { bubbles:true })); } return; }
+    el.focus && el.focus();
+    el.value = v;
+    el.dispatchEvent(new Event('input', { bubbles:true }));
+    el.dispatchEvent(new Event('change', { bubbles:true }));
+    el.blur && el.blur();
+  }
+  const escRe = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  /** Dónde nombra el usuario cada campo: «tema …», «instructor …», «asunto: …». */
+  function anclas(n, cs){
+    const out = [];
+    cs.forEach(c => {
+      if (c.tipo === 'check') return;
+      const frases = [c.n.replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim()];
+      if (c.k[0] && c.k[0].length >= 4) frases.push(c.k[0]);
+      for (const f of frases){
+        if (!f || f.length < 3) continue;
+        const re = new RegExp('(?:^|[\\s,;.])(?:el |la |los |las |con |y )?(' + escRe(f) + ')(?:\\s*(?:es|son|de|del|sera|seria|:|=|por|en))?\\s*', 'g');
+        let m;
+        while ((m = re.exec(n))){ out.push({ c, ini: m.index, fin: m.index + m[0].length }); break; }
+        if (out.length && out[out.length - 1].c === c) break;
+      }
+    });
+    out.sort((a, b) => a.ini - b.ini);
+    // si dos anclas se pisan, gana la más larga
+    return out.filter((a, i) => !out.some((b, j) => j !== i && b.ini <= a.ini && b.fin >= a.fin && (b.fin - b.ini) > (a.fin - a.ini)));
+  }
+  function valorPara(c, v, original){
+    v = v.replace(/^(es|son|de|del|el|la|:|=)\s+/, '').replace(/[,;.]+$/, '').replace(/\s+(y|e)$/, '').trim();
+    if (!v) return null;
+    if (c.tipo === 'date'){ const f = L.fecha(v); return f ? { v:f.iso, txt: f.txt } : null; }
+    if (c.tipo === 'number'){ const x = L.numero(v); return x != null ? { v:String(x), txt:String(x) } : null; }
+    if (c.tipo === 'select'){ const o = mejorOpcion(c, v); return o ? { v:o.v, txt:o.t } : null; }
+    // texto: se toma del texto original (con tildes y mayúsculas) cuando se puede ubicar
+    const t = recuperar(original, v);
+    return { v: t, txt: t };
+  }
+  /** Busca en el texto original el tramo que corresponde a v (normalizado). */
+  function recuperar(original, v){
+    const o = String(original);
+    // misma longitud carácter a carácter: sin tildes y en minúscula
+    const no = o.split('').map(ch => { const x = ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); return x.length === 1 ? x : ' '; }).join('');
+    const m = new RegExp(escRe(v).replace(/ /g, '[\\s,;.]+')).exec(no);
+    if (m){ const s = o.substr(m.index, m[0].length).trim(); return s.charAt(0).toUpperCase() + s.slice(1); }
+    return v.charAt(0).toUpperCase() + v.slice(1);
+  }
+  function mejorOpcion(c, v){
+    const n = N(v);
+    const exacta = c.ops.find(o => o.n === n) || c.ops.find(o => o.n.length >= 3 && new RegExp('\\b' + escRe(o.n) + '\\b').test(n)) ||
+      c.ops.find(o => n.length >= 4 && o.n.indexOf(n) === 0);
+    if (exacta) return exacta;
+    const m = L.mejores(v, c.ops, o => o.t, 2, 0.6);
+    return m.length && (m.length === 1 || m[0].s - m[1].s >= 0.1) ? m[0].x : null;
+  }
+
+  /** Llena el formulario abierto con lo que dijo el usuario. Devuelve lo hecho y lo que falta. */
+  function llenar(ov, texto, quitarInicio){
+    const cs = campos(ov);
+    const original = String(texto || '');
+    let n = N(original);
+    const hecho = [], usados = new Set();
+    let resto = n;
+    // 1. Campos nombrados
+    const an = anclas(n, cs);
+    an.forEach((a, i) => {
+      const fin = i + 1 < an.length ? an[i + 1].ini : n.length;
+      let crudo = n.slice(a.fin, fin);
+      // en campos cortos el valor termina en la coma: «instructor ARL Sura, 2 horas»
+      if (a.c.tipo !== 'textarea'){ const k = crudo.search(/[,;]/); if (k > 0) crudo = crudo.slice(0, k); }
+      const val = valorPara(a.c, crudo, original);
+      if (val && !usados.has(a.c)){ poner(a.c, val.v); usados.add(a.c); hecho.push([a.c.lab, val.txt]); resto = resto.replace(n.slice(a.ini, a.fin + crudo.length), ' '); }
+    });
+    // 2. Fechas sin nombrar → el primer campo «Fecha»
+    const fechas = cs.filter(c => (c.tipo === 'date') && !usados.has(c));
+    if (fechas.length){
+      const f = L.fecha(resto);
+      if (f){ const c = fechas.find(x => /^fecha$/.test(x.n)) || fechas.find(x => /\bfecha\b/.test(x.n) && !/limite|vence|respuesta|fin|retiro|entrega/.test(x.n)) || fechas[0];
+        poner(c, f.iso); usados.add(c); hecho.push([c.lab, f.txt]);
+        const ft = N(f.txt); resto = resto.replace(new RegExp('(?:\\b(?:para el|desde el|el dia|el|del|para)\\s+)?' + escRe(ft)), ' ').replace(ft, ' '); }
+    }
+    // 3. Listas: una opción dicha tal cual
+    cs.filter(c => c.tipo === 'select' && !usados.has(c)).forEach(c => {
+      const hits = c.ops.filter(o => o.n.length >= 4 && new RegExp('\\b' + escRe(o.n) + '\\b').test(resto));
+      if (hits.length === 1 && hits[0].v !== c.el.value){ poner(c, hits[0].v); usados.add(c); hecho.push([c.lab, hits[0].t]); resto = resto.replace(hits[0].n, ' '); }
+      else if (hits.length === 1){ usados.add(c); }
+      else if (!hits.length){
+        // sinónimos de uso común: «urgente» → Alta / Urgente / Crítica
+        for (const [re, quiere] of SINONIMOS){
+          const m = re.exec(resto); if (!m) continue;
+          const o = quiere.map(q => c.ops.find(x => x.n === q || x.n.indexOf(q) === 0)).find(Boolean);
+          if (o){ if (o.v !== c.el.value){ poner(c, o.v); hecho.push([c.lab, o.t]); } usados.add(c); resto = resto.replace(m[0], ' '); break; }
+        }
+      }
+    });
+    // 4. Números con su unidad: «2 horas», «12 asistentes», «35 m2»
+    cs.filter(c => c.tipo === 'number' && !usados.has(c)).forEach(c => {
+      for (const k of c.k){
+        const m = new RegExp('\\b(\\d+(?:[.,]\\d+)?|un|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|veinte|treinta)\\s+' + escRe(k.replace(/s$/, '')) + 's?\\b').exec(resto);
+        if (m){ const x = L.numero(m[1]); if (x != null){ poner(c, String(x)); usados.add(c); hecho.push([c.lab, String(x)]); resto = resto.replace(m[0], ' '); break; } }
+      }
+    });
+    // 5. Personas marcadas por su nombre («asistieron Jairo Celada y Elkin Castaño»), o «todos»
+    const checks = cs.filter(c => c.tipo === 'check');
+    if (checks.length){
+      if (/\b(todos|todo el personal|toda la cuadrilla|todos los trabajadores)\b/.test(resto)){ checks.forEach(c => poner(c, true)); hecho.push(['Seleccionados', 'todos (' + checks.length + ')']); }
+      else {
+        const marcados = [];
+        checks.forEach(c => {
+          const tk = c.k.filter(w => w.length >= 3);
+          const enTexto = tk.filter(w => new RegExp('\\b' + escRe(w) + '\\b').test(resto));
+          if (enTexto.length >= Math.min(2, tk.length) && tk.length){ poner(c, true); marcados.push(c.lab); enTexto.forEach(w => { resto = resto.replace(new RegExp('\\b' + escRe(w) + '\\b'), ' '); }); }
+        });
+        if (marcados.length) hecho.push(['Seleccionados', marcados.join(', ')]);
+      }
+    }
+    // 6. Lo que queda es el contenido principal (tema, asunto, descripción…)
+    let r = resto;
+    if (quitarInicio) quitarInicio.forEach(w => { r = r.replace(new RegExp('\\b' + escRe(w) + '\\w*\\b'), ' '); });
+    r = r.replace(/^\W*(por favor |porfa |arko )?(registr\w*|cre\w*|nuev[oa]s?|hac\w*|haz|agreg\w*|anot\w*|abr\w*|met\w*|ingres\w*|carg\w*|pon\w*|lleva\w*|diligenci\w*|llen\w*)\b/, ' ')
+         .replace(/^\W*(un|una|el|la|los|las)\b/, ' ').replace(/\s+/g, ' ').trim()
+         .replace(/^(sobre|acerca de|de|del|para|por|que diga|que dice|con el tema|con tema|diciendo|asi)\b\s*:?\s*/, '').replace(/[,;.\s]+(y|e|con)?$/, '').trim();
+    r = r.replace(/\b(asistieron|asistio|asistentes|participaron|participantes|con la asistencia de|con asistencia de)\b/g, ' ').replace(/\s*[,;]\s*(?:[,;]\s*)+/g, ', ').replace(/\s+/g, ' ').trim();
+    for (let i = 0; i < 3; i++) r = r.replace(/[,;.\s]+(el|la|los|las|de|del|para|con|en|y|e|a|al)$/, '').replace(/[,;.\s]+$/, '').trim();
+    const principal = cs.filter(c => !usados.has(c) && (c.tipo === 'text' || c.tipo === 'textarea'));
+    const pref = ['tema','asunto','descripcion','pregunta','objeto','nombre','concepto','detalle','observacion','motivo','texto','novedad'];
+    const destino = pref.map(k => principal.find(c => c.k.some(w => w.indexOf(k) === 0))).find(Boolean) || principal.find(c => c.req) || null;
+    if (destino && r && r.split(' ').filter(w => w.length > 2).length >= 1 && r.length >= 4){
+      const v = recuperar(original, r);
+      poner(destino, v); usados.add(destino); hecho.push([destino.lab, v]);
+    }
+    const faltan = cs.filter(c => c.req && !usados.has(c) && !String(c.el.value || '').trim());
+    return { hecho, faltan, campos: cs };
+  }
+  /** Botón para guardar del formulario (nunca uno de eliminar). */
+  function botonGuardar(ov){
+    const bs = [...ov.querySelectorAll('.modal-foot button')].filter(b => visible(b) && !b.disabled);
+    const ok = b => !/elimin|borr|anul|quitar|cancelar|cerrar sin|salir/i.test(b.textContent);
+    return bs.filter(ok).find(b => b.classList.contains('primary')) || bs.filter(ok).find(b => /guardar|registrar|crear|aceptar|agregar|grabar/i.test(b.textContent)) || null;
+  }
+  function botonCancelar(ov){ return [...ov.querySelectorAll('.modal-foot button, .modal-x, .x, [data-cerrar]')].find(b => /cancelar|cerrar|✕|×/i.test(b.textContent || b.title || '')) || null; }
+  return { campos, llenar, poner, botonGuardar, botonCancelar, mejorOpcion };
+})();
+
+
 const ARKO = (function(){
   const L = ArkoNLU;
   const MAX_HIST = 400, MAX_ALIAS = 600;
@@ -79480,6 +80510,9 @@ const ARKO = (function(){
     mostrarResumen();
   }
   function cancelar(motivo){
+    if (ctx && ctx.accion && ctx.accion.k === 'formulario' && ctx.d.ov && document.body.contains(ctx.d.ov)){
+      const bc = FORM && FORM.botonCancelar(ctx.d.ov); try { if (bc) bc.click(); else ctx.d.ov.remove(); } catch(_){}
+    }
     if (ctx) historial(ctx.p, { accion: ctx.accion.k, texto: L.limpiar(ctx.texto, 160), resultado:'cancelado' });
     ctx = null; quitarOpciones();
     decir(motivo || 'Listo, cancelé. No se guardó nada.');
@@ -80681,6 +81714,15 @@ const ARKO = (function(){
     if (/^(hola|buen[oa]s?( dias| tardes| noches)?|hey|que tal|arko)\W*$/.test(n)) return { tipo:'saludo' };
     if (/^(gracias|muchas gracias|listo|ok|perfecto|vale)\W*$/.test(n)) return { tipo:'gracias' };
     if (/\b(que (puedes|sabes|puede|sabe) hacer|que haces|ayudame|en que me ayudas|que acciones)\b/.test(n)) return { tipo:'capacidades' };
+    // 20.2: pendientes del día, catálogo de informes, informes guardados e informes a pedido
+    if (/\b(que (tengo|tenemos|hay|me queda|nos queda) (pendiente\w*|para hoy|por hacer)|mis pendientes|pendientes (de hoy|del dia|para hoy)|resumen del dia|mi agenda|la agenda|que me toca( hoy)?|que hay para hoy|que hay pendiente|novedades de hoy|en que (voy|vamos) hoy|que debo hacer hoy|que hago hoy)\b/.test(n)) return { tipo:'agenda' };
+    if (/\b((que|cuales|tipos? de|lista de|clases? de) (informes|reportes)|(informes|reportes) (puedes|sabes|hay|tienes|existen|me puedes)|puedes hacer informes|haces informes)\b/.test(n)) return { tipo:'catalogoInformes' };
+    if (INF && /\b(repite|repetir|corre|correr|vuelve a sacar|saca|sacame|dame|genera|abre|muestrame)\b.*\b(informe|reporte)\b/.test(n)){
+      const g = INF.buscarGuardado(n.replace(/\b(repite|repetir|corre|correr|vuelve a sacar|saca|sacame|dame|genera|abre|muestrame|el|mi|informe|reporte|guardado|de|del)\b/g, ' ').trim());
+      if (g) return { tipo:'informeGuardado', g };
+    }
+    const sInf = pareceInforme(texto);
+    if (sInf && !sInf.directa && (sInf.seguimiento || sInf.tiempo || sInf.grupo || sInf.top || sInf.comparar || sInf.monto || sInf.listado || /\b(informe|reporte|listado|relacion|consolidado|estadistica)/.test(n) || (/^[¿\s]*cuant[oa]s\b/.test(n) && sInf.fuente !== 'inventario' && !/\b(debo|debemos|le debe|deuda|saldo|gastado|invertido|lleva|llevamos)\b/.test(n)))) return { tipo:'informe', s:sInf };
     // Consultas
     const pregunta = /^(\?|¿)|\?$/.test(texto.trim()) || /^(cuant[oa]s?|como|que|cual|cuales|donde|cuando|por que|porque|para que|explica\w*|ensena\w*|dime|necesito saber)\b/.test(n);
     if (/\b(cuant[oa]s?|que)\b.*\b(hay|queda|quedan|tenemos|existencia|inventario|stock)\b/.test(n) && !/\b(pagar|pago|pagos|hacer|que hay que)\b/.test(n)) return { tipo:'existencia' };
@@ -80721,6 +81763,7 @@ const ARKO = (function(){
       if (b.res.length && (b.tipos.size || !prog || prog[0].s < 0.5 || (b.Q.length >= 2 && b.res[0].s >= 1.15))) return { tipo:'buscar', b };
       if (!progBueno && b.Q && b.Q.length) return { tipo:'buscar', b };
     }
+    if (sInf && !comoSe && !(donde && progBueno) && !(progBueno && (sInf.directa || (!sInf.pedido && !sInf.listado && !sInf.estado && !sInf.grupo && !sInf.top && !sInf.pregunta && !sInf.seguimiento)))) return { tipo:'informe', s:sInf };
     if (comoSe) return { tipo:'saber', prog };
     if (donde && progBueno) return { tipo:'programa', lista: prog };
     if (pregunta && !orden.length && !progBueno) return { tipo:'saber', prog };
@@ -80808,8 +81851,11 @@ const ARKO = (function(){
     try { b.click(); } finally { ejecutando = false; }
     await espera(300); marcarAuditoria(tope);
     historial(P(), { accion:'programa', texto: r.det + ' › ' + r.n, resultado:'ok' });
-    const abrio = $$('.overlay').length > 0;
-    decir('Hecho: pulsé <b>' + esc(r.n) + '</b> en ' + esc(r.det) + '.' + (abrio ? ' Complete el formulario y guárdelo, o ciérrelo si cambió de idea: no se guarda nada sin usted.' : ''));
+    const ovs = $$('.overlay'), abrio = ovs.length > 0;
+    const ov = abrio ? ovs[ovs.length - 1] : null;
+    const llenable = ov && FORM && RE_CREAR_BOTON.test(r.n) && FORM.campos(ov).length > 0;
+    decir('Hecho: pulsé <b>' + esc(r.n) + '</b> en ' + esc(r.det) + '.' + (abrio && !llenable ? ' Complete el formulario y guárdelo, o ciérrelo si cambió de idea: no se guarda nada sin usted.' : ''));
+    if (llenable) return asistirFormulario(ov, ultimoTexto, it);
     if (abrio) ocultarPanelSiTapa();
   }
   function proponerPrograma(it){
@@ -80837,6 +81883,16 @@ const ARKO = (function(){
     return r.length ? r : null;
   }
   function atenderPrograma(lista){
+    {
+      const nt = L.N(ultimoTexto || '');
+      const mo = /^\W*(?:por favor |arko )?(?:registr\w*|cre[ae]\w*|nuev[oa]|agreg\w*|anot\w*|haz|hace|haga|ingres[ae]\w*|abr[ae]\w*)\s+(?:un |una |el |la |otra |otro |nueva |nuevo )?([a-z]+)/.exec(nt);
+      if (mo && mo[1].length >= 4){
+        const raiz = mo[1].slice(0, Math.max(4, mo[1].length - 2));
+        const top = lista.slice(0, 6).filter(z => z.s >= lista[0].s - 0.35 && z.it.tipo === 'accion' && /\b(registrar|crear|nuev[oa]|agregar|anotar|ingresar)\b/.test(L.N(z.it.t || '')));
+        const hit = top.find(z => new RegExp('\\b' + raiz).test(L.N(z.it.t || '')));
+        if (hit) return proponerPrograma(hit.it);
+      }
+    }
     const a = lista[0], b = lista[1];
     const mismaRama = b && a.it.m === b.it.m && a.it.tipo === 'vista' && b.it.tipo === 'vista';
     if (b && a.s - b.s < 0.06 && !mismaRama)
@@ -81059,6 +82115,12 @@ const ARKO = (function(){
     if (!texto) return;
     dijo(texto);
     const n = L.N(texto);
+    ultimoTexto = texto;
+    if (esperando){
+      const fn = esperando; esperando = null; if (entrada) entrada.placeholder = PLACEHOLDER;
+      if (esCancelar(n)) return decir('Listo, lo dejé así.');
+      try { return fn(texto); } catch(err){ console.error(err); return decir('No pude con esa respuesta: ' + esc(err.message || err), 'arko-aviso'); }
+    }
     if (ctx && esCancelar(n)) return cancelar();
     if (!ctx && esCancelar(n) && n.split(' ').length <= 5) return decir('No hay ninguna solicitud en curso. ¿Qué necesita?');
     let it = null;
@@ -81066,7 +82128,8 @@ const ARKO = (function(){
       // ¿Es la respuesta o el usuario cambió de tema? Una consulta se atiende sin perder la pregunta;
       // una orden clara de otra cosa deja lo anterior sin guardar y empieza lo nuevo.
       it = interpretar(texto);
-      const consulta = ['prohibido','capacidades','existencia','saldoProveedor','actividad','buscar'].includes(it.tipo) ||
+      const consulta = ['prohibido','capacidades','existencia','saldoProveedor','actividad','buscar','agenda','catalogoInformes','informeGuardado'].includes(it.tipo) ||
+        (it.tipo === 'informe' && it.s && ((!it.s.seguimiento && (it.s.pedido || it.s.listado || it.s.grupo || it.s.top)) || (it.s.seguimiento && it.s.formato && /^(en|como|y en|ahora en|pasalo a|pasamelo a|exportalo a|en un)\b/.test(n)))) ||
         (it.tipo === 'saber' && /^(como|que es|que son|que significa|para que|donde|por que|explica|que puedes|que sabes)\b/.test(n.replace(/^[¿?\s]+/, '')));
       const otraAccion = (it.tipo === 'accion' && it.k !== (ctx.accion || {}).k && it.fuerza >= 5) || it.tipo === 'ir' ||
         (it.tipo === 'programa' && it.lista[0].s >= 1.1 && L.N(texto).split(' ').length >= 3);
@@ -81103,6 +82166,10 @@ const ARKO = (function(){
       case 'saber': return responderSaber(texto, it.prog);
       case 'programa': return atenderPrograma(it.lista);
       case 'buscar': return responderBusqueda(it.b);
+      case 'informe': return atenderInforme(it.s);
+      case 'informeGuardado': { const s2 = JSON.parse(JSON.stringify(it.g.spec)); s2.texto = 'informe guardado «' + it.g.nombre + '»'; s2.formato = /\bexcel\b/.test(L.N(texto)) ? 'excel' : /\bpdf\b/.test(L.N(texto)) ? 'pdf' : null; return atenderInforme(s2); }
+      case 'agenda': return agenda();
+      case 'catalogoInformes': return catalogoInformes();
       case 'dudosa':
         decir('Le entendí dos cosas posibles. ¿Cuál quiere hacer?');
         return opciones(it.opciones.map(k => ({ n: accionPorK(k).n, v:k })), o => { if (o.v === 'leer') return elegirArchivo(); empezar(accionPorK(o.v), texto); });
@@ -81124,14 +82191,250 @@ const ARKO = (function(){
     const filas = ACCIONES_ARKO.map(a => { const per = a.permiso(); return '<li class="' + (per.ok ? '' : 'no') + '"><b>' + a.ic + ' ' + esc(a.n) + '</b>' + (per.ok ? '' : ' <span class="tag">sin permiso</span>') +
       '<div class="muted small">«' + esc(a.ej[0]) + '»</div></li>'; }).join('');
     decir('<b>Esto puedo hacer por usted</b><ul class="arko-cap">' + filas + '</ul>' +
+      '<div class="small" style="margin-top:6px"><b>📊 Informes a pedido:</b> «compras de este mes por proveedor», «¿cuánto cemento hemos sacado esta semana?», «facturas vencidas en PDF», «trabajadores activos por cargo en Excel». Luego puede decir «ahora por mes», «sólo los vencidos» o «compáralo con el mes anterior».</div>' +
+      '<div class="small"><b>🗂️ Cualquier formulario:</b> «registra una capacitación de alturas el 15 de diciembre, instructor Sura, 2 horas»: abro el formulario, lo lleno con lo que me dijo, le pregunto lo que falte y guardo sólo cuando usted confirme.</div>' +
+      '<div class="small"><b>📅 Pendientes:</b> «¿qué tengo pendiente hoy?» le muestra lo que le toca según su rol.</div>' +
       '<div class="small">También respondo preguntas sobre el programa («¿cómo cierro una actividad?»), consulto existencias, saldos de proveedores y cómo va cada actividad, y abro módulos.</div>' +
       '<div class="small muted">No elimino, no anulo y no toco usuarios ni claves. Siempre le muestro un resumen antes de guardar.</div>');
+  }
+
+  /* ═══════════════════════════════════════════════════════════════════
+     20.2 · ARKO MÁS CAPAZ
+     Informes a pedido, seguimiento de la conversación, llenado de cualquier
+     formulario, pendientes del día y catálogo de informes del programa.
+     ═══════════════════════════════════════════════════════════════════ */
+  const INF = typeof ArkoInformes !== 'undefined' ? ArkoInformes : null;
+  const FORM = typeof ArkoForm !== 'undefined' ? ArkoForm : null;
+  let ultInforme = null, ultInformeTs = 0, ultimoTexto = '', esperando = null;
+  const informeVigente = () => ultInforme && Date.now() - ultInformeTs < 30 * 60000 ? ultInforme : null;
+
+  /** Una respuesta libre que ARKO espera (nombre de un informe, datos para un formulario…). */
+  function esperar(fn, placeholder){ esperando = fn; if (entrada) entrada.placeholder = placeholder || 'Escriba o dicte su respuesta…'; }
+
+  /* ─────────── Informes a pedido ─────────── */
+  const RE_VERBO_REGISTRO = /\b(registr\w*|cre[ae]\w*|nuev[oa]|agreg(a|ar|ue|uen|ame|ale|ele|amos)\b|anot\w*|causa|causar|causele|despach\w*|entreg\w*|carg[ae]\w*|mete\w*|ingres[ae]\w*|haz (la|el|una|un) (salida|factura|corte|requerimiento)|saca(le|me)? \d|saca (un|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|veinte)\b)/;
+  function pareceInforme(texto){
+    if (!INF) return null;
+    const n = L.N(texto);
+    const prev = informeVigente() ? ultInforme.s : null;
+    let s;
+    try { s = INF.entender(texto, prev); } catch(err){ console.error('ARKO informe', err); return null; }
+    if (!s.fuente) return null;
+    if (s.seguimiento) return s;
+    if (/\b(salario minimo|smmlv|auxilio de transporte|uvt|parametros? (legales|tributarios))\b/.test(n)) return null;
+    if (/^(lee|leer|leeme|lea|escanea|carga|cargar)\b/.test(n)) return null;
+    const pedido = /\b(informe|informes|reporte|reportes|listado|lista de|listame|relacion de|resumen de|consolidado|estadistica\w*|cuadro de|analisis de|historial de)\b/.test(n);
+    const pregunta = /^[¿\s]*(cuant[oa]s?|cual(es)?|quien(es)?|que (proveedor|contratista|insumo|material|actividad|trabajador|capitulo|frente|facturas|compras|salidas|cortes|contratos|requerimientos))\b/.test(n);
+    const conDatos = /\d/.test(n.replace(/\b(20[2-3]\d|\d{1,2} de [a-z]+|del? \d{1,2} al? \d{1,2})\b/g, ''));
+    if (RE_VERBO_REGISTRO.test(n) && conDatos && !pedido) return null;
+    if (RE_VERBO_REGISTRO.test(n) && !pedido && !pregunta && !s.grupo) return null;
+    s.listado = !conDatos && /^(las|los|mis|nuestras|nuestros|todas las|todos los)?\s*(facturas|compras|causaciones|cuentas de cobro|documentos|salidas|cortes|actas|contratos|requerimientos|pedidos|trabajadores|empleados|insumos|materiales|proveedores|contratistas|novedades|nominas|incidentes|accidentes|inspecciones|capacitaciones|rfis?|no conformidades|consumos)\b/.test(n) && !RE_VERBO_REGISTRO.test(n);
+    s.pedido = pedido; s.directa = /^(imprime|imprimir|exporta|exportar|ver|veo|abre|abrir|llevame|lleveme|ir a|vamos a|muestrame la|muestreme la)\b/.test(n) && !pedido && !s.grupo && !s.top;
+    s.pregunta = s.pregunta || pregunta;
+    if (pedido || pregunta || s.listado || s.grupo || s.top || s.comparar) return s;
+    if ((s.tiempo || s.estado || s.monto) && !/^(ver|abre|abrir|ir|llevame|lleveme|muestrame la pestana)\b/.test(n)) return s;
+    return null;
+  }
+  function atenderInforme(s){
+    let res;
+    try { res = INF.ejecutar(s); } catch(err){ console.error(err); return decir('No pude armar el informe: ' + esc(err.message || err), 'arko-aviso'); }
+    if (res.error === 'sinPermiso'){
+      historial(P(), { accion:'informe', texto: L.limpiar(s.texto, 160), resultado:'sin permiso' });
+      return decir('<b>No puedo darle ese informe.</b> Su usuario no tiene acceso a ' + esc(res.f.n.toLowerCase()) + ' (módulo ' + res.f.mod.join(' o ') + ')' +
+        (Sesion.proyectoActivo ? ' en este proyecto' : ' en sus proyectos') + '. El administrador puede dárselo.', 'arko-aviso');
+    }
+    if (res.error) return decir('No entendí de qué quiere el informe. Pruebe, por ejemplo, con «compras de este mes por proveedor».');
+    ultInforme = res; ultInformeTs = Date.now();
+    historial(P(), { accion:'informe', texto: L.limpiar(s.texto, 160), resultado: res.n + ' registros' });
+    const avisos = [];
+    if (res.ignoradas.length) avisos.push('No encontré «' + res.ignoradas.map(esc).join('», «') + '» en ' + esc(res.f.n.toLowerCase()) + ', así que no lo tuve en cuenta.');
+    if (res.fuera.length) avisos.push('No incluí ' + res.fuera.length + ' proyecto' + (res.fuera.length === 1 ? '' : 's') + ' porque su usuario no ve ese módulo allí.');
+    const cond = INF.filtrosTxt(res);
+    decir('<div class="arko-res arko-inf"><div class="arko-res-t">' + res.f.ic + ' ' + esc(INF.titulo(res)) + '</div>' +
+      '<div class="arko-inf-frase">' + INF.frase(res) + '</div>' +
+      (cond.length ? '<div class="muted small">' + cond.map(esc).join(' · ') + '</div>' : '') +
+      (res.n ? INF.barrasSVG(res) + INF.tablaHTML(res, 10) : '') +
+      avisos.map(x => '<div class="arko-alerta warn">' + x + '</div>').join('') + '</div>', 'arko-resumen');
+    if (s.formato && !res.n) decir('Como no hay registros con esas condiciones, no armé el ' + (s.formato === 'pdf' ? 'PDF' : 'Excel') + '.', 'arko-tenue');
+    if (s.formato === 'pdf' && res.n){ INF.pdf(res, nombreUsuario()); decir('Le abrí la vista previa del PDF: desde ahí lo imprime o lo guarda.', 'arko-tenue'); }
+    if (s.formato === 'excel' && res.n){ INF.excel(res); decir('Listo, descargué el Excel.', 'arko-tenue'); }
+    opcionesInforme(res);
+  }
+  function opcionesInforme(res){
+    const ops = [];
+    if (res.n){ ops.push({ n:'📄 PDF', det:'Vista previa con el formato ARKEN', v:'pdf' }); ops.push({ n:'📊 Excel', v:'excel' }); }
+    ops.push({ n:'Agrupar de otra forma', v:'grupo' });
+    if (res.s.tiempo) ops.push({ n:'Comparar con el periodo anterior', v:'comparar' });
+    ops.push({ n:'💾 Guardar este informe', det:'Para repetirlo cuando quiera', v:'guardar' });
+    // Si la frase también nombra una pestaña del programa («las facturas pagadas» → 07 › Pagados), se ofrece ir ahí
+    let pg = null; try { pg = buscarPrograma(res.s.texto); } catch(_){}
+    const nt = L.N(res.s.texto);
+    const encaja = z => z.s >= 0.7 && z.it.tipo === 'vista' && L.N(rotulo(z.it).n).split(' ').filter(w => w.length >= 2).every(w => new RegExp('\\b' + w.slice(0, Math.min(5, w.length))).test(nt));
+    const pv = pg ? pg.slice(0, 6).find(encaja) : null;
+    if (pv) { const ro = rotulo(pv.it); ops.push({ n:'Ir a ' + ro.n, det: ro.det, v:'prog', it: pv.it }); }
+    else { const mod = res.f.mod.find(m => Reglas.veModulo(m)); if (mod) ops.push({ n:'Ir al módulo ' + mod, v:'ir', mod }); }
+    const d = opciones(ops, o => {
+      // PDF y Excel dejan las opciones vivas: puede sacar los dos, o agrupar después
+      if (o.v === 'pdf'){ INF.pdf(res, nombreUsuario()); decir('Le abrí la vista previa del PDF.', 'arko-tenue'); return opcionesInforme(res); }
+      if (o.v === 'excel'){ INF.excel(res); decir('Listo, descargué el Excel.', 'arko-tenue'); return opcionesInforme(res); }
+      if (o.v === 'prog') return hacerPrograma(o.it, true);
+      if (o.v === 'ir'){ App.ir(o.mod); return decir('Listo, abrí el módulo ' + esc(o.mod) + '.'); }
+      if (o.v === 'comparar'){ const s = JSON.parse(JSON.stringify(res.s)); s.comparar = true; s.formato = null; return atenderInforme(s); }
+      if (o.v === 'guardar'){ decir('¿Con qué nombre lo guardo? Por ejemplo: «compras de la semana».'); return esperar(t => { const g = INF.guardar(t, res.s); try { App.guardar(); } catch(_){}
+        decir('Guardado como <b>' + esc(g.nombre) + '</b>. Cuando quiera, dígame «repite el informe ' + esc(g.nombre) + '» y lo saco con los datos de ese momento.'); }, 'Nombre del informe'); }
+      if (o.v === 'grupo'){
+        const gs = Object.keys(res.f.grupos || {}).concat(res.f.fecha ? ['mes','semana','dia'] : []).concat(res.ps.length > 1 || (Reglas.proyectosVisibles && Reglas.proyectosVisibles().length > 1) ? ['proyecto'] : []);
+        const vistos = new Set();
+        decir('¿Cómo lo agrupo?');
+        return opciones(gs.filter(g => { const t = INF.GRUPO_TEXTO[g] || g; if (vistos.has(t)) return false; vistos.add(t); return true; }).map(g => ({ n:'Por ' + (INF.GRUPO_TEXTO[g] || g), v:g })).concat([{ n:'Sin agrupar (detalle)', v:'' }]), x => {
+          const s = JSON.parse(JSON.stringify(res.s)); s.grupo = x.v || null; s.top = null; s.formato = null; if (x.v === 'proyecto') s.alcance = 'todos'; atenderInforme(s); });
+      }
+    });
+    d.classList.add('arko-sugerencias');
+  }
+  /* Informes que ya trae el programa: ARKO los busca en el mapa de pestañas y botones. */
+  const INFORMES_PROGRAMA = [
+    ['Informe de obra (técnico, contable o completo)', 'nuevo informe de obra', '02'], ['Informe semanal automático', 'informes de obra', '02'],
+    ['Resumen ejecutivo del presupuesto', 'resumen ejecutivo pdf', '03'], ['Obra faltante', 'obra faltante pdf', '03'],
+    ['Presupuesto y APU en PDF', 'presupuesto pdf', '03'], ['Resumen para pagos', 'resumen para pagos', '05'],
+    ['Resumen de contratos', 'resumen de contratos', '05'], ['Facturación y cuentas por pagar', 'facturacion listado', '07'],
+    ['Comparativo y variación del presupuesto', 'variacion', '08'], ['Flujo de fondos', 'flujo de fondos', '08'],
+    ['Gantt, ruta crítica y curva S', 'diagrama de gantt', '09'], ['Libro diario, mayor y balance de prueba', 'balance de prueba', '10'],
+    ['Certificados de retención', 'certificados de retencion', '10'], ['Estándares mínimos SG-SST', 'estandares minimos 0312', '11'],
+    ['Comprobante de nómina del periodo', 'periodos de nomina', '15'], ['Bitácora del día en PDF', 'diario de obra', '06']
+  ];
+  function catalogoInformes(){
+    decir('<b>Le hago cualquier informe con los datos que usted puede ver.</b> Pídamelo con sus palabras: qué (compras, salidas, cortes, contratos, inventario, presupuesto, personal, nómina, bitácora, SST…), de qué periodo, cómo agrupado y si lo quiere en PDF o Excel. Por ejemplo:');
+    const d = opciones(INF.EJEMPLOS.slice(0, 8).map(x => ({ n:'«' + x + '»', v:x })), o => recibirSinEco(o.v));
+    d.classList.add('arko-sugerencias');
+    const g = INF.guardados();
+    if (g.length){ decir('Sus informes guardados:'); opciones(g.slice(0, 6).map(x => ({ n:'💾 ' + x.nombre, v:x })), o => { const s = JSON.parse(JSON.stringify(o.v.spec)); s.texto = 'informe guardado «' + o.v.nombre + '»'; atenderInforme(s); }); }
+    const pre = INFORMES_PROGRAMA.filter(x => Reglas.veModulo(x[2]));
+    if (pre.length){ decir('Y estos son los informes que ya trae el programa:'); opciones(pre.map(x => ({ n:x[0], det:'Módulo ' + x[2], v:x[1] })), o => { const l = buscarPrograma(o.v); if (l) return proponerPrograma(l[0].it); decir('No encontré ese informe con su usuario.', 'arko-aviso'); }); }
+  }
+  function recibirSinEco(t){ ultimoTexto = t; const it = interpretar(t); atender(it, t); }
+
+  /* ─────────── Pendientes del día ─────────── */
+  function agenda(){
+    const u = Sesion.usuario; if (!u) return decir('Primero inicie sesión.');
+    let c = null;
+    try { c = typeof V14 !== 'undefined' && V14.componerResumen ? V14.componerResumen(u) : null; } catch(err){ console.error(err); }
+    const sug = sugerencias();
+    if (!c || !c.total){
+      decir('<b>No tiene asuntos pendientes hoy.</b> ' + (sug.length ? 'Si quiere, puedo ayudarle con esto:' : '¿En qué le ayudo?'));
+    } else {
+      const bloques = c.detalle.split('\n\n').slice(1).map(b => { const ls = b.split('\n'); return '<div class="arko-ag"><b>' + esc(ls[0].replace(/^■\s*/, '')) + '</b><ul>' + ls.slice(1).map(x => '<li>' + esc(x.replace(/^·\s*/, '')) + '</li>').join('') + '</ul></div>'; }).join('');
+      decir('<b>Hoy tiene ' + c.total + ' asunto' + (c.total === 1 ? '' : 's') + ' pendiente' + (c.total === 1 ? '' : 's') + ':</b>' + bloques);
+    }
+    if (sug.length){ const d = opciones(sug, o => recibirSinEco(o.v)); d.classList.add('arko-sugerencias'); }
+  }
+  /** Lo que conviene hacer según el rol y lo que hay en el proyecto. */
+  function sugerencias(){
+    const p = P(), u = Sesion.usuario || {}, out = [];
+    if (!p) return out;
+    const ve = m => Reglas.veModulo(m);
+    try {
+      if (ve('05') || ve('07')){
+        const H = hoyISO();
+        const venc = documentosUnificados(p).filter(x => !x.pagado && (x.vencimiento || x.fecha) < H);
+        if (venc.length) out.push({ n:'Ver ' + venc.length + ' cuenta' + (venc.length === 1 ? '' : 's') + ' vencida' + (venc.length === 1 ? '' : 's'), v:'cuentas por pagar vencidas por proveedor' });
+        else out.push({ n:'Cuentas por pagar', v:'cuentas por pagar por proveedor' });
+      }
+      if (ve('06') && !(p.bitacora || []).some(b => b.fecha === hoyISO()) && u.rol !== 'contador') out.push({ n:'Anotar la bitácora de hoy', v:'bitácora de hoy' });
+      if (ve('03')){ const sc = Calculo.sobrecostos(p); if (sc.length) out.push({ n:sc.length + ' actividad' + (sc.length === 1 ? '' : 'es') + ' con sobrecosto', v:'actividades con sobrecosto por capítulo' }); }
+      if (ve('05')) out.push({ n:'Consumos de la semana', v:'salidas de esta semana por actividad' });
+      if (ve('14')){ const inc = (p.personal || []).filter(w => !(w.fechaRetiro && w.fechaRetiro <= hoyISO()) && !Reglas.trabajadorApto(w)); if (inc.length) out.push({ n:inc.length + ' trabajador' + (inc.length === 1 ? '' : 'es') + ' con documentos incompletos', v:'trabajadores activos con documentos incompletos' }); }
+    } catch(err){ console.error('ARKO sugerencias', err); }
+    return out.slice(0, 5);
+  }
+
+  /* ─────────── Llenar el formulario que ARKO abrió ─────────── */
+  const RE_CREAR_BOTON = /^\s*\+|\bnuev[oa]\b|\bregistr|\bcrear\b|\bagreg|\bañad|\banad|\bprogramar\b|\bsolicitar\b/i;
+  function contenidoUtil(texto, it){
+    const n = L.N(texto);
+    const ruido = new Set(L.tokens(rotulo(it).n + ' ' + (it.r || []).join(' ') + ' ' + nomMod(it.m)));
+    const resto = L.tokens(n).filter(w => !ruido.has(w) && !/^(registr|cre|nuev|hac|haz|agreg|anot|abr|abre|lleva|llev|quiero|necesito|por|favor|arko|una?|el|la|los|las)/.test(w));
+    return resto.length >= 1 && n.length > 12;
+  }
+  function asistirFormulario(ov, texto, it){
+    if (!FORM || !ov) return;
+    const r = rotulo(it);
+    const quitar = L.tokens(r.n + ' ' + (it.r || []).join(' '));
+    if (!contenidoUtil(texto, it)){
+      const cs = FORM.campos(ov).filter(c => c.tipo !== 'check');
+      if (!cs.length) return;
+      decir('Si quiere, <b>yo le lleno el formulario</b>: dígame los datos en una frase, por ejemplo «' + esc(ejemploCampos(cs)) + '». O llénelo usted y guárdelo.', 'arko-tenue');
+      return esperar(t => { if (!document.body.contains(ov)) return decir('El formulario ya se cerró.'); llenarYConfirmar(ov, t, it, quitar); }, 'Datos para el formulario…');
+    }
+    llenarYConfirmar(ov, texto, it, quitar);
+  }
+  function ejemploCampos(cs){
+    return cs.slice(0, 3).map(c => c.lab.toLowerCase().replace(/\s*\*$/, '') + ' ' + (c.tipo === 'date' ? 'el 15 de diciembre' : c.tipo === 'number' ? '2' : c.tipo === 'select' && c.ops && c.ops[1] ? c.ops[1].t.toLowerCase() : '…')).join(', ');
+  }
+  function preguntaCampo(f){
+    const l = f.lab.replace(/\s*\([^)]*\)\s*/g, ' ').trim(), n = L.N(l);
+    if (f.tipo === 'select') return '¿Qué ' + n + ' le pongo?';
+    if (f.tipo === 'date') return '¿Qué fecha pongo en «' + l + '»?';
+    if (f.tipo === 'number') return '¿Cuánto en «' + f.lab + '»?';
+    if (/^(pregunta|descripcion|detalle|observaciones?|motivo|asunto|tema|objeto|concepto)$/.test(n)) return '¿Qué escribo en «' + l + '»?';
+    return '¿Qué pongo en «' + l + '»?';
+  }
+  function llenarYConfirmar(ov, texto, it, quitar){
+    let r;
+    try { r = FORM.llenar(ov, texto, quitar); } catch(err){ console.error(err); return decir('No pude llenar el formulario: ' + esc(err.message || err), 'arko-aviso'); }
+    const acc = {
+      k:'formulario', n: rotulo(it).n, mod: it.m, ic:'🗂️', ej:[], revisar:true, corregir: null,
+      permiso: () => ({ ok:true }), iniciar(){},
+      siguiente(c){
+        if (!document.body.contains(ov)){ decir('El formulario se cerró, así que no seguí.', 'arko-aviso'); return 'fin'; }
+        const f = c.d.faltan.find(x => !c.d.saltados.has(x) && !String(x.el.value || '').trim());
+        if (!f) return null;
+        const saltar = { n:'Lo lleno yo en el formulario', clase:'tenue', fn: () => { c.d.saltados.add(f); } };
+        if (f.tipo === 'select') return qElegir(preguntaCampo(f), f.ops.map(o => ({ x:o })), o => ({ n:o.t }), v => { FORM.poner(f, v.v); c.d.hecho.push([f.lab, v.t]); }, t => { const o = FORM.mejorOpcion(f, t); if (!o) return 'No encontré esa opción. Elija una de la lista.'; FORM.poner(f, o.v); c.d.hecho.push([f.lab, o.t]); }, [saltar]);
+        if (f.tipo === 'number') return qNumero(preguntaCampo(f), v => { FORM.poner(f, String(v)); c.d.hecho.push([f.lab, String(v)]); }, null, [saltar]);
+        if (f.tipo === 'date') return qTexto(preguntaCampo(f), v => { const x = L.fecha(v); if (!x) return 'No entendí la fecha. Dígala como «hoy», «el 15 de diciembre» o «15/12/2026».'; FORM.poner(f, x.iso); c.d.hecho.push([f.lab, x.txt]); }, 'Fecha', [saltar]);
+        return qTexto(preguntaCampo(f), v => { FORM.poner(f, v); c.d.hecho.push([f.lab, v]); }, f.lab, [saltar]);
+      },
+      resumen(c){
+        const filas = c.d.hecho.map(h => [h[0], esc(L.limpiar(h[1], 300))]);
+        const pend = c.d.faltan.filter(x => !String(x.el.value || '').trim());
+        return { titulo: 'Formulario «' + rotulo(it).n + '»', filas: filas.length ? filas : [['Datos', '<span class="muted">No llené nada todavía</span>']],
+          avisos: pend.length ? ['Quedan obligatorios sin llenar: ' + pend.map(x => esc(x.lab)).join(', ') + '. El formulario no se dejará guardar sin ellos.'] : [],
+          textoGuardar: 'Confirmar y guardar' };
+      },
+      async ejecutar(c, modo){
+        if (!document.body.contains(ov)) return { ok:false, msg:'El formulario ya no está abierto.' };
+        if (modo !== 'guardar'){ ocultarPanelSiTapa(); return { ok:true, msg:'Revise los datos y guárdelo en el formulario.' }; }
+        const b = FORM.botonGuardar(ov);
+        if (!b || NO_PULSAR.test(b.textContent)) return { ok:false, formularioAbierto:true, msg:'No encontré el botón para guardar en el formulario.' };
+        return guardarAbierto(ov, b);
+      }
+    };
+    ctx = { accion: acc, d: { hecho: r.hecho.slice(), faltan: r.faltan, saltados: new Set(), ov }, texto, p: P() };
+    if (r.hecho.length) decir('Llené ' + r.hecho.length + ' dato' + (r.hecho.length === 1 ? '' : 's') + ' del formulario con lo que me dijo.', 'arko-tenue');
+    seguir();
+  }
+  async function guardarAbierto(ov, b){
+    const antes = new Set($$('.overlay')); antes.delete(ov);
+    toastsCapturados = []; ejecutando = true;
+    const tope = (S.auditoria || [])[0];
+    try { b.click(); } catch(err){ ejecutando = false; return { ok:false, msg: esc(err.message || err) }; }
+    for (let i = 0; i < 30 && document.body.contains(ov); i++) await espera(60);
+    await espera(80); marcarAuditoria(tope);
+    const otros = $$('.overlay').filter(o => !antes.has(o) && o !== ov);
+    ejecutando = false;
+    if (!document.body.contains(ov)) return { ok:true, msg:'Quedó guardado con el formulario oficial.' };
+    const motivos = [];
+    $$('.alert.bad .bd', ov).forEach(x => motivos.push(x.innerText.trim()));
+    otros.forEach(o => { const t = $('.modal-body', o); if (t) motivos.push(t.innerText.trim()); });
+    toastsCapturados.forEach(t => motivos.push(t));
+    return { ok:false, formularioAbierto:true, msg: motivos.length ? esc(motivos.filter(Boolean).join(' · ').slice(0, 600)) : 'El formulario no aceptó los datos.' };
   }
 
   /* ═══════════ El panel ═══════════ */
   // Imagen de ARKO elegida por Adolfo (robot con casco dorado ARKEN).
   const AVATAR = '<img class="arko-img" alt="" draggable="false" src="' + (typeof ARKO_IMG !== 'undefined' ? ARKO_IMG.cabeza : '') + '">';
-  const PLACEHOLDER = 'Dígame qué necesita registrar o consultar…';
+  const PLACEHOLDER = 'Dígame qué necesita o qué informe quiere…';
   function crear(){
     if (fab) return;
     fab = document.createElement('button');
@@ -81194,6 +82497,15 @@ const ARKO = (function(){
     const ops = [];
     if (p) ACCIONES_ARKO.filter(a => a.k !== 'leer' && a.permiso().ok).slice(0, 6).forEach(a => ops.push({ n: a.ic + ' ' + a.n, det: '«' + a.ej[0] + '»', v: a.ej[0], k: a.k }));
     if (ops.length){ const d = opciones(ops, o => { quitarOpciones(); empezar(accionPorK(o.k), ''); }); d.classList.add('arko-sugerencias'); }
+    try {
+      const c = typeof V14 !== 'undefined' && V14.componerResumen ? V14.componerResumen(u) : null;
+      const sug = sugerencias();
+      if ((c && c.total) || sug.length){
+        decir((c && c.total ? 'Hoy tiene <b>' + c.total + ' asunto' + (c.total === 1 ? '' : 's') + ' pendiente' + (c.total === 1 ? '' : 's') + '</b>. ' : '') + 'Le sugiero:', 'arko-tenue');
+        const d2 = opciones((c && c.total ? [{ n:'📅 Ver mis pendientes', v:'¿qué tengo pendiente hoy?' }] : []).concat(sug).concat([{ n:'📊 ¿Qué informes me hace?', v:'¿qué informes puedes hacer?' }]), o => recibirSinEco(o.v));
+        d2.classList.add('arko-sugerencias');
+      }
+    } catch(err){ console.error('ARKO bienvenida', err); }
   }
   function verPestana(v){
     vista = v;
@@ -81275,7 +82587,7 @@ const ARKO = (function(){
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
 
-  return { abrir, cerrar, recibir, interpretar, buscarSaber, blindaje, sanearLectura, leerArchivo, get ejecutando(){ return ejecutando; }, _acciones: ACCIONES_ARKO, _ctx: () => ctx, _buscarDatos: t => { const b = buscarDatos(t); return { q:b.q, tipos:[...b.tipos], res:b.res.slice(0, 5).map(z => ({ k:z.f.k, tit:z.tit, s:Math.round(z.s * 100) / 100, lugar:lugarDe(z) })) }; } };
+  return { abrir, cerrar, recibir, interpretar, buscarSaber, blindaje, sanearLectura, leerArchivo, get ejecutando(){ return ejecutando; }, _acciones: ACCIONES_ARKO, _ctx: () => ctx, _informe: () => ultInforme, _esperando: () => !!esperando, _pareceInforme: t => pareceInforme(t), _buscarDatos: t => { const b = buscarDatos(t); return { q:b.q, tipos:[...b.tipos], res:b.res.slice(0, 5).map(z => ({ k:z.f.k, tit:z.tit, s:Math.round(z.s * 100) / 100, lugar:lugarDe(z) })) }; } };
 })();
 
 /* ═══════════ ARKO en la pantalla de ingreso ═══════════
