@@ -553,6 +553,37 @@
         pintarMarco();
       }
     }, 20000);
+    ArkoPanel.montar(puenteArko());
+  }
+
+  /** Lo que ARKO puede usar de la aplicación: el mismo estado, el mismo emitir() y las mismas ventanas. */
+  function puenteArko() {
+    const quien = USUARIO;
+    const ventanas = { factura: detalleFactura, cliente: formCliente, proyecto: formProyecto, estadoCuenta, nuevaFactura: () => formFactura() };
+    return {
+      estado: () => E,
+      usuario: () => E.usuarios[quien],
+      hoy,
+      emitir: (tipo, datos) => {
+        if (USUARIO !== quien) throw new Error('La sesión cambió.');
+        return emitir(tipo, datos);
+      },
+      leerXml: (t) => X.leer(t),
+      leerExtracto,
+      guardarDocumento: async (archivo) => (await guardarDocumento(archivo)).hash,
+      memoria: { get: (k, d) => pref.get('arko-' + k, d), set: (k, v) => pref.set('arko-' + k, v) },
+      app: {
+        ir,
+        abrir: (k, id) => ventanas[k](id),
+        exportar,
+        reporte: () => exportar('ARKEN_PAY_libro_facturacion.csv', libroFacturacion(Object.values(E.facturas).sort((a, b) => (a.fechaEmision < b.fechaEmision ? -1 : 1)))),
+        verificar: async () => {
+          const { eventos } = await host.eventos.leer(0);
+          return { ...(await N.verificarCadena(eventos)), eventos: eventos.length };
+        },
+        refrescar: render,
+      },
+    };
   }
 
   function pintarMarco() {

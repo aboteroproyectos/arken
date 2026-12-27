@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 
 const WWW = join(dirname(fileURLToPath(import.meta.url)), '..', 'www');
-const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png' };
+const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp' };
 const servidor = createServer((req, res) => {
   const ruta = join(WWW, new URL(req.url, 'http://x').pathname.replace(/^\/$/, '/index.html'));
   if (!ruta.startsWith(WWW) || !existsSync(ruta)) return res.writeHead(404).end();
@@ -27,6 +27,10 @@ const pagina = await navegador.newPage({ viewport: { width: 1440, height: 900 } 
 const errores = [];
 pagina.on('pageerror', (e) => errores.push(e.message));
 pagina.on('console', (m) => m.type() === 'error' && errores.push(m.text()));
+
+// La app en el navegador no necesita ningún servidor: ARKO tampoco puede salir a internet
+const externas = [];
+pagina.on('request', (r) => !/^(http:\/\/127\.0\.0\.1|data:|blob:)/.test(r.url()) && externas.push(r.url()));
 
 const paso = (t) => console.log('· ' + t);
 const llenar = async (sel, valores) => {
@@ -58,6 +62,17 @@ const guardarCodigo = async () => {
   await pagina.click(`${modal} [data-ok]`);
   await pagina.waitForSelector('#codigoRec', { state: 'detached' });
   return c;
+};
+/** Le escribe a ARKO (o pulsa una opción) y devuelve lo que respondió. */
+const arko = async (texto, opcion) => {
+  const antes = await pagina.locator('.arko-chat > *').count();
+  if (opcion) await pagina.locator('.arko-ops:not(.usadas) .arko-op', { hasText: opcion }).last().click();
+  else {
+    await pagina.fill('.arko-pie textarea', texto);
+    await pagina.press('.arko-pie textarea', 'Enter');
+  }
+  await pagina.waitForFunction((n) => document.querySelectorAll('.arko-chat > *:not(.arko-espera)').length > n + 1, antes);
+  return (await pagina.locator('.arko-chat > *').allTextContents()).slice(antes + 1).join('\n');
 };
 const ingresar = async (usuario, clave) => {
   await pagina.waitForSelector('#fIngreso');
@@ -173,11 +188,42 @@ try {
   }
   if (process.env.CAPTURA) await pagina.screenshot({ path: process.env.CAPTURA });
 
+  paso('ARKO: se abre con el teclado, consulta, registra un pago y una factura desde el XML');
+  await pagina.keyboard.press('Control+Shift+K');
+  await pagina.waitForSelector('.arko-panel.abierto');
+  assert.match(await pagina.textContent('.arko-chat'), /Ana\. Soy ARKO/);
+  assert.match(await arko('¿Cuánto debe Andina?'), /CONSTRUCTORA ANDINA S\.A\. debe \$ 24\.300\.000/);
+  assert.match(await arko('la fe2 la pagó andina, referencia 0077'), /Recibido\$ 23\.800\.000|Recibido\$ [\d.]+/);
+  assert.match(await pagina.textContent('.arko-curso'), /En curso: registrar un pago/);
+  assert.match(await arko(null, 'Confirmar y registrar'), /Listo\. Recaudo de/);
+  assert.equal(await pagina.isVisible('.arko-curso'), false);
+  const xml3 = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'FE2-attached.xml'), 'utf8').replace(/FE2/g, 'FE3').replace(/b{96}/g, 'd'.repeat(96));
+  await pagina.setInputFiles('.arko-pie input[type=file]', { name: 'FE3.xml', mimeType: 'text/xml', buffer: Buffer.from(xml3) });
+  await pagina.waitForFunction(() => /leída del XML/.test(document.querySelector('.arko-chat').lastElementChild.previousElementSibling?.textContent || ''));
+  if (process.env.CAPTURA) await pagina.screenshot({ path: process.env.CAPTURA.replace(/\.png$/, '-arko.png') });
+  assert.match(await arko(null, 'Confirmar y registrar'), /Factura FE3/);
+  assert.match(await arko('<img src=x onerror=alert(1)>'), /No entendí|No estoy seguro/);
+  assert.equal(await pagina.locator('.arko-chat img').count(), 0, 'lo escrito nunca es HTML');
+  await pagina.fill('.arko-pie textarea', 'cuánto debe const');
+  await pagina.keyboard.press('Tab');
+  assert.equal(await pagina.inputValue('.arko-pie textarea'), 'cuánto debe CONSTRUCTORA ANDINA S.A.');
+  await pagina.click('[data-arko=hist]');
+  assert.match(await pagina.textContent('.arko-vista'), /Ana Gómez[\s\S]*Factura FE3/);
+  await pagina.click('[data-arko=sabe]');
+  assert.match(await pagina.textContent('.arko-vista'), /Registrar un pago[\s\S]*Lo que nunca hago/);
+  await arko('abre facturas');
+  await pagina.waitForSelector('#rail [data-vista="facturas"].active');
+  assert.match(await pagina.textContent('#tablaFacturas'), /FE3/);
+  await pagina.keyboard.press('Escape');
+  await pagina.waitForSelector('.arko-panel.abierto', { state: 'detached' }).catch(() => {});
+  assert.equal(await pagina.isVisible('.arko-panel'), false);
+
   paso('Bitácora íntegra');
   await ir('bitacora');
   await pagina.click('#verificar');
   await pagina.waitForSelector('#verMsg .aviso');
   assert.match(await pagina.textContent('#verMsg'), /Integridad verificada/);
+  assert.match(await pagina.textContent('#stage'), /vía ARKO/);
 
   paso('Control interno: Ana no puede reversar; Carlos (aprobador) sí, y no registra pagos');
   await ir('recaudos');
@@ -220,6 +266,7 @@ try {
   await pagina.waitForSelector('#recMsg .aviso.bad');
   await pagina.click(`${modal} .modal-foot [data-cerrar]`);
 
+  assert.deepEqual(externas, [], 'conexiones a internet');
   assert.deepEqual(errores, [], 'errores en la página');
   console.log('\n✔ Interfaz de ARKEN PAY probada de punta a punta.');
 } catch (e) {

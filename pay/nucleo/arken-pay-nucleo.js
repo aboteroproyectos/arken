@@ -1218,7 +1218,7 @@
     }
     exigir(ev.datos && typeof ev.datos === 'object', 'Evento sin datos.');
     const confirmar = m(e, ev);
-    const resumen = confirmar();
+    const resumen = confirmar() + (ev.datos.via === 'arko' ? ' · vía ARKO' : '');
     e.seq = ev.seq;
     e.ultimoHash = ev.hash || '';
     e.bitacora.push({ seq: ev.seq, fecha: ev.fecha, usuario: ev.usuario, tipo: ev.tipo, resumen, hash: ev.hash || '' });

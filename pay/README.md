@@ -24,6 +24,27 @@ ARKEN PAY **no emite facturas ni las envía a la DIAN**: eso lo hace el proveedo
 
 Nada se borra ni se edita: una factura se corrige con una nota crédito o débito (como exige la DIAN), un pago con una reversión, y todo queda en la bitácora.
 
+## ARKO, el asistente
+
+El botón **ARKO** (o `Ctrl+Shift+K`) abre una conversación en la que se le pide al programa lo que se necesita, con las palabras de siempre. ARKO funciona **dentro del computador, sin internet y sin inteligencia artificial**: entiende con reglas escritas en el programa y no envía nada a ningún servicio.
+
+| Se le puede pedir | Por ejemplo |
+|---|---|
+| Registrar | «Andina pagó la factura 10 ayer por transferencia, referencia 00456» · «crear un cliente» · «cerrar noviembre de 2026» |
+| Registrar una factura | Soltar el XML en la conversación, o dictarla. |
+| Consultar | «¿Quién debe más?» · «facturas vencidas de Andina» · «¿cuánto recaudamos este mes?» |
+| Calcular | El dígito de verificación de un NIT, un porcentaje, el valor de las UVT. |
+| Preparar | El mensaje de cobro de un cliente, o una tabla para Excel. |
+| Aprender | «¿Qué es la reteica?» · «¿Cómo registro una nota crédito?» |
+
+- Si falta un dato, lo pregunta; si hay dos opciones posibles, las muestra.
+- Antes de registrar muestra un resumen, y solo registra cuando se confirma.
+- Tiene los mismos permisos del usuario que lo usa y respeta el doble control y los períodos cerrados.
+- Lo que registra queda en la bitácora con la nota «vía ARKO».
+- No crea usuarios ni cambia contraseñas: eso se hace en Configuración.
+
+Con la base de datos en la nube, ARKO entiende sin internet, pero **guardar** necesita conexión, igual que el resto del programa.
+
 ## Instalarlo (Windows)
 
 1. En GitHub, pestaña **Actions**, abra la última ejecución de «Compilar ARKEN PAY» con marca verde.
@@ -72,7 +93,8 @@ Si el computador pierde internet, ARKEN PAY muestra los datos guardados en ese e
 ```bash
 cd pay
 npm ci
-npm run prueba               # núcleo, nube simulada e interfaz en Chromium
+npm run prueba               # núcleo, ARKO, nube simulada e interfaz en Chromium
+npm run prueba:arko          # solo el asistente
 xvfb-run -a npm run prueba:escritorio   # app de Electron (en Windows o macOS, sin xvfb-run)
 npm run escritorio           # abre la app
 npm run dist:windows         # instalador .exe (en Windows)
@@ -80,8 +102,8 @@ npm run dist:windows         # instalador .exe (en Windows)
 
 | Carpeta | Contenido |
 |---|---|
-| `nucleo/` | Reglas de negocio y cálculos (`arken-pay-nucleo.js`) y lectura del XML DIAN (`arken-pay-xml.js`). Sin dependencias; los usa la interfaz y las pruebas. |
-| `programa/` | La interfaz: `index.html`, `app.css`, `app.js`. |
+| `nucleo/` | Reglas de negocio y cálculos (`arken-pay-nucleo.js`) lectura del XML DIAN (`arken-pay-xml.js`) y el asistente ARKO (`arko.js`, `arko-lenguaje.js` y `arko-saber.js`). Sin dependencias; los usa la interfaz y las pruebas. |
+| `programa/` | La interfaz: `index.html`, `app.css`, `app.js`, y el panel de ARKO (`arko-panel.js`, `arko.css`). |
 | `electron/` | La app de escritorio y el almacén de la bitácora, local o en Supabase. |
 | `supabase/` | El esquema de la base de datos en la nube. |
 | `pruebas/` | Pruebas automáticas. |

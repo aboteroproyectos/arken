@@ -58,3 +58,12 @@ Los contactos de los clientes son datos personales (Ley 1581 de 2012). La ficha 
 ## 10. Tecnología
 
 La misma de ARKEN PRECIOS: Electron, con la interfaz aislada (`contextIsolation`, `sandbox`, sin Node en la página, política de seguridad de contenido) y un puente mínimo (`window.arkenPay`). La contraseña de la conexión se cifra con el sistema operativo (`safeStorage`, DPAPI en Windows). El núcleo no tiene dependencias y se prueba solo, en la interfaz y en la app de escritorio.
+
+## 11. ARKO, el asistente
+
+- **Sin internet ni IA.** Entiende con reglas, vocabulario y búsqueda aproximada escritos en el programa (`nucleo/arko*.js`). No hay modelo, ni descarga, ni consulta a terceros. Lo que no entiende lo dice y ofrece opciones; no inventa cifras.
+- **Nunca registra sin confirmación.** Reúne los datos, los aplica sobre una copia del estado para que el núcleo los valide, muestra el resumen y espera el «sí».
+- **No es otra puerta de entrada.** Emite los mismos eventos que las pantallas, por el mismo camino y con los permisos del usuario. Cada evento lleva `via: 'arko'` y la bitácora muestra «vía ARKO».
+- **Fuera de su alcance:** usuarios, roles y contraseñas, y cualquier forma de borrar.
+- **Sin micrófono.** El reconocimiento de voz de Chromium envía el audio a un servicio en internet, lo que contradice el primer punto.
+- **Mismo personaje de ARKEN CONTROL.** Comparte la imagen y los principios, pero el motor es propio de ARKEN PAY.

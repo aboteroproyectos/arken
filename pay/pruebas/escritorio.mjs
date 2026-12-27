@@ -60,11 +60,21 @@ try {
   await ventana.fill('.modal [name=razonSocial]', 'ARKEN PROYECTOS S.A.S.');
   await ventana.click('.modal [data-ok]');
   await ventana.waitForFunction(() => !document.querySelector('.velo'));
+
+  console.log('· ARKO registra la resolución conversando');
+  await ventana.keyboard.press('Control+Shift+K');
+  await ventana.waitForSelector('.arko-panel.abierto');
+  for (const [dicho, espera] of [['registra la resolución 18764000001234 prefijo FE del 1 al 1000', 'Desde qué fecha'], ['hoy', 'Hasta qué fecha'], ['en dos años', 'Confirmar y registrar'], ['sí', 'Listo. Resolución']]) {
+    await ventana.fill('.arko-pie textarea', dicho);
+    await ventana.press('.arko-pie textarea', 'Enter');
+    await ventana.waitForFunction((t) => document.querySelector('.arko-chat').textContent.includes(t), espera);
+  }
   assert.deepEqual(errores, []);
   await app.close();
 
   const lineas = readFileSync(join(datos, 'eventos.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-  assert.equal(lineas.length, 3, 'sistema.iniciado (con el código de recuperación), usuario.creado y empresa.registrada en disco');
+  assert.equal(lineas.length, 4, 'sistema.iniciado (con el código de recuperación), usuario.creado, empresa.registrada y resolucion.registrada en disco');
+  assert.equal(lineas[3].datos.via, 'arko');
   assert.equal((await N.verificarCadena(lineas)).ok, true, 'cadena de hashes en disco');
 
   console.log('· Segunda apertura: los datos siguen ahí');
@@ -88,7 +98,7 @@ try {
   await app.close();
   const archivados = readdirSync(datos).filter((n) => /^eventos-archivado-.*\.jsonl$/.test(n));
   assert.equal(archivados.length, 1, 'la bitácora anterior queda archivada');
-  assert.equal(readFileSync(join(datos, archivados[0]), 'utf8').trim().split('\n').length, 3, 'con sus 3 eventos');
+  assert.equal(readFileSync(join(datos, archivados[0]), 'utf8').trim().split('\n').length, 4, 'con sus 4 eventos');
   assert.equal(existsSync(join(datos, 'eventos.jsonl')), false);
   console.log('\n✔ App de escritorio probada.');
 } catch (e) {
