@@ -80,12 +80,14 @@ const App = (function(){
     try { ultimo = localStorage.getItem('arken-bank-cliente'); } catch(e){}
     Sesion.clienteActivo = Modelo.cliente(ultimo) ? ultimo : null;
     Sesion.modulo = '00';
+    ArkoUI.alEntrar(u);
     render();
   }
   function salir(mensaje){
     if (Sesion.usuario) Auditoria.registrar('salir', 'sesión', Sesion.usuario.usuario + (mensaje ? ' · ' + mensaje : ''));
     Sesion.usuario = null; Sesion.pestanas = {}; Sesion.filtros = {}; Sesion.analisis = null; Sesion.simulador = null;
     Inactividad.detener();
+    ArkoUI.alSalir();
     $('#modales').innerHTML = '';
     ['#topbar', '#ledger', '#shell'].forEach(s => $(s).style.display = 'none');
     $('#cintaDemo').classList.add('hide');
@@ -214,6 +216,7 @@ const App = (function(){
     alPintar = v.alPintar || null;
     if (alPintar) try { alPintar(); } catch(e){ RegistroTecnico.anotar('alPintar ' + Sesion.modulo, e); }
     $('#cintaDemo').classList.toggle('hide', !DemoApp.hayDemo());
+    ArkoUI.alPintar();
   }
   function ir(modulo){
     Sesion.modulo = modulo;

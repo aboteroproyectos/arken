@@ -10,6 +10,7 @@ Análisis de créditos bancarios, de la familia ARKEN 360 (hermana de [ARKEN CON
 - **Análisis y concepto.** Por banco y producto da un dictamen (viable, viable con condiciones, viable con monto ajustado, información incompleta o no viable) con las condiciones evaluadas y un concepto escrito en PDF, numerado y guardado (módulo 05).
 - **Filtros de la cartera.** Filtra por tipo de cliente, crédito, estado, dictamen, ingreso, monto, documentos y «viable en el banco X». Incluye una matriz clientes × bancos y exporta a CSV o PDF (módulo 01).
 - **Simulador.** Calcula la tabla de amortización con los topes de la Ley 546 de 1999 (módulo 07).
+- **ARKO, el asistente virtual.** Botón «ARKO» abajo a la derecha o Ctrl + K. Se le escribe en español corriente y lo hace en el programa: crea clientes («crea un cliente asalariado llamado Ana Ruiz, cédula 52123456, quiere hipotecario»), registra datos del perfil («gana 8 millones y medio, el inmueble vale 350 y pide 250 a 20 años»), cambia estados, anota, dice la mejor opción y si es viable en un banco, lista lo que falta, simula cuotas, compara tasas, emite conceptos (con confirmación), filtra la cartera, navega, descarga respaldos y explica términos con el centro de ayuda. Entiende números en palabras y errores de escritura, sigue la conversación («¿y en Davivienda?») y pregunta lo que falta. Funciona **sin internet y sin IA**: son reglas y diccionarios dentro del programa (`fuente/nucleo/60-arko.js`). Cada acción pasa por los permisos del rol, queda en la auditoría como «ARKO» y se puede deshacer («deshacer»), salvo emitir un concepto o eliminar un cliente, que piden confirmación.
 - **Centro de ayuda.** Es el mismo módulo 16 de ARKEN CONTROL: guías por módulo, rutas de trabajo, preguntas frecuentes, glosario, buscador, manual en PDF e información del software.
 - **Administración.** Incluye usuarios con roles, auditoría, respaldos, registro técnico y una demostración con 6 clientes ficticios.
 
@@ -32,11 +33,11 @@ El archivo del repositorio está siempre vacío de datos. **No suba al repositor
 cd bank
 npm ci --omit=optional
 npm run construir      # arma programa/ARKEN_BANK.html desde fuente/
-npm run prueba         # sin datos, programa al día, núcleo, lector y prueba de humo en Chromium
+npm run prueba         # sin datos, programa al día, núcleo, lector, ARKO y prueba de humo en Chromium
 ```
 
 - `fuente/nucleo/` guarda el cálculo, sin interfaz: catálogo de créditos y documentos, bancos, lector de documentos, motor de viabilidad, coherencia y concepto. También corre en Node para las pruebas.
-- `fuente/app/` guarda la interfaz, con las vistas por módulo y el centro de ayuda (`20-ayuda.js`).
+- `fuente/app/` guarda la interfaz, con las vistas por módulo, el centro de ayuda (`20-ayuda.js`) y el panel y las acciones de ARKO (`30-arko.js`).
 - `herramientas/construir.mjs` une todo en un solo HTML, con las librerías incrustadas y una CSP que no deja salir nada a la red.
 - Versiones fijas: jsPDF 2.5.1, jspdf-autotable 3.8.2, JSZip 3.10.1, pdf.js 3.11.174, Tesseract.js 5.1.1 y el modelo `spa` 4.0.0_best_int.
 - El modelo del español se entrega al worker de Tesseract con `langPath: 'arken-ocr://spa'`, y un parche de `fetch` en el worker lo sirve desde un blob. Así se evita el error de Tesseract 5.1.1 con los idiomas pasados como objeto `{code, data}`.

@@ -22,7 +22,9 @@ try {
   await p.waitForFunction(() => !document.querySelector('#gBtn').disabled);
   console.log('Ingreso');
   await p.fill('#gUser', 'admin'); await p.fill('#gPass', 'arken'); await p.click('#gBtn');
-  await p.waitForSelector('#ccA'); await p.fill('#ccA', 'clave-segura-1'); await p.fill('#ccB', 'clave-segura-1');
+  await p.waitForSelector('#ccA');
+  await p.waitForTimeout(200); // el modal enfoca su primer campo a los 40 ms: se espera para no escribir encima
+  await p.fill('#ccA', 'clave-segura-1'); await p.fill('#ccB', 'clave-segura-1');
   await p.click('.modal-foot .btn.primary');
   await p.waitForSelector('#stage .page-head');
   afirmar(await p.isVisible('#topbar'), 'entra al programa tras cambiar la contraseña');
@@ -95,6 +97,42 @@ try {
   const ocr = await p.evaluate(() => { const d = S.documentos.find((x) => x.nombre === 'certificado-foto.png'); return { metodo: d.lectura.metodo, salario: (d.lectura.datos.find((y) => y.campo === 'salario') || {}).normalizado, texto: d.lectura.texto.join(' ').slice(0, 300) }; });
   igual(ocr.metodo, 'ocr', 'la imagen se lee con OCR');
   igual(ocr.salario, 11000000, 'el OCR encuentra el salario en la imagen');
+
+  console.log('ARKO, el asistente');
+  await p.keyboard.press('Control+k');
+  await p.waitForSelector('#arko.open');
+  afirmar(true, 'Ctrl + K abre ARKO');
+  const arko = async (t) => {
+    const n = await p.locator('#arkoMsgs .arko-m.a').count();
+    await p.fill('#arkoTxt', t); await p.press('#arkoTxt', 'Enter');
+    await p.waitForFunction((n) => document.querySelectorAll('#arkoMsgs .arko-m.a').length > n && !document.querySelector('#arko.pensando'), n);
+    return p.locator('#arkoMsgs .arko-m.a').last().innerText();
+  };
+  afirmar(/Abrí a Laura/.test(await arko('abre a laura')), '«abre a laura» abre la clienta');
+  igual(await p.evaluate(() => Sesion.clienteActivo), 'cli_demo_laura', 'Laura queda como cliente abierto');
+  await arko('gana 12 millones y medio y su puntaje es 790');
+  igual(await p.evaluate(() => Modelo.cliente('cli_demo_laura').perfil.ingresoMensual), 12500000, 'ARKO registra el ingreso dicho en palabras');
+  igual(await p.evaluate(() => Modelo.cliente('cli_demo_laura').perfil.puntajeCredito), 790, 'y el puntaje, en la misma frase');
+  await arko('deshacer');
+  igual(await p.evaluate(() => Modelo.cliente('cli_demo_laura').perfil.ingresoMensual), 11000000, '«deshacer» devuelve el ingreso anterior');
+  afirmar(/mejor opción es/.test(await arko('¿cuál es la mejor opción?')), 'ARKO responde la mejor opción del cliente abierto');
+  afirmar(/Davivienda/.test(await arko('¿y en Davivienda?')), '«¿y en Davivienda?» sigue la conversación');
+  await arko('crea un cliente independiente llamado Ana María Ruiz, cédula 52123456, quiere leasing habitacional');
+  const ana = await p.evaluate(() => { const c = S.clientes.find((x) => x.nombre === 'Ana María Ruiz'); return c && { tipo: c.tipo, doc: c.documento, prod: c.perfil.producto, activo: Sesion.clienteActivo === c.id }; });
+  afirmar(ana && ana.tipo === 'independiente' && ana.doc === '52123456' && ana.prod === 'leasing_hab' && ana.activo, 'ARKO crea el cliente con tipo, cédula y crédito, y lo abre');
+  await arko('9 millones');
+  igual(await p.evaluate(() => S.clientes.find((x) => x.nombre === 'Ana María Ruiz').perfil.ingresoMensual), 9000000, 'responde a lo que ARKO pidió (el ingreso) con solo la cifra');
+  await arko('el inmueble vale 400 y pide 250 a 20 años');
+  igual(await p.evaluate(() => S.clientes.find((x) => x.nombre === 'Ana María Ruiz').perfil.valorInmueble), 400000000, '«vale 400» se registra como 400 millones');
+  await arko('marca como radicado en Bancolombia');
+  igual(await p.evaluate(() => S.clientes.find((x) => x.nombre === 'Ana María Ruiz').estado), 'radicado', 'ARKO cambia el estado');
+  await arko('emite el concepto');
+  afirmar(/¿Confirmo\?/.test(await p.locator('#arkoMsgs .arko-m.a').last().innerText()), 'emitir un concepto pide confirmación');
+  afirmar(/no hago nada/.test(await arko('no')), 'y con «no» no lo emite');
+  igual(await p.evaluate(() => S.conceptos.length), 1, 'no se emitió otro concepto');
+  const auditados = await p.evaluate(() => S.auditoria.filter((a) => a.accion === 'ARKO').length);
+  afirmar(auditados >= 5, `cada acción de ARKO queda en la auditoría (${auditados})`);
+  await p.keyboard.press('Escape');
 
   console.log('Red y errores');
   igual(externas.length, 0, 'el programa no hace peticiones fuera del equipo' + (externas.length ? ': ' + externas.slice(0, 3).join(', ') : ''));
