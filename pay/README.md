@@ -12,17 +12,46 @@ ARKEN PAY **no emite facturas ni las envía a la DIAN**: eso lo hace el proveedo
 |---|---|
 | Tablero | Facturado y recaudado del mes, cartera total y vencida, días promedio de cobro, vencimientos de los próximos 15 días, alertas de numeración y del plazo de 60 días de la Ley 2024 de 2020. |
 | Facturas | Registro desde el XML de la DIAN (AttachedDocument, Invoice, CreditNote, DebitNote) o a mano; cada factura pertenece a un proyecto. Detalle con ítems, movimientos, soportes, eventos RADIAN y reclasificaciones. |
-| Recaudos | Pagos con su cuenta y referencia, aplicados a una o varias facturas (sugiere las más antiguas primero), con la retención en la fuente, ReteIVA y ReteICA que descontó el cliente. Excedentes como anticipo del proyecto o saldo a favor. Reversión con doble control. |
+| Recaudos | Pagos con su cuenta y referencia, aplicados a una o varias facturas (sugiere las más antiguas primero), con la retención en la fuente, ReteIVA y ReteICA que descontó el cliente. Excedentes como anticipo del proyecto o saldo a favor. Avisa si el mismo pago ya está registrado. Reversión con doble control. |
 | Cartera | Edades al corte (por vencer, 1–30, 31–60, 61–90, 91–180, 181–360, más de 360 días) por cliente y proyecto, y estado de cuenta del cliente. |
 | Proyectos | Contratado, facturado, recaudado, retenido, por cobrar, garantía retenida, anticipo sin amortizar y por facturar. |
 | Clientes | Datos tributarios (NIT con su dígito de verificación, si retiene renta, IVA o ICA, gran empresa) y plazo de pago. |
 | Retenciones | Lo retenido por año y tipo, y las retenciones que aún no tienen certificado. |
-| Conciliación | Importa el extracto bancario en CSV y cruza cada recaudo con su crédito en el banco. |
-| Reportes | Libro de facturación, recaudos y resumen por proyecto en CSV para Excel; control de numeración con los números faltantes. |
+| Conciliación | Importa el extracto bancario en CSV (reconoce los títulos en cualquier orden) y cruza cada recaudo con su crédito, también cuando varios pagos llegaron en una sola consignación. |
+| Reportes | Libro de facturación, recaudos, cartera, retenciones, proyectos e IVA, en Excel, PDF o CSV y con las fechas que se escojan; control de numeración con los números faltantes. |
 | Bitácora | Todo lo que ha pasado, quién y cuándo, encadenado con SHA-256; verificación de integridad con un clic. |
-| Configuración | Empresas emisoras, resoluciones de numeración, UVT, conceptos y tarifas de retención, períodos cerrados, usuarios y roles. |
+| Configuración | Empresas emisoras, resoluciones de numeración, UVT, retención en la fuente, ReteIVA y ReteICA por municipio (cada tarifa con su fecha de inicio), meses cerrados, usuarios y roles, copias de seguridad. |
 
-Nada se borra ni se edita: una factura se corrige con una nota crédito o débito (como exige la DIAN), un pago con una reversión, y todo queda en la bitácora.
+Nada se borra ni se edita, y todo queda en la bitácora:
+
+- Una factura que salió mal ante la DIAN se corrige con una nota crédito o débito. La nota que la anula completa la registra un aprobador distinto de quien registró la factura; lo que ya se había pagado queda como saldo a favor del cliente.
+- Una factura que solo quedó **mal digitada aquí** se corrige anulando su registro (también un aprobador) y registrándola de nuevo.
+- Un pago se corrige con una reversión.
+
+**Varias empresas:** arriba se escoge qué empresa ver, o todas. Cada pago solo cubre facturas de la empresa que lo recibió. **Moneda extranjera:** la factura se guarda en pesos con su TRM y conserva el valor original.
+
+**Bloqueo:** a los 15 minutos sin uso, o al bloquear Windows, el programa pide otra vez la contraseña sin perder lo que estaba en pantalla.
+
+## ARKO, el asistente
+
+El botón **ARKO** (o `Ctrl+Shift+K`) abre una conversación en la que se le pide al programa lo que se necesita, con las palabras de siempre. ARKO funciona **dentro del computador, sin internet y sin inteligencia artificial**: entiende con reglas escritas en el programa y no envía nada a ningún servicio.
+
+| Se le puede pedir | Por ejemplo |
+|---|---|
+| Registrar | «Andina pagó la factura 10 ayer por transferencia, referencia 00456» · «crear un cliente» · «cerrar noviembre de 2026» |
+| Registrar una factura | Soltar el XML en la conversación, o dictarla. |
+| Consultar | «¿Quién debe más?» · «facturas vencidas de Andina» · «¿cuánto recaudamos este mes?» |
+| Calcular | El dígito de verificación de un NIT, un porcentaje, el valor de las UVT. |
+| Preparar | El mensaje de cobro de un cliente, o una tabla para Excel. |
+| Aprender | «¿Qué es la reteica?» · «¿Cómo registro una nota crédito?» |
+
+- Si falta un dato, lo pregunta; si hay dos opciones posibles, las muestra. Si hay algo que no reconoce en la frase, pregunta en vez de contestar otra cosa.
+- Antes de registrar muestra un resumen, y solo registra cuando se confirma.
+- Tiene los mismos permisos del usuario que lo usa y respeta el doble control y los períodos cerrados.
+- Lo que registra queda en la bitácora con la nota «vía ARKO».
+- No crea usuarios ni cambia contraseñas: eso se hace en Configuración.
+
+Con la base de datos en la nube, ARKO entiende sin internet, pero **guardar** necesita conexión, igual que el resto del programa.
 
 ## Instalarlo (Windows)
 
@@ -47,9 +76,19 @@ Luego el primer usuario crea al **administrador** de ARKEN PAY, y el administrad
 
 Si el computador pierde internet, ARKEN PAY muestra los datos guardados en ese equipo y no deja registrar nada hasta reconectar.
 
-**Copias:** el plan gratuito de Supabase no guarda copias automáticas. Cada equipo conserva una copia local de toda la bitácora (Configuración › Conexión › «Abrir carpeta de copias»), y desde **Database › Backups** de Supabase se puede activar la copia diaria en un plan pago.
+**Al actualizar ARKEN PAY:** vuelva a ejecutar `supabase/esquema.sql` (paso 2) e instale la misma versión en **todos** los computadores. Una versión anterior no entiende las reglas nuevas.
 
-**Solo este equipo:** para probar, se puede elegir «Solo este equipo». Los datos quedan en `%APPDATA%\ARKEN PAY\datos\eventos.jsonl`, con una copia diaria (las últimas 10).
+**El plan gratuito de Supabase** no guarda copias automáticas y pausa el proyecto si pasa una semana casi sin uso. Para uso diario conviene un plan pago.
+
+**Solo este equipo:** para probar, se puede elegir «Solo este equipo». Los datos quedan en `%APPDATA%\ARKEN PAY\datos\eventos.jsonl`.
+
+## Copias de seguridad
+
+Se hace una copia sola al registrar y al cerrar el programa, con los soportes, y se conservan 30 días. En **Configuración › Copias de seguridad** se puede:
+
+- escoger una **segunda carpeta** (memoria USB, OneDrive o disco de red): si se daña el computador, ahí queda todo;
+- guardar una **copia completa** en un solo archivo `.arkenpay`;
+- **restaurar** una copia. Antes se comprueba que nadie la haya alterado.
 
 ## Si olvida la contraseña
 
@@ -64,15 +103,18 @@ Si el computador pierde internet, ARKEN PAY muestra los datos guardados en ese e
 | Administrador | Configurar empresas, resoluciones, parámetros y usuarios. No registra facturas ni pagos. |
 | Facturación | Registrar facturas, notas, clientes, proyectos y eventos RADIAN. |
 | Tesorería | Registrar recaudos, aplicar anticipos, certificados de retención y conciliar con el banco. |
-| Aprobador | Reversar recaudos, reclasificar facturas de proyecto, cerrar y reabrir períodos, ajustar parámetros. Quien registró algo no puede aprobar su propia reversión o reclasificación. |
+| Aprobador | Anular facturas completas y registros mal digitados, reversar recaudos, reclasificar facturas de proyecto, cerrar y reabrir meses, ajustar parámetros. Nadie aprueba lo que él mismo registró. |
 | Consulta | Ver todo y exportar. |
+
+Hay roles que no deberían estar en la misma persona (facturar y recibir la plata, por ejemplo). Si en la oficina son pocos, el administrador puede juntarlos escribiendo por qué; queda en la bitácora.
 
 ## Para desarrollar
 
 ```bash
 cd pay
 npm ci
-npm run prueba               # núcleo, nube simulada e interfaz en Chromium
+npm run prueba               # núcleo, ARKO, nube simulada e interfaz en Chromium
+npm run prueba:arko          # solo el asistente
 xvfb-run -a npm run prueba:escritorio   # app de Electron (en Windows o macOS, sin xvfb-run)
 npm run escritorio           # abre la app
 npm run dist:windows         # instalador .exe (en Windows)
@@ -80,8 +122,8 @@ npm run dist:windows         # instalador .exe (en Windows)
 
 | Carpeta | Contenido |
 |---|---|
-| `nucleo/` | Reglas de negocio y cálculos (`arken-pay-nucleo.js`) y lectura del XML DIAN (`arken-pay-xml.js`). Sin dependencias; los usa la interfaz y las pruebas. |
-| `programa/` | La interfaz: `index.html`, `app.css`, `app.js`. |
+| `nucleo/` | Reglas de negocio y cálculos (`arken-pay-nucleo.js`), usuarios y permisos (`arken-pay-guardian.js`), lectura del XML DIAN (`arken-pay-xml.js`), informes en Excel y PDF (`arken-pay-exporta.js`) y el asistente ARKO (`arko.js`, `arko-lenguaje.js` y `arko-saber.js`). Sin dependencias; los usa la interfaz y las pruebas. |
+| `programa/` | La interfaz: `index.html`, `app.css`, `app.js`, y el panel de ARKO (`arko-panel.js`, `arko.css`). |
 | `electron/` | La app de escritorio y el almacén de la bitácora, local o en Supabase. |
 | `supabase/` | El esquema de la base de datos en la nube. |
 | `pruebas/` | Pruebas automáticas. |

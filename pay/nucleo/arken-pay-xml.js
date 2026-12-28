@@ -158,11 +158,26 @@
     const imp = impuestos(doc, 'TaxTotal');
     totales.iva = imp.filter((t) => t.codigo === '01').reduce((s, t) => s + (t.valor || 0), 0);
     totales.otrosImpuestos = imp.filter((t) => t.codigo !== '01');
+    totales.redondeo = centavos(txt(hijo(tot, 'PayableRoundingAmount'))) || 0;
+    // Todo lo que hace que el total no sea solo «ítems + IVA»
+    const ajustes = { otrosImpuestos: totales.otrosImpuestos.reduce((s, t) => s + (t.valor || 0), 0), cargos: totales.cargos, descuentos: totales.descuentos, redondeo: totales.redondeo };
+    // Hay proveedores que restan el anticipo del valor a pagar y otros que solo lo informan. La
+    // factura se registra por su valor completo; el anticipo se amortiza aparte.
+    totales.aPagar = totales.total;
+    if (totales.anticipos && totales.bruto !== null && totales.total !== null) {
+      const completo = totales.bruto + totales.iva + ajustes.otrosImpuestos + ajustes.cargos - ajustes.descuentos + ajustes.redondeo;
+      if (Math.abs(totales.total + totales.anticipos - completo) <= 100 && Math.abs(totales.total - completo) > 100) totales.total += totales.anticipos;
+      avisos.push('El XML informa un anticipo: revise si esta factura lo amortiza.');
+    }
     const retenciones = impuestos(doc, 'WithholdingTaxTotal').map((r) => ({ ...r, tipo: { '05': 'iva', '06': 'renta', '07': 'ica' }[r.codigo] || 'otra', ppm: ppmDe(r.porcentaje) }));
 
     const lineas = hijos(doc, tipo === 'Invoice' ? 'InvoiceLine' : tipo === 'CreditNote' ? 'CreditNoteLine' : 'DebitNoteLine').map((l) => {
       const cant = hijo(l, 'InvoicedQuantity') || hijo(l, 'CreditedQuantity') || hijo(l, 'DebitedQuantity');
-      const sub = hijo(hijo(l, 'TaxTotal'), 'TaxSubtotal');
+      // Una línea puede traer varios impuestos (IVA, consumo, bolsas…): aquí interesa el IVA (01)
+      const subs = hijos(l, 'TaxTotal').flatMap((x) => hijos(x, 'TaxSubtotal'));
+      const deIva = subs.filter((x) => txt(ruta(x, 'cac:TaxCategory/cac:TaxScheme/cbc:ID')) === '01');
+      if (deIva.length > 1) avisos.push('Una línea trae dos tarifas de IVA: revise el IVA calculado.');
+      const sub = deIva[0] || subs[0];
       const pct = sub ? txt(ruta(sub, 'cac:TaxCategory/cbc:Percent')) : '0';
       const esquema = sub ? txt(ruta(sub, 'cac:TaxCategory/cac:TaxScheme/cbc:ID')) : '';
       const neto = centavos(txt(hijo(l, 'LineExtensionAmount')));
@@ -221,6 +236,7 @@
       cliente,
       resolucion,
       items: lineas,
+      ajustes,
       totales,
       retenciones,
       referencia: ref ? { id: txt(hijo(ref, 'ID')), cufe: txt(hijo(ref, 'UUID')).toLowerCase(), fecha: txt(hijo(ref, 'IssueDate')) } : null,

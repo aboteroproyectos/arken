@@ -13,6 +13,14 @@ const ARCHIVOS = [
   ['programa/app.js', 'app.js'],
   ['nucleo/arken-pay-nucleo.js', 'arken-pay-nucleo.js'],
   ['nucleo/arken-pay-xml.js', 'arken-pay-xml.js'],
+  ['nucleo/arken-pay-guardian.js', 'arken-pay-guardian.js'],
+  ['nucleo/arken-pay-exporta.js', 'arken-pay-exporta.js'],
+  ['nucleo/arko-lenguaje.js', 'arko-lenguaje.js'],
+  ['nucleo/arko-saber.js', 'arko-saber.js'],
+  ['nucleo/arko.js', 'arko.js'],
+  ['programa/arko-panel.js', 'arko-panel.js'],
+  ['programa/arko.css', 'arko.css'],
+  ['recursos/arko.webp', 'arko.webp'],
   ['recursos/logo.png', 'logo.png'],
 ];
 rmSync(WWW, { recursive: true, force: true });
