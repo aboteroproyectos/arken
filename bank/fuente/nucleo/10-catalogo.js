@@ -192,6 +192,9 @@ const Catalogo = (function(){
     { k:'ingresoMensual', lab:'Ingreso mensual demostrable', tipo:'dinero', grupo:'Ingresos y deudas', para:'natural', ayuda:'Salario, mesada, promedio de honorarios o rentas, según el tipo de cliente.' },
     { k:'ingresosVariables', lab:'Ingresos variables mensuales (promedio)', tipo:'dinero', grupo:'Ingresos y deudas', para:'natural', ayuda:'Comisiones, horas extra o bonificaciones que se repiten.' },
     { k:'ingresoCodeudor', lab:'Ingreso del codeudor o cónyuge', tipo:'dinero', grupo:'Ingresos y deudas', para:'natural', ayuda:'Se suma para la capacidad de pago (ingreso familiar).' },
+    { k:'cuotasCodeudor', lab:'Cuotas de deudas actuales del codeudor (mensual)', tipo:'dinero', grupo:'Ingresos y deudas', para:'natural', ayuda:'Se descuentan del ingreso familiar al medir el endeudamiento.' },
+    { k:'puntajeCodeudor', lab:'Puntaje del codeudor en centrales de riesgo', tipo:'numero', grupo:'Ingresos y deudas', para:'natural', ayuda:'El banco estudia al codeudor igual que al titular.' },
+    { k:'reportesNegativosCodeudor', lab:'Reportes negativos vigentes del codeudor', tipo:'si/no', grupo:'Ingresos y deudas', para:'natural' },
     { k:'cuotasActuales', lab:'Cuotas de deudas actuales (mensual)', tipo:'dinero', grupo:'Ingresos y deudas', para:'*', ayuda:'Suma de las cuotas de créditos, tarjetas y leasing vigentes.' },
     { k:'saldoDeudas', lab:'Saldo total de deudas', tipo:'dinero', grupo:'Ingresos y deudas', para:'*' },
     { k:'puntajeCredito', lab:'Puntaje en centrales de riesgo', tipo:'numero', grupo:'Ingresos y deudas', para:'*', ayuda:'De 150 a 950 (DataCrédito).' },
@@ -231,7 +234,10 @@ const Catalogo = (function(){
     { k:'valorInmueble', lab:'Valor del inmueble (o del activo)', tipo:'dinero', grupo:'Operación', para:'*', ayuda:'Precio de la promesa o avalúo. Si es VIS se marca abajo.' },
     { k:'montoSolicitado', lab:'Monto solicitado', tipo:'dinero', grupo:'Operación', para:'*' },
     { k:'plazoAnios', lab:'Plazo solicitado (años)', tipo:'numero', grupo:'Operación', para:'*' },
-    { k:'esVIS', lab:'Vivienda de interés social (VIS)', tipo:'si/no', grupo:'Operación', para:'natural' },
+    { k:'ciudadInmueble', lab:'Ciudad o municipio del inmueble', tipo:'texto', grupo:'Operación', para:'*', ayuda:'Define el tope VIS: 150 SMMLV en Bogotá, Medellín, Cali, Barranquilla, Cartagena, Bucaramanga y Cúcuta; 135 SMMLV en el resto.' },
+    { k:'topeVISEspecial', lab:'Tope VIS especial de 150 SMMLV', tipo:'si/no', grupo:'Operación', para:'natural', ayuda:'Márquelo si el municipio hace parte de la aglomeración de una de esas ciudades. Vacío: se decide por la ciudad.' },
+    { k:'esVIS', lab:'Vivienda de interés social (VIS)', tipo:'si/no', grupo:'Operación', para:'natural', ayuda:'Vacío: se decide por el valor del inmueble frente al tope VIS.' },
+    { k:'afiliadoFondo', lab:'Afiliado al fondo o banco que lo exige (FNA: cesantías o AVC)', tipo:'si/no', grupo:'Operación', para:'natural', ayuda:'Algunas entidades, como el Fondo Nacional del Ahorro, solo prestan a sus afiliados.' },
     { k:'gravamenes', lab:'Gravámenes o limitaciones del inmueble', tipo:'texto', grupo:'Operación', para:'*', ayuda:'Lo llena el lector con el certificado de tradición.' }
   ];
 

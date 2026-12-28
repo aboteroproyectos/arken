@@ -256,6 +256,9 @@ const Arko = (function(){
     valorInmueble:['valor del inmueble', '~inmueble', 'valor de la vivienda', '~precio', 'precio del inmueble', '~casa', '~apartamento', '~apto', '~vivienda', '~vale', '~cuesta', 'avaluo', 'valor comercial', 'valor de la casa', 'valor del apartamento'],
     montoSolicitado:['monto', 'monto solicitado', '~prestamo', '~pide', '~solicita', '~necesita', 'credito por', 'valor del credito', '~financiar', '~le presten', '~prestado', 'prestamo por', 'prestamo de'],
     plazoAnios:['plazo', 'anos de plazo'],
+    cuotaInicial:['cuota inicial', 'la inicial', 'de inicial', 'cuota de entrada', 'aporta de inicial'],
+    ciudadInmueble:['ciudad del inmueble', 'el inmueble queda en', 'queda en', 'ubicado en', 'esta ubicado en'],
+    afiliadoFondo:['afiliado', 'afiliada', 'afiliado al fna', 'afiliada al fna', 'afiliacion', 'cesantias en el fna'],
     esVIS:['vis', 'interes social', 'vivienda de interes social'],
     gravamenes:['gravamenes', 'gravamen', 'embargo', 'limitaciones'],
     /* Datos básicos del cliente (no van en el perfil). */
@@ -267,7 +270,10 @@ const Arko = (function(){
     nombre:['nombre', 'se llama', 'llamado', 'llamada', 'de nombre', 'a nombre de']
   };
   const BASICOS = ['telefono', 'correo', 'ciudad', 'documento', 'asesor', 'nombre'];
-  const TIPO_CAMPO = { telefono:'texto', correo:'texto', ciudad:'texto', documento:'texto', asesor:'texto', nombre:'texto' };
+  const TIPO_CAMPO = { telefono:'texto', correo:'texto', ciudad:'texto', documento:'texto', asesor:'texto', nombre:'texto', cuotaInicial:'dinero' };
+  /* Lo que se dice del codeudor o del cónyuge va a sus campos, no a los del titular. */
+  const DEL_CODEUDOR = { ingresoMensual:'ingresoCodeudor', cuotasActuales:'cuotasCodeudor', puntajeCredito:'puntajeCodeudor', reportesNegativos:'reportesNegativosCodeudor', saldoDeudas:'cuotasCodeudor' };
+  const SUJETO_CODEUDOR = /^(codeudor|codeudora|conyuge|esposa|esposo|pareja|companero|companera|fiador|fiadora)$/;
 
   /* Sinónimos → conceptos. Un concepto pesa más que una palabra suelta. */
   const CONCEPTOS = {
@@ -301,6 +307,7 @@ const Arko = (function(){
     DESHACER:['deshaz', 'deshacer', 'deshacelo', 'revierte', 'revertir', 'anula', 'anular', 'me equivoque', 'reversa', 'reversar', 'devuelve el cambio', 'echa para atras'],
     HISTORIAL:['historial', 'que hice', 'que hemos hecho', 'que has hecho', 'que registraste', 'actividad', 'bitacora', 'ultimos cambios', 'que paso hoy'],
     TASA:['tasa', 'tasas', 'interes', 'intereses', 'efectiva anual'],
+    IMPRIMIR:['imprime', 'imprimir', 'imprimelo', 'imprimela', 'pdf', 'descarga', 'descargar', 'descargame', 'bajar', 'exporta', 'exportar', 'exportame', 'excel', 'csv'],
     COMPARAR:['compara', 'comparar', 'comparacion', 'comparativo', 'versus', 'vs', 'frente a', 'diferencia entre'],
     ELIMINAR:['elimina', 'eliminar', 'eliminalo', 'eliminala', 'borra', 'borrar', 'borralo', 'borrala', 'suprime', 'quita', 'quitar'],
     SALUDO:['hola', 'buenas', 'buenos dias', 'buenas tardes', 'buenas noches', 'saludos', 'hey', 'que tal', 'buen dia', 'quiubo'],
@@ -480,7 +487,7 @@ const Arko = (function(){
     { id:'contar_clientes', e:['CONTAR CLIENTE', 'CONTAR CLIENTE tengo', 'CONTAR CLIENTE #ESTADO', 'CONTAR #ESTADO', 'CONTAR CLIENTE #TIPO', 'CONTAR CLIENTE VIABLE', 'CONTAR CLIENTE VIABLE #BANCO', 'CONTAR CLIENTE DOC FALTA', 'CONTAR CONCEPTO'] },
     { id:'registrar_dato', e:['REGISTRAR #CAMPO #DINERO', '#CAMPO #DINERO', '#CAMPO #NUM', 'REGISTRAR #CAMPO', '#CAMPO #FECHA', 'REGISTRAR #CAMPO #CLIENTE #DINERO', '#CLIENTE #CAMPO #DINERO', '#CAMPO #CLIENTE #DINERO',
       'REGISTRAR #CAMPO #TEXTO', '#CAMPO #PLAZO', '#DINERO #PLAZO', '#CAMPO #DINERO #PLAZO', 'REGISTRAR #PLAZO', '#CLIENTE QUIERE #PRODUCTO', 'QUIERE #PRODUCTO', 'REGISTRAR #PRODUCTO', 'CLIENTE QUIERE #PRODUCTO',
-      '#CLIENTE #CAMPO #FECHA', 'REGISTRAR #CAMPO #CORREO', 'REGISTRAR #CAMPO #TEL', '#CAMPO #TEL', '#CAMPO #CORREO', '#CAMPO #DOCID', 'QUIERE #PRODUCTO #DINERO', '#CAMPO #PCT'] },
+      '#CLIENTE #CAMPO #FECHA', '#EDAD', 'tiene #EDAD', '#CLIENTE tiene #EDAD', '#CAMPO #ANIO', 'REGISTRAR #CAMPO #CORREO', 'REGISTRAR #CAMPO #TEL', '#CAMPO #TEL', '#CAMPO #CORREO', '#CAMPO #DOCID', 'QUIERE #PRODUCTO #DINERO', '#CAMPO #PCT'] },
     { id:'cambiar_estado', e:['MARCAR #ESTADO', 'MARCAR #CLIENTE #ESTADO', 'REGISTRAR ESTADO #ESTADO', 'ESTADO #ESTADO', 'ESTADO #CLIENTE #ESTADO', '#CLIENTE ESTADO #ESTADO', 'MARCAR CLIENTE #ESTADO', '#CLIENTE #ESTADO',
       'REGISTRAR #CLIENTE #ESTADO', 'ya #ESTADO', 'credito #ESTADO', 'BANCO #ESTADO', 'le #ESTADO credito', '#BANCO #ESTADO credito'] },
     { id:'agregar_nota', e:['NOTA', 'REGISTRAR NOTA', 'NOTA #CLIENTE', 'NOTA que', 'REGISTRAR NOTA #CLIENTE', 'NOTA CLIENTE'] },
@@ -497,6 +504,10 @@ const Arko = (function(){
     { id:'emitir_concepto', e:['EMITIR CONCEPTO', 'EMITIR CONCEPTO #CLIENTE', 'EMITIR CONCEPTO #BANCO', 'EMITIR CONCEPTO #CLIENTE #BANCO', 'NUEVO CONCEPTO', 'CONCEPTO #CLIENTE #BANCO', 'EMITIR', 'EMITIR CONCEPTO pdf', 'EMITIR carta', 'EMITIR dictamen'] },
     { id:'tasa_banco', e:['TASA #BANCO', 'TASA #BANCO #PRODUCTO', 'TASA #PRODUCTO #BANCO', 'TASA #PRODUCTO', 'que TASA #BANCO', 'TASA BANCO', 'cual BANCO TASA', 'BANCO MEJOR TASA', 'MEJOR TASA', 'MEJOR TASA #PRODUCTO', 'COMPARAR TASA'] },
     { id:'eliminar_cliente', e:['ELIMINAR CLIENTE', 'ELIMINAR #CLIENTE', 'ELIMINAR CLIENTE #CLIENTE'] },
+    { id:'borrar_nota', e:['ELIMINAR NOTA', 'ELIMINAR NOTA #CLIENTE', 'ELIMINAR ultima NOTA', 'ELIMINAR ultima NOTA #CLIENTE'] },
+    { id:'actualizar_tasa', e:['TASA #BANCO #PCT', 'TASA #BANCO #NUM', 'REGISTRAR TASA #BANCO #PCT', 'REGISTRAR TASA #BANCO #NUM', 'TASA #PRODUCTO #BANCO #PCT', 'REGISTRAR TASA #PRODUCTO #BANCO #PCT', '#BANCO TASA #PCT'] },
+    { id:'parametros', e:['salario minimo', 'smmlv', 'tope vis', 'cual salario minimo', 'cuanto salario minimo'] },
+    { id:'imprimir', e:['IMPRIMIR CONCEPTO', 'IMPRIMIR CONCEPTO #CLIENTE', 'IMPRIMIR', 'IMPRIMIR CLIENTE', 'IMPRIMIR LISTA CLIENTE', 'IMPRIMIR SIMULAR', 'IMPRIMIR tabla', 'IMPRIMIR amortizacion'] },
     { id:'deshacer', e:['DESHACER', 'DESHACER ultimo', 'DESHACER cambio', 'DESHACER eso'] },
     { id:'historial', e:['HISTORIAL', 'VER HISTORIAL', 'HISTORIAL HOY', 'que REGISTRAR', 'HISTORIAL ARKO', 'que hiciste'] },
     { id:'respaldo', e:['RESPALDO', 'NUEVO RESPALDO', 'EMITIR RESPALDO', 'descarga RESPALDO', 'descargar RESPALDO', 'REGISTRAR RESPALDO', 'haz RESPALDO'] },
@@ -563,7 +574,7 @@ const Arko = (function(){
     F.forEach(f => { f.crudo = f.t; });
     const T = resolverNumeros(F);
     const usadas = {};
-    const E = { clientes:[], bancos:[], productos:[], tipos:[], estados:[], modulos:[], campos:[], dinero:[], numeros:[], plazos:[], porcentajes:[], fechas:[], telefonos:[], correos:[], documentos:[] };
+    const E = { clientes:[], bancos:[], productos:[], tipos:[], estados:[], modulos:[], campos:[], dinero:[], numeros:[], plazos:[], porcentajes:[], fechas:[], telefonos:[], correos:[], documentos:[], edades:[], anios:[] };
     const marcas = [];
     const marcar = (lista, m, marca, extra) => { lista.push(Object.assign({}, m, extra || {})); marcas.push({ ini:m.ini, fin:m.fin, marca }); for (let k = m.ini; k < m.fin; k++) usadas[k] = true; };
 
@@ -607,7 +618,13 @@ const Arko = (function(){
     T.forEach((t, i) => {
       if (usadas[i] || t.num === undefined) return;
       const sig = T[i + 1] && T[i + 1].t;
+      const prev = T[i - 1] && T[i - 1].t, prev2 = T[i - 2] && T[i - 2].t, sig2 = T[i + 2] && T[i + 2].t, sig3 = T[i + 3] && T[i + 3].t;
+      /* «tiene 45 años», «45 años de edad», «edad de 45 años»: es la edad, no el plazo. */
+      if ((sig === 'anos' || sig === 'ano') && (/^(tiene|edad|cumple|cumplio)$/.test(prev || '') || /^(edad|tiene)$/.test(prev2 || '') && prev === 'de' || (sig2 === 'de' && sig3 === 'edad'))){
+        marcar(E.edades, { ini:i, fin:i + 2 + (sig2 === 'de' && sig3 === 'edad' ? 2 : 0), v:t.num }, '#EDAD'); return; }
       if (sig === 'anos' || sig === 'ano'){ marcar(E.plazos, { ini:i, fin:i + 2, v:t.num, unidad:'anios' }, '#PLAZO'); return; }
+      /* Un año suelto («nació en 1980»): no es dinero. */
+      if (!t.dinero && !t.escala && t.num >= 1900 && t.num <= 2100 && Math.round(t.num) === t.num && /^(en|del|de|ano)$/.test(prev || '')){ marcar(E.anios, { ini:i, fin:i + 1, v:t.num }, '#ANIO'); return; }
       if (sig === 'meses' || sig === 'mes'){ marcar(E.plazos, { ini:i, fin:i + 2, v:t.num, unidad:'meses' }, '#PLAZO'); return; }
       const ant = T[i - 1] && T[i - 1].t, ant2 = T[i - 2] && T[i - 2].t;
       if (t.pct || (t.num <= 40 && !t.dinero && (ant === 'tasa' || ant2 === 'tasa' || (ant === 'al' && !t.escala)))){ marcar(E.porcentajes, { ini:i, fin:i + 1, v:t.num }, '#PCT'); return; }
@@ -656,6 +673,16 @@ const Arko = (function(){
     if (tiene('DOC') && tiene('FALTA')) sube('docs_faltantes', 0.1);
     if (tiene('ELIMINAR') && !tiene('CLIENTE') && !E.clientes.length) baja('eliminar_cliente', 0.3);
     if (canon[0] === 'NOTA' || /^\s*(nota|anota|apunta)\b/.test(s)) { sube('agregar_nota', 0.2); baja('ir_modulo', 0.2); }
+    if (tiene('ELIMINAR') && tiene('NOTA')) { sube('borrar_nota', 0.35); baja('agregar_nota', 0.5); baja('eliminar_cliente', 0.4); }
+    /* Un campo sí/no con su negación («no tiene reportes») es un dato, no una respuesta «no». */
+    const siNo = E.campos.some(c => ((Catalogo.campo(c.clave) || {}).tipo) === 'si/no');
+    if (siNo && !tiene('QUE_ES') && !tiene('COMO')) { sube('registrar_dato', 0.35); baja('negar', 0.5); baja('confirmar', 0.5); }
+    if (E.edades.length || E.anios.length && E.campos.some(c => c.clave === 'fechaNacimiento')) { sube('registrar_dato', 0.3); baja('simular', 0.3); }
+    if (E.campos.some(c => c.clave === 'cuotaInicial')) { baja('simular', 0.4); sube('registrar_dato', 0.2); }
+    if (E.bancos.length && tiene('TASA') && (E.porcentajes.length || E.numeros.some(n => n.v > 0 && n.v < 40)) && !tiene('SIMULAR') && !tiene('CUOTA')) { sube('actualizar_tasa', 0.35); baja('tasa_banco', 0.3); }
+    if (/\b(smmlv|salario minimo|minimo legal|tope vis|tope de vis|tope de la vis)\b/.test(s) && !/\d/.test(s)) { sube('parametros', 0.6); baja('registrar_dato', 0.5); baja('listar_clientes', 0.5); }
+    if (tiene('IMPRIMIR')) { sube('imprimir', 0.25); baja('ir_modulo', 0.3); baja('emitir_concepto', 0.15); baja('respaldo', tiene('RESPALDO') ? 0 : 0.2); }
+    if (tiene('IMPRIMIR') && tiene('RESPALDO')) { sube('respaldo', 0.3); baja('imprimir', 0.3); }
     if (E.modulos.length || ((tiene('IR') || tiene('ABRIR')) && Object.keys(MODULO_POR_CONCEPTO).some(tiene))) sube('ir_modulo', 0.1);
     if (E.clientes.length && E.modulos.length === 0 && (tiene('ABRIR') || tiene('VER')) && !tiene('DOC') && !tiene('CONCEPTO')) sube('abrir_cliente', 0.1);
   }
@@ -712,13 +739,25 @@ const Arko = (function(){
       .concat(E.documentos.map(x => ({ ini:x.ini, tipo:'docid', v:x.v })))
       .sort((a, b) => a.ini - b.ini);
     const usados = new Set();
-    const C = E.campos.slice().sort((a, b) => a.ini - b.ini);
+    let C = E.campos.slice().sort((a, b) => a.ini - b.ini).map(c => Object.assign({}, c));
+    /* «el codeudor gana 3 millones», «la esposa tiene cuotas de 800 mil»: el sujeto cambia el campo. */
+    const sujetos = T.map((t, i) => SUJETO_CODEUDOR.test(t.t) ? i : -1).filter(i => i >= 0);
+    if (sujetos.length){
+      C.forEach(c => {
+        if (!DEL_CODEUDOR[c.clave]) return;
+        const j = sujetos.filter(x => x < c.ini).pop();
+        // El sujeto vale hasta que aparezca otro campo del titular o «el titular / él / ella».
+        if (j !== undefined && c.ini - j <= 5 && !T.slice(j + 1, c.ini).some(t => /^(titular|cliente|el|ella)$/.test(t.t) && t.t !== 'el')) c.clave = DEL_CODEUDOR[c.clave];
+      });
+      // El sujeto solo («codeudor») ya no es un campo si a continuación viene uno de los suyos.
+      C = C.filter(c => !(c.clave === 'ingresoCodeudor' && C.some(o => o !== c && o.ini > c.ini && o.ini - c.fin <= 3 && /Codeudor$/.test(o.clave))));
+    }
     const tipoDe = k => TIPO_CAMPO[k] || (Catalogo.campo(k) || {}).tipo || 'texto';
     C.forEach((c, n) => {
       const hasta = C[n + 1] ? C[n + 1].ini : Infinity;
       const tipo = tipoDe(c.clave);
       const acepta = v => {
-        if (tipo === 'dinero') return v.tipo === 'dinero' || v.tipo === 'numero' && v.v >= 100;
+        if (tipo === 'dinero') return v.tipo === 'dinero' || v.tipo === 'numero' && v.v >= 100 || v.tipo === 'pct' && c.clave === 'montoSolicitado';
         if (tipo === 'numero') return v.tipo === 'numero' || v.tipo === 'dinero' && c.clave !== 'plazoAnios';
         if (tipo === 'fecha') return v.tipo === 'fecha';
         if (c.clave === 'telefono') return v.tipo === 'tel' || v.tipo === 'numero' || v.tipo === 'dinero';
@@ -734,9 +773,11 @@ const Arko = (function(){
         let valor = v.v;
         if (c.clave === 'documento' && v.tipo !== 'docid'){ const f = T[v.ini]; valor = (f && (f.crudo || f.t)) || String(v.v); }
         if (c.clave === 'telefono') valor = String(v.v);
+        if (v.tipo === 'pct') { out.push({ k:c.clave, valor:null, pctDelValor:v.v, campo:c }); return; }
         out.push({ k:c.clave, valor, campo:c });
         return;
       }
+      if (tipo === 'fecha' && E.anios.length){ out.push({ k:c.clave, valor:null, soloAnio:E.anios[0].v, campo:c }); return; }
       if (tipo === 'si/no'){
         const tramo = T.slice(c.fin, Math.min(hasta, c.fin + 4)).map(t => t.t);
         const antes = T.slice(Math.max(0, c.ini - 3), c.ini).map(t => t.t);
@@ -768,7 +809,8 @@ const Arko = (function(){
     if (!out.some(d => d.k === 'telefono') && E.telefonos.length) out.push({ k:'telefono', valor:E.telefonos[0].v, campo:null });
     if (!out.some(d => d.k === 'correo') && E.correos.length) out.push({ k:'correo', valor:E.correos[0].v, campo:null });
     if (!out.some(d => d.k === 'documento') && E.documentos.length) out.push({ k:'documento', valor:E.documentos[0].v, campo:null });
-    // «Reportado en centrales» sin campo: sí/no.
+    // La edad no es un campo: ARKO pide la fecha de nacimiento.
+    if (E.edades.length) out.push({ k:'edad', valor:E.edades[0].v, campo:null });
     return out;
   }
 

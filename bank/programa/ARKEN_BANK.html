@@ -1987,9 +1987,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 /* ══════════════════════════════════════════════════════════════════════════
    UTIL — convenciones de ARKEN (las mismas de ARKEN CONTROL y ARKEN ANALYTICA),
    que comparten el programa y las pruebas en Node. Nada aquí toca la pantalla.
-   Convención numérica: punto decimal y coma de miles (1,234,567.890);
-   precios de insumo con 3 decimales; totales en pesos enteros; «$» seguido de
-   un espacio no separable. Fechas dd/mm/aaaa y sellos dd/mm/aaaa hh:mm.
+   Convención numérica de Colombia, la que esperan el cliente y el banco:
+   punto de miles y coma decimal ($ 1.234.567 y 25,7 %); totales en pesos
+   enteros; «$» seguido de un espacio. Fechas dd/mm/aaaa y sellos dd/mm/aaaa hh:mm.
    ══════════════════════════════════════════════════════════════════════════ */
 const Util = (function(){
 
@@ -2008,13 +2008,19 @@ const Util = (function(){
   function redondear(n){ return redondearDec(n, 0); }
   function igualDinero(a, b){ return Math.abs(Number(a||0) - Number(b||0)) < TOL; }
 
-  const fmtEntero = new Intl.NumberFormat('en-US', { maximumFractionDigits:0 });
-  const fmt3 = new Intl.NumberFormat('en-US', { minimumFractionDigits:3, maximumFractionDigits:3 });
-  const fmtQ = new Intl.NumberFormat('en-US', { maximumFractionDigits:4 });
-  function money(n){ return '$ ' + fmtEntero.format(redondear(n)); }
-  function money3(n){ return '$ ' + fmt3.format(redondearDec(n, DEC_INSUMO)); }
-  function cant(n){ return fmtQ.format(redondearDec(n, 4)); }
-  function pct(n, d){ return (Number(n)||0).toFixed(d === undefined ? 1 : d) + ' %'; }
+  /* Se agrupa a mano (y no con Intl en es-CO) porque Intl no agrupa los números de
+     cuatro cifras en español («1234») y porque así sale igual en todos los navegadores. */
+  function agrupar(entero){ return String(entero).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+  function numero(n, d){
+    const x = Number(n); if (!isFinite(x)) return '—';
+    const t = Math.abs(x).toFixed(d || 0).split('.');
+    return (x < 0 && /[1-9]/.test(t.join('')) ? '-' : '') + agrupar(t[0]) + (t[1] ? ',' + t[1] : '');
+  }
+  function money(n){ return '$ ' + numero(redondear(n), 0); }
+  function money3(n){ return '$ ' + numero(redondearDec(n, DEC_INSUMO), 3); }
+  function cant(n){ const x = redondearDec(n, 4), dec = String(x).split('.')[1]; return numero(x, dec ? dec.length : 0); }
+  /** Porcentaje con coma decimal; «—» si no se puede calcular (por ejemplo, con ingreso cero). */
+  function pct(n, d){ const x = Number(n); return isFinite(x) ? numero(x, d === undefined ? 1 : d) + ' %' : '—'; }
 
   /** Lo que venga de un usuario, de un Excel o (en la Fase 2) de un sobre,
       se escapa antes de pintarse. Nunca se inserta HTML ajeno. */
@@ -2099,7 +2105,7 @@ const Util = (function(){
   /** Copia profunda de datos planos (lo que se guarda en IndexedDB). */
   function copia(o){ return o === undefined ? undefined : JSON.parse(JSON.stringify(o)); }
 
-  return { TOL, DEC_INSUMO, MESES, redondear, redondearDec, igualDinero, money, money3, cant, pct, esc,
+  return { TOL, DEC_INSUMO, MESES, redondear, redondearDec, igualDinero, numero, money, money3, cant, pct, esc,
     normaliza, uid, fechaDe, isoDe, hoyISO, fmtFecha, fmtFechaLarga, fmtSello, selloArchivo,
     razonSocialArchivo, codigoArchivo,
     enlaceSeguro, pesoLegible, copia };
@@ -2349,6 +2355,9 @@ const Catalogo = (function(){
     { k:'ingresoMensual', lab:'Ingreso mensual demostrable', tipo:'dinero', grupo:'Ingresos y deudas', para:'natural', ayuda:'Salario, mesada, promedio de honorarios o rentas, según el tipo de cliente.' },
     { k:'ingresosVariables', lab:'Ingresos variables mensuales (promedio)', tipo:'dinero', grupo:'Ingresos y deudas', para:'natural', ayuda:'Comisiones, horas extra o bonificaciones que se repiten.' },
     { k:'ingresoCodeudor', lab:'Ingreso del codeudor o cónyuge', tipo:'dinero', grupo:'Ingresos y deudas', para:'natural', ayuda:'Se suma para la capacidad de pago (ingreso familiar).' },
+    { k:'cuotasCodeudor', lab:'Cuotas de deudas actuales del codeudor (mensual)', tipo:'dinero', grupo:'Ingresos y deudas', para:'natural', ayuda:'Se descuentan del ingreso familiar al medir el endeudamiento.' },
+    { k:'puntajeCodeudor', lab:'Puntaje del codeudor en centrales de riesgo', tipo:'numero', grupo:'Ingresos y deudas', para:'natural', ayuda:'El banco estudia al codeudor igual que al titular.' },
+    { k:'reportesNegativosCodeudor', lab:'Reportes negativos vigentes del codeudor', tipo:'si/no', grupo:'Ingresos y deudas', para:'natural' },
     { k:'cuotasActuales', lab:'Cuotas de deudas actuales (mensual)', tipo:'dinero', grupo:'Ingresos y deudas', para:'*', ayuda:'Suma de las cuotas de créditos, tarjetas y leasing vigentes.' },
     { k:'saldoDeudas', lab:'Saldo total de deudas', tipo:'dinero', grupo:'Ingresos y deudas', para:'*' },
     { k:'puntajeCredito', lab:'Puntaje en centrales de riesgo', tipo:'numero', grupo:'Ingresos y deudas', para:'*', ayuda:'De 150 a 950 (DataCrédito).' },
@@ -2388,7 +2397,10 @@ const Catalogo = (function(){
     { k:'valorInmueble', lab:'Valor del inmueble (o del activo)', tipo:'dinero', grupo:'Operación', para:'*', ayuda:'Precio de la promesa o avalúo. Si es VIS se marca abajo.' },
     { k:'montoSolicitado', lab:'Monto solicitado', tipo:'dinero', grupo:'Operación', para:'*' },
     { k:'plazoAnios', lab:'Plazo solicitado (años)', tipo:'numero', grupo:'Operación', para:'*' },
-    { k:'esVIS', lab:'Vivienda de interés social (VIS)', tipo:'si/no', grupo:'Operación', para:'natural' },
+    { k:'ciudadInmueble', lab:'Ciudad o municipio del inmueble', tipo:'texto', grupo:'Operación', para:'*', ayuda:'Define el tope VIS: 150 SMMLV en Bogotá, Medellín, Cali, Barranquilla, Cartagena, Bucaramanga y Cúcuta; 135 SMMLV en el resto.' },
+    { k:'topeVISEspecial', lab:'Tope VIS especial de 150 SMMLV', tipo:'si/no', grupo:'Operación', para:'natural', ayuda:'Márquelo si el municipio hace parte de la aglomeración de una de esas ciudades. Vacío: se decide por la ciudad.' },
+    { k:'esVIS', lab:'Vivienda de interés social (VIS)', tipo:'si/no', grupo:'Operación', para:'natural', ayuda:'Vacío: se decide por el valor del inmueble frente al tope VIS.' },
+    { k:'afiliadoFondo', lab:'Afiliado al fondo o banco que lo exige (FNA: cesantías o AVC)', tipo:'si/no', grupo:'Operación', para:'natural', ayuda:'Algunas entidades, como el Fondo Nacional del Ahorro, solo prestan a sus afiliados.' },
     { k:'gravamenes', lab:'Gravámenes o limitaciones del inmueble', tipo:'texto', grupo:'Operación', para:'*', ayuda:'Lo llena el lector con el certificado de tradición.' }
   ];
 
@@ -2431,14 +2443,60 @@ const Catalogo = (function(){
 const Bancos = (function(){
 
   /* Parámetros generales (Administración › Parámetros). */
+  /* Salario mínimo por año, para que cada concepto use el de su año y para avisar
+     cuando el registrado quedó viejo. 2027: valor acordado en la Comisión de
+     Concertación (diciembre de 2026); rige cuando salga el decreto. */
+  const SMMLV_POR_ANIO = {
+    2025:{ valor:1423500, norma:'Decreto 1572 de 2024' },
+    2026:{ valor:1750905, norma:'Decreto 1469 de 2025' },
+    2027:{ valor:1927746, norma:'Acuerdo de concertación de diciembre de 2026 (pendiente del decreto)', provisional:true }
+  };
+  /* Ciudades con tope VIS especial de 150 SMMLV (Ley 2294 de 2023, art. 293, y
+     Decreto 1077 de 2015). Los municipios de sus aglomeraciones también aplican:
+     el analista los marca en la ficha («Tope VIS especial»). */
+  const CIUDADES_VIS_ESPECIAL = ['bogota', 'medellin', 'cali', 'barranquilla', 'cartagena', 'bucaramanga', 'cucuta'];
+
   const PARAMETROS = {
-    smmlv:1423500, anioSmmlv:2025,
-    topeVISsmmlv:150, topeVIPsmmlv:90,
+    smmlv:1750905, anioSmmlv:2026,
+    topeVISsmmlv:135, topeVISEspecialSmmlv:150, topeVIPsmmlv:90,
     cuotaIngresoLey546:30, finVISLey546:80, finNoVISLey546:70,
     plazoMinVivienda:5, plazoMaxVivienda:30,
     diasVigenciaPorDefecto:30,
-    toleranciaIngresos:10
+    toleranciaIngresos:10,
+    pctIngresosVariables:70
   };
+  /* Los valores de partida de versiones anteriores: si el usuario nunca los cambió,
+     se pasan solos a los nuevos (ver migrarParametros). */
+  const PARAMETROS_ANTERIORES = [{ smmlv:1423500, anioSmmlv:2025, topeVISsmmlv:150 }];
+
+  /** Pasa a los valores de partida vigentes los parámetros que siguen con los de una versión anterior. */
+  function migrarParametros(guardados){
+    const g = Object.assign({}, guardados || {});
+    PARAMETROS_ANTERIORES.forEach(viejo => {
+      if (Number(g.smmlv) === viejo.smmlv && Number(g.anioSmmlv) === viejo.anioSmmlv){ g.smmlv = PARAMETROS.smmlv; g.anioSmmlv = PARAMETROS.anioSmmlv; }
+      if (Number(g.topeVISsmmlv) === viejo.topeVISsmmlv && g.topeVISEspecialSmmlv === undefined){ g.topeVISsmmlv = PARAMETROS.topeVISsmmlv; g.topeVISEspecialSmmlv = PARAMETROS.topeVISEspecialSmmlv; }
+    });
+    return Object.assign({}, PARAMETROS, g);
+  }
+  /** ¿El SMMLV registrado es de un año anterior al de la fecha? Devuelve el aviso, o null. */
+  function avisoSmmlv(P, hoy){
+    const anio = Number(String(hoy || '').slice(0, 4)) || new Date().getFullYear();
+    if (!P || Number(P.anioSmmlv) >= anio) return null;
+    const nuevo = SMMLV_POR_ANIO[anio];
+    return { anio, registrado:Number(P.anioSmmlv), nuevo:nuevo || null,
+      texto:'El salario mínimo registrado es el de ' + P.anioSmmlv + ' (' + Util.money(P.smmlv) + ')' +
+        (nuevo ? '; el de ' + anio + ' es ' + Util.money(nuevo.valor) + (nuevo.provisional ? ' (acordado, pendiente del decreto)' : '') : '') +
+        '. Actualícelo en Configuración › Parámetros: cambia el ingreso mínimo y el tope VIS.' };
+  }
+  /** ¿El inmueble está en una ciudad con tope VIS especial? Por la ciudad, o porque el analista lo marcó. */
+  function visEspecial(pf){
+    if (!pf) return false;
+    if (pf.topeVISEspecial === true || pf.topeVISEspecial === false) return pf.topeVISEspecial;
+    const c = Util.normaliza(pf.ciudadInmueble || '').replace(/[^a-z ]/g, ' ').trim();
+    return !!c && CIUDADES_VIS_ESPECIAL.some(x => c === x || c.split(/\s+/)[0] === x);
+  }
+  /** Tope VIS en pesos para el perfil del cliente. */
+  function topeVIS(P, pf){ return (visEspecial(pf) ? (Number(P.topeVISEspecialSmmlv) || 150) : Number(P.topeVISsmmlv)) * Number(P.smmlv); }
 
   /* Condiciones por tipo de crédito: los valores de partida que cada banco ajusta.
      Porcentajes en %; plazos en años salvo plazoMaxMeses. */
@@ -2448,7 +2506,7 @@ const Bancos = (function(){
     compra_cartera:{ tasaEA:12.0, finVIS:80, finNoVIS:70, plazoMin:5, plazoMax:20, cuotaIngresoMax:30, endeudamientoMax:50, ingresoMinSmmlv:2, puntajeMin:680, edadMaxFinal:75, antiguedadMinMeses:6, antiguedadIndepMeses:24, seguroMensualPct:0.06 },
     lote:          { tasaEA:15.0, finVIS:60, finNoVIS:60, plazoMin:3, plazoMax:15, cuotaIngresoMax:30, endeudamientoMax:50, ingresoMinSmmlv:3, puntajeMin:700, edadMaxFinal:75, antiguedadMinMeses:12, antiguedadIndepMeses:24, seguroMensualPct:0.05 },
     remodelacion:  { tasaEA:17.0, finVIS:50, finNoVIS:50, plazoMin:1, plazoMax:10, cuotaIngresoMax:35, endeudamientoMax:50, ingresoMinSmmlv:2, puntajeMin:650, edadMaxFinal:75, antiguedadMinMeses:6, antiguedadIndepMeses:24, seguroMensualPct:0.05 },
-    libre_garantia:{ tasaEA:16.0, finVIS:50, finNoVIS:50, plazoMin:2, plazoMax:15, cuotaIngresoMax:40, endeudamientoMax:55, ingresoMinSmmlv:3, puntajeMin:680, edadMaxFinal:75, antiguedadMinMeses:12, antiguedadIndepMeses:24, seguroMensualPct:0.06,
+    libre_garantia:{ tasaEA:16.0, finGarantia:50, plazoMin:2, plazoMax:15, cuotaIngresoMax:40, endeudamientoMax:55, ingresoMinSmmlv:3, puntajeMin:680, edadMaxFinal:75, antiguedadMinMeses:12, antiguedadIndepMeses:24, seguroMensualPct:0.06,
                     razonCorrienteMin:1.0, endeudamientoEmpresaMax:70, coberturaInteresesMin:1.5, dscrMin:1.2, aniosMin:2 },
     constructor:   { tasaEA:15.5, finCostoMax:70, preventasMin:60, aporteMin:30, plazoMaxMeses:36, margenMin:15, coberturaVentasMin:1.3, razonCorrienteMin:1.0, endeudamientoEmpresaMax:70, aniosMin:3, proyectosMin:2, puntajeMin:650 },
     leasing_inmob: { tasaEA:14.5, finActivo:80, plazoMin:3, plazoMax:15, razonCorrienteMin:1.0, endeudamientoEmpresaMax:70, coberturaInteresesMin:1.5, dscrMin:1.2, aniosMin:2, puntajeMin:650, opcionCompraPct:10 },
@@ -2457,7 +2515,8 @@ const Bancos = (function(){
 
   /* Nombre de cada condición, para la pantalla y el concepto. */
   const ETIQUETAS = {
-    tasaEA:['Tasa de referencia', '% E.A.'], finVIS:['Financiación máxima VIS', '% del valor'], finNoVIS:['Financiación máxima No VIS', '% del valor'],
+    tasaEA:['Tasa de referencia', '% E.A.'], finVIS:['Financiación máxima VIS', '% del valor'], finNoVIS:['Financiación máxima No VIS', '% del valor'], finGarantia:['Financiación máxima sobre la garantía', '% del valor'],
+    exigeAfiliacion:['Exige afiliación previa (cesantías o ahorro)', 'sí / no'],
     plazoMin:['Plazo mínimo', 'años'], plazoMax:['Plazo máximo', 'años'], cuotaIngresoMax:['Cuota / ingreso máxima', '%'],
     endeudamientoMax:['Endeudamiento total máximo', '% del ingreso'], ingresoMinSmmlv:['Ingreso mínimo', 'SMMLV'], puntajeMin:['Puntaje mínimo en centrales', 'puntos'],
     edadMaxFinal:['Edad máxima al terminar', 'años'], antiguedadMinMeses:['Antigüedad laboral mínima (empleado)', 'meses'],
@@ -2486,8 +2545,9 @@ const Bancos = (function(){
     { id:'cajasocial', nombre:'Banco Caja Social', ofrece:['hipotecario','leasing_hab','compra_cartera','lote','remodelacion','constructor'],
       ajustes:{ hipotecario:{ tasaEA:12.8, ingresoMinSmmlv:1, puntajeMin:620 }, constructor:{ preventasMin:60, finCostoMax:65 } } },
     { id:'fna', nombre:'Fondo Nacional del Ahorro', ofrece:['hipotecario','leasing_hab','compra_cartera','lote','remodelacion'],
-      ajustes:{ hipotecario:{ tasaEA:11.5, ingresoMinSmmlv:1, puntajeMin:600, plazoMax:30, notas:'Exige afiliación por cesantías o Ahorro Voluntario Contractual (AVC).' },
-        leasing_hab:{ tasaEA:11.8, ingresoMinSmmlv:1, puntajeMin:600 } } },
+      ajustes:{ hipotecario:{ tasaEA:11.5, ingresoMinSmmlv:1, puntajeMin:600, plazoMax:30, exigeAfiliacion:true, notas:'Exige afiliación por cesantías o Ahorro Voluntario Contractual (AVC).' },
+        leasing_hab:{ tasaEA:11.8, ingresoMinSmmlv:1, puntajeMin:600, exigeAfiliacion:true, notas:'Exige afiliación por cesantías o Ahorro Voluntario Contractual (AVC).' },
+        compra_cartera:{ exigeAfiliacion:true }, lote:{ exigeAfiliacion:true }, remodelacion:{ exigeAfiliacion:true } } },
     { id:'avvillas', nombre:'Banco AV Villas', ofrece:['hipotecario','leasing_hab','compra_cartera','libre_garantia','capital_trabajo'],
       ajustes:{ hipotecario:{ tasaEA:12.7 } } },
     { id:'occidente', nombre:'Banco de Occidente', ofrece:['hipotecario','leasing_hab','compra_cartera','leasing_inmob','capital_trabajo','constructor'],
@@ -2501,7 +2561,7 @@ const Bancos = (function(){
   /** Los bancos de partida, listos para guardar: cada uno con sus condiciones completas. */
   function iniciales(fecha){
     return BANCOS.map((b, i) => ({
-      id:'bco_' + b.id, nombre:b.nombre, orden:i + 1, activo:true, contacto:'', notas:'', actualizado:fecha || null, referencia:true,
+      id:'bco_' + b.id, nombre:b.nombre, orden:i + 1, activo:true, contacto:'', notas:'', actualizado:null, referencia:true,
       productos:Object.keys(BASE).reduce((o, p) => {
         o[p] = Object.assign({ ofrece:b.ofrece.indexOf(p) >= 0, notas:'' }, BASE[p], (b.ajustes || {})[p] || {});
         return o;
@@ -2510,13 +2570,17 @@ const Bancos = (function(){
   }
   /** Condiciones de un banco para un crédito, completadas con la base si falta algo. */
   function condiciones(banco, prod){
-    const c = (banco && banco.productos && banco.productos[prod]) || {};
+    const c = Object.assign({}, (banco && banco.productos && banco.productos[prod]) || {});
+    /* Versiones anteriores guardaban el tope de libre inversión como «finNoVIS». */
+    if (prod === 'libre_garantia' && c.finGarantia === undefined && c.finNoVIS !== undefined) c.finGarantia = c.finNoVIS;
+    /* El FNA guardado antes de esta versión no traía la marca de afiliación. */
+    if (banco && banco.id === 'bco_fna' && c.exigeAfiliacion === undefined) c.exigeAfiliacion = true;
     return Object.assign({ ofrece:false }, BASE[prod] || {}, c);
   }
   function ofrece(banco, prod){ return !!(banco && banco.activo !== false && condiciones(banco, prod).ofrece); }
   function camposDe(prod){ return Object.keys(BASE[prod] || {}); }
 
-  return { PARAMETROS, BASE, ETIQUETAS, iniciales, condiciones, ofrece, camposDe };
+  return { PARAMETROS, SMMLV_POR_ANIO, CIUDADES_VIS_ESPECIAL, BASE, ETIQUETAS, iniciales, condiciones, ofrece, camposDe, migrarParametros, avisoSmmlv, visEspecial, topeVIS };
 })();
 
 /* ─── fuente/nucleo/30-lector.js ─── */
@@ -2958,6 +3022,8 @@ const Motor = (function(){
       else crit(L, 'documentos', 'Documentos obligatorios', 'ok', d.cargados + ' de ' + d.requeridos, 'Todos', 'Están cargados todos los documentos obligatorios.');
       if (d.vencidos.length) crit(L, 'vigencia', 'Vigencia de los documentos', 'warn', d.vencidos.length + ' vencido(s)', 'Dentro de su vigencia',
         'Hay que actualizar: ' + d.vencidos.join('; ') + '.');
+      if (d.sinFecha && d.sinFecha.length) crit(L, 'sinFecha', 'Fecha de expedición de los documentos', 'falta', d.sinFecha.length + ' sin fecha', 'Dentro de su vigencia',
+        'No se sabe si están vigentes: ' + d.sinFecha.join('; ') + '. Escriba la fecha de expedición en Documentos.');
       if (d.sinLeer && d.sinLeer.length) crit(L, 'lectura', 'Lectura de documentos', 'info', d.sinLeer.length + ' sin leer', '', 'No se han leído: ' + d.sinLeer.join('; ') + '.');
     }
     ((ctx && ctx.alertas) || []).forEach((a, i) => crit(L, 'coherencia' + i, a.titulo, a.grave ? 'bad' : 'warn', a.valor || '', a.limite || '', a.detalle, !!a.grave));
@@ -2973,22 +3039,53 @@ const Motor = (function(){
   }
 
   /* ═════ Persona natural (vivienda, consumo y leasing) ═════ */
+  /** Cifras que tienen que ser mayores que cero para poder evaluar: con un monto, un plazo o un valor en cero o negativo no hay cálculo posible. */
+  function exigirPositivo(faltan, v, nombre){ if (v !== null && !(v > 0)) faltan.push(nombre + ' (debe ser mayor que cero)'); }
+  /** Opción de compra del leasing: el saldo que queda al final y se paga si el cliente compra. Baja la cuota mensual. */
+  function residualLeasing(prod, c, valor){
+    const opc = Number(c.opcionCompraPct) || 0;
+    return (prod.id === 'leasing_hab' || prod.id === 'leasing_inmob') && opc > 0 && valor > 0 ? valor * opc / 100 : 0;
+  }
+  /** Cuota con un saldo final (la opción de compra): el valor presente del saldo no se amortiza en las cuotas. */
+  function cuotaConResidual(monto, im, n, residual){
+    if (!(n > 0)) return Infinity;
+    const r = Math.min(residual || 0, monto);
+    return cuota(monto - r * Math.pow(1 + im, -n), im, n);
+  }
+  function criterioSmmlv(L, P, hoy){
+    const a = Bancos.avisoSmmlv(P, hoy);
+    if (a) crit(L, 'smmlv', 'Salario mínimo de los parámetros', 'warn', 'SMMLV ' + a.registrado, 'SMMLV ' + a.anio, a.texto);
+  }
+
   function evaluarNatural(cliente, prod, c, P, ctx){
     const pf = cliente.perfil || {}, L = nuevo(), faltan = [], rec = [];
     const hoy = (ctx && ctx.hoy) || Util.hoyISO();
-    const ingresoTitular = num(pf.ingresoMensual), variables = num(pf.ingresosVariables) || 0, codeudor = num(pf.ingresoCodeudor) || 0;
+    const ingresoDeclarado = num(pf.ingresoMensual), variablesDecl = num(pf.ingresosVariables) || 0, codeudor = num(pf.ingresoCodeudor) || 0;
     const valor = num(pf.valorInmueble), monto = num(pf.montoSolicitado), plazo = num(pf.plazoAnios);
-    const cuotasAct = num(pf.cuotasActuales) || 0;
-    if (ingresoTitular === null) faltan.push('Ingreso mensual demostrable');
+    const cuotasAct = (num(pf.cuotasActuales) || 0) + (codeudor ? num(pf.cuotasCodeudor) || 0 : 0);
+    if (ingresoDeclarado === null) faltan.push('Ingreso mensual demostrable');
     if (prod.inmueble && valor === null) faltan.push(prod.id === 'remodelacion' ? 'Valor del inmueble a remodelar' : 'Valor del inmueble');
     if (monto === null) faltan.push('Monto solicitado');
     if (plazo === null) faltan.push('Plazo solicitado');
+    exigirPositivo(faltan, monto, 'Monto solicitado'); exigirPositivo(faltan, plazo, 'Plazo solicitado');
+    if (prod.inmueble) exigirPositivo(faltan, valor, 'Valor del inmueble');
+    if (ingresoDeclarado !== null && ingresoDeclarado < 0) faltan.push('Ingreso mensual (no puede ser negativo)');
+
+    /* El ingreso que el banco reconoce: si los documentos soportan menos de lo
+       declarado (más allá de la tolerancia), se usa lo soportado. */
+    const sop = ctx && ctx.ingresoSoportado;
+    const tol = (Number(P.toleranciaIngresos) || 10) / 100;
+    const usaSoportado = !!(sop && ingresoDeclarado !== null && sop.valor > 0 && sop.valor < ingresoDeclarado * (1 - tol));
+    const ingresoTitular = usaSoportado ? sop.valor : ingresoDeclarado;
+    const pctVar = P.pctIngresosVariables === undefined ? 100 : Number(P.pctIngresosVariables);
+    const variables = variablesDecl * pctVar / 100;
     const ingresos = (ingresoTitular || 0) + variables + codeudor;
 
     /* Límites del banco, con los topes de la ley donde aplican. */
     const smmlv = P.smmlv;
-    const esVIS = pf.esVIS === true || (pf.esVIS !== false && valor !== null && valor <= P.topeVISsmmlv * smmlv && Catalogo.producto(prod.id).clase === 'vivienda');
-    let finMax = Number(esVIS ? c.finVIS : c.finNoVIS);
+    const tope = Bancos.topeVIS(P, pf);
+    const esVIS = Catalogo.producto(prod.id).clase === 'vivienda' && (pf.esVIS === true || (pf.esVIS !== false && valor !== null && valor <= tope));
+    let finMax = prod.id === 'libre_garantia' ? Number(c.finGarantia) : Number(esVIS ? c.finVIS : c.finNoVIS);
     if (!isFinite(finMax)) finMax = Number(c.finActivo) || 70;
     if (LEY546_FIN.indexOf(prod.id) >= 0) finMax = Math.min(finMax, esVIS ? P.finVISLey546 : P.finNoVISLey546);
     let cuotaIngMax = Number(c.cuotaIngresoMax) || 40;
@@ -2998,36 +3095,62 @@ const Motor = (function(){
     const edadMax = Number(c.edadMaxFinal) || 75;
 
     const edad = aniosEntre(pf.fechaNacimiento, hoy);
-    let plazoAplicable = plazo === null ? plazoMaxB : Math.min(plazo, plazoMaxB);
+    const plazoEf = plazo === null ? plazoMaxB : Math.min(plazo, plazoMaxB);
+    let plazoAplicable = plazoEf;
     if (edad !== null) plazoAplicable = Math.min(plazoAplicable, edadMax - edad);
-    plazoAplicable = Math.max(0, Math.floor(plazoAplicable));
+    plazoAplicable = Math.max(0, Math.floor(plazoAplicable * 12) / 12);
 
     if (faltan.length) return { faltan, criterios:L, cifras:{ ingresos }, recomendaciones:rec };
 
     const im = tasaMensual(c.tasaEA), seg = (Number(c.seguroMensualPct) || 0) / 100;
-    const nSol = Math.round(Math.min(plazo, plazoMaxB) * 12), nApl = plazoAplicable * 12;
-    const cuotaSol = nApl > 0 ? cuota(monto, im, nApl) + monto * seg : Infinity;
+    const residual = residualLeasing(prod, c, valor);
+    const nSol = Math.round(plazoEf * 12);
+    /* Si la edad no deja ni el plazo mínimo del banco, no hay monto posible; la cuota se muestra con el plazo pedido, como referencia. */
+    const cabePlazo = plazoAplicable >= plazoMinB;
+    const nApl = cabePlazo ? Math.round(plazoAplicable * 12) : 0;
+    const nCuota = nApl || nSol;
+    const vn = Math.pow(1 + im, -nCuota);
+    const cuotaDe = m => cuotaConResidual(m, im, nCuota, residual) + m * seg;
+    const cuotaSol = cuotaDe(monto);
     const cuotaMaxNorma = ingresos * cuotaIngMax / 100;
     const cuotaMaxEnd = ingresos * endeudMax / 100 - cuotasAct;
     const cuotaDisp = Math.max(0, Math.min(cuotaMaxNorma, cuotaMaxEnd));
-    const fa = nApl > 0 ? cuota(1, im, nApl) : Infinity;
-    const montoCap = nApl > 0 ? cuotaDisp / (fa + seg) : 0;
+    const fa = cuota(1, im, nCuota);
+    const montoCap = nApl > 0 ? (cuotaDisp + residual * vn * fa) / (fa + seg) : 0;
     const montoGar = prod.inmueble ? valor * finMax / 100 : Infinity;
     const montoMax = aCentenaMil(Math.min(montoCap, montoGar));
     const montoAprob = Math.min(monto, montoMax);
-    const cuotaAprob = nApl > 0 ? cuota(montoAprob, im, nApl) + montoAprob * seg : 0;
+    const cuotaAprob = montoAprob > 0 ? cuotaDe(montoAprob) : 0;
 
-    /* 1. Ingreso mínimo */
+    /* 0. Parámetros del año */
+    criterioSmmlv(L, P, hoy);
+    /* 1. Ingreso mínimo e ingreso soportado */
     const ingMin = (Number(c.ingresoMinSmmlv) || 0) * smmlv;
-    if (ingresos >= ingMin) crit(L, 'ingresoMin', 'Ingreso mínimo', 'ok', Util.money(ingresos), '≥ ' + Util.money(ingMin) + ' (' + c.ingresoMinSmmlv + ' SMMLV)', 'Ingreso familiar considerado: titular ' + Util.money(ingresoTitular) + (variables ? ', variables ' + Util.money(variables) : '') + (codeudor ? ', codeudor ' + Util.money(codeudor) : '') + '.');
+    const compIng = 'titular ' + Util.money(ingresoTitular) + (variables ? ', variables ' + Util.money(variables) + (pctVar !== 100 ? ' (' + Util.pct(pctVar, 0) + ' de ' + Util.money(variablesDecl) + ')' : '') : '') + (codeudor ? ', codeudor ' + Util.money(codeudor) : '');
+    if (ingresos >= ingMin && ingresos > 0) crit(L, 'ingresoMin', 'Ingreso mínimo', 'ok', Util.money(ingresos), '≥ ' + Util.money(ingMin) + ' (' + c.ingresoMinSmmlv + ' SMMLV)', 'Ingreso familiar considerado: ' + compIng + '.');
     else crit(L, 'ingresoMin', 'Ingreso mínimo', 'bad', Util.money(ingresos), '≥ ' + Util.money(ingMin) + ' (' + c.ingresoMinSmmlv + ' SMMLV)', 'El ingreso familiar no alcanza el mínimo del banco. Un codeudor con ingresos demostrables puede completarlo.', true);
-    /* 2-3. Centrales */
+    if (usaSoportado) crit(L, 'ingresoSoportado', 'Ingreso soportado por documentos', 'warn', Util.money(sop.valor), 'Declarado ' + Util.money(ingresoDeclarado),
+      'Los documentos (' + sop.fuente + ') soportan menos ingreso del declarado en la ficha. El cálculo usa el soportado, que es el que reconoce el banco.');
+    /* 2-3. Centrales, del titular y del codeudor */
     criterioPuntaje(L, pf, c);
+    if (codeudor){
+      if (pf.reportesNegativosCodeudor === true) crit(L, 'reportesCodeudor', 'Reportes negativos del codeudor', 'bad', 'Sí', 'Ninguno', 'Con reportes negativos el banco no acepta al codeudor ni su ingreso.', true);
+      const pc = num(pf.puntajeCodeudor);
+      if (pc === null) crit(L, 'puntajeCodeudor', 'Puntaje del codeudor', 'falta', '—', '≥ ' + c.puntajeMin, 'El banco estudia al codeudor: consulte su puntaje.');
+      else if (pc >= c.puntajeMin) crit(L, 'puntajeCodeudor', 'Puntaje del codeudor', 'ok', String(pc), '≥ ' + c.puntajeMin, '');
+      else crit(L, 'puntajeCodeudor', 'Puntaje del codeudor', 'warn', String(pc), '≥ ' + c.puntajeMin, 'El puntaje del codeudor está por debajo del mínimo: el banco puede no tener en cuenta su ingreso.');
+    }
+    /* Afiliación que exigen algunas entidades (FNA) */
+    if (c.exigeAfiliacion){
+      if (pf.afiliadoFondo === true) crit(L, 'afiliacion', 'Afiliación a la entidad', 'ok', 'Afiliado', 'Afiliado', '');
+      else if (pf.afiliadoFondo === false) crit(L, 'afiliacion', 'Afiliación a la entidad', 'bad', 'No afiliado', 'Afiliado', 'Esta entidad solo presta a sus afiliados (cesantías o ahorro voluntario). El cliente debe afiliarse y cumplir el tiempo de ahorro que pida.', true);
+      else crit(L, 'afiliacion', 'Afiliación a la entidad', 'falta', '—', 'Afiliado', 'Esta entidad solo presta a sus afiliados: confirme si el cliente lo está (ficha › Afiliado al fondo).');
+    }
     /* 4. Edad y plazo */
     if (edad === null) crit(L, 'edad', 'Edad al terminar el crédito', 'falta', '—', '≤ ' + edadMax + ' años', 'Registre la fecha de nacimiento para verificar la edad máxima al final del plazo.');
-    else if (edad + plazo <= edadMax) crit(L, 'edad', 'Edad al terminar el crédito', 'ok', (edad + plazo) + ' años', '≤ ' + edadMax + ' años', 'Hoy tiene ' + edad + ' años; con ' + plazo + ' años de plazo termina a los ' + (edad + plazo) + '.');
-    else if (plazoAplicable >= plazoMinB) crit(L, 'edad', 'Edad al terminar el crédito', 'warn', (edad + plazo) + ' años', '≤ ' + edadMax + ' años', 'Con ' + edad + ' años, el plazo máximo posible es de ' + plazoAplicable + ' años; el cálculo usa ese plazo.');
-    else crit(L, 'edad', 'Edad al terminar el crédito', 'bad', (edad + plazoMinB) + ' años', '≤ ' + edadMax + ' años', 'Con ' + edad + ' años no alcanza ni el plazo mínimo del banco (' + plazoMinB + ' años).', true);
+    else if (edad + plazoEf <= edadMax) crit(L, 'edad', 'Edad al terminar el crédito', 'ok', (edad + plazoEf) + ' años', '≤ ' + edadMax + ' años', 'Hoy tiene ' + edad + ' años; con ' + plazoEf + ' años de plazo termina a los ' + (edad + plazoEf) + '.');
+    else if (cabePlazo) crit(L, 'edad', 'Edad al terminar el crédito', 'warn', (edad + plazoEf) + ' años', '≤ ' + edadMax + ' años', 'Con ' + edad + ' años, el plazo máximo posible es de ' + Util.numero(plazoAplicable, plazoAplicable % 1 ? 1 : 0) + ' años; el cálculo usa ese plazo.');
+    else crit(L, 'edad', 'Edad al terminar el crédito', 'bad', (edad + plazoMinB) + ' años', '≤ ' + edadMax + ' años', 'Con ' + edad + ' años no alcanza ni el plazo mínimo del banco (' + plazoMinB + ' años): no hay monto posible.', true);
     /* 5. Antigüedad y estabilidad */
     const meses = mesesEntre(pf.fechaIngreso, hoy);
     const esEmpleado = cliente.tipo === 'asalariado' || cliente.tipo === 'exterior';
@@ -3050,25 +3173,33 @@ const Motor = (function(){
     /* 7. Financiación (garantía) */
     if (prod.inmueble){
       const fin = monto / valor * 100;
-      const tope = 'Hasta ' + pct(finMax, 0) + (esVIS ? ' (VIS)' : ' (No VIS)');
+      const tope = 'Hasta ' + pct(finMax, 0) + (prod.id === 'libre_garantia' ? ' (garantía)' : esVIS ? ' (VIS)' : ' (No VIS)');
       if (fin <= finMax + 1e-9) crit(L, 'financiacion', 'Financiación sobre el valor del inmueble', 'ok', pct(fin), tope, 'Cuota inicial o recursos propios: ' + Util.money(valor - monto) + '.');
       else {
         crit(L, 'financiacion', 'Financiación sobre el valor del inmueble', 'bad', pct(fin), tope, 'El banco financia hasta ' + Util.money(montoGar) + '. El cliente necesita ' + Util.money(valor - montoGar) + ' de cuota inicial (hoy aporta ' + Util.money(valor - monto) + ').');
         rec.push('Aumentar la cuota inicial a ' + Util.money(valor - montoGar) + ' o solicitar ' + Util.money(aCentenaMil(montoGar)) + '.');
       }
+      if (Catalogo.producto(prod.id).clase === 'vivienda') crit(L, 'vis', 'Clasificación de la vivienda', 'info', esVIS ? 'VIS' : 'No VIS', 'Tope VIS ' + Util.money(tope_(P, pf)),
+        (Bancos.visEspecial(pf) ? 'Tope especial de ' + (P.topeVISEspecialSmmlv || 150) + ' SMMLV' : 'Tope general de ' + P.topeVISsmmlv + ' SMMLV') + (pf.ciudadInmueble ? ' (' + pf.ciudadInmueble + ')' : ' (sin ciudad registrada: se usa el general)') + ' con el SMMLV de ' + P.anioSmmlv + '.');
     }
+    if (residual > 0) crit(L, 'opcionCompra', 'Opción de compra del leasing', 'info', Util.money(residual), Util.pct(c.opcionCompraPct, 0) + ' del valor',
+      'Se paga al final si el cliente compra el inmueble; por eso no se amortiza en las cuotas mensuales.');
     /* 8. Cuota / ingreso */
     const ci = cuotaSol / ingresos * 100;
     const normaTxt = LEY546_CUOTA.indexOf(prod.id) >= 0 ? ' (Ley 546 de 1999 y política del banco)' : ' (política del banco)';
     if (ci <= cuotaIngMax + 1e-9) crit(L, 'cuotaIngreso', 'Primera cuota frente al ingreso', 'ok', pct(ci), '≤ ' + pct(cuotaIngMax, 0) + normaTxt, 'Cuota estimada ' + Util.money(cuotaSol) + ' (incluye seguros) sobre ingresos de ' + Util.money(ingresos) + '.');
-    else crit(L, 'cuotaIngreso', 'Primera cuota frente al ingreso', 'bad', pct(ci), '≤ ' + pct(cuotaIngMax, 0) + normaTxt, 'La cuota de ' + Util.money(cuotaSol) + ' supera el ' + pct(cuotaIngMax, 0) + ' del ingreso (' + Util.money(cuotaMaxNorma) + ').');
+    else crit(L, 'cuotaIngreso', 'Primera cuota frente al ingreso', 'bad', pct(ci), '≤ ' + pct(cuotaIngMax, 0) + normaTxt, ingresos > 0 ? 'La cuota de ' + Util.money(cuotaSol) + ' supera el ' + pct(cuotaIngMax, 0) + ' del ingreso (' + Util.money(cuotaMaxNorma) + ').' : 'Sin ingreso no se puede medir la relación cuota/ingreso.');
     /* 9. Endeudamiento total */
     const en = (cuotasAct + cuotaSol) / ingresos * 100;
-    if (en <= endeudMax + 1e-9) crit(L, 'endeudamiento', 'Endeudamiento total con la nueva cuota', 'ok', pct(en), '≤ ' + pct(endeudMax, 0), 'Cuotas actuales ' + Util.money(cuotasAct) + ' + nueva cuota ' + Util.money(cuotaSol) + '.');
+    const txtCuotas = 'Cuotas actuales ' + Util.money(cuotasAct) + (codeudor && num(pf.cuotasCodeudor) ? ' (incluye ' + Util.money(num(pf.cuotasCodeudor)) + ' del codeudor)' : '');
+    if (en <= endeudMax + 1e-9) crit(L, 'endeudamiento', 'Endeudamiento total con la nueva cuota', 'ok', pct(en), '≤ ' + pct(endeudMax, 0), txtCuotas + ' + nueva cuota ' + Util.money(cuotaSol) + '.');
     else {
-      crit(L, 'endeudamiento', 'Endeudamiento total con la nueva cuota', 'bad', pct(en), '≤ ' + pct(endeudMax, 0), 'Las cuotas actuales (' + Util.money(cuotasAct) + ') más la nueva superan el ' + pct(endeudMax, 0) + ' del ingreso.');
-      if (cuotasAct > 0) rec.push('Prepagar o recoger deudas actuales libera capacidad: cada ' + Util.money(100000) + ' menos de cuota permite unos ' + Util.money(aCentenaMil(100000 / (fa + seg))) + ' más de crédito.');
+      crit(L, 'endeudamiento', 'Endeudamiento total con la nueva cuota', 'bad', pct(en), '≤ ' + pct(endeudMax, 0), ingresos > 0 ? txtCuotas + ' más la nueva superan el ' + pct(endeudMax, 0) + ' del ingreso.' : 'Sin ingreso no se puede medir el endeudamiento.');
+      if (cuotasAct > 0 && nApl > 0) rec.push('Prepagar o recoger deudas actuales libera capacidad: cada ' + Util.money(100000) + ' menos de cuota permite unos ' + Util.money(aCentenaMil(100000 / (fa + seg))) + ' más de crédito.');
     }
+    /* Con el monto ajustado, las cifras que quedarían. */
+    if (montoAprob > 0 && montoAprob < monto) crit(L, 'montoAjustado', 'Con el monto ajustado', 'info', Util.money(montoAprob), '',
+      'Cuota ' + Util.money(cuotaAprob) + ': ' + pct(cuotaAprob / ingresos * 100) + ' del ingreso y endeudamiento total de ' + pct((cuotasAct + cuotaAprob) / ingresos * 100) + '.');
     /* 10. Gravámenes del inmueble */
     if (prod.inmueble && pf.gravamenes){
       const g = String(pf.gravamenes);
@@ -3076,16 +3207,17 @@ const Motor = (function(){
       if (graves.length) crit(L, 'gravamenes', 'Situación jurídica del inmueble', 'bad', graves.join(', '), 'Libre de gravámenes', 'El certificado de tradición registra ' + graves.join(', ').toLowerCase() + ': no se puede constituir la garantía mientras no se levante.', true);
       else crit(L, 'gravamenes', 'Situación jurídica del inmueble', 'warn', g, 'Libre de gravámenes', 'Hay limitaciones que deben cancelarse o levantarse al escriturar (hipoteca anterior, patrimonio de familia o afectación a vivienda familiar).');
     }
-    if (montoMax < monto) rec.push('Monto máximo con la capacidad de pago y la garantía: ' + Util.money(montoMax) + ' a ' + plazoAplicable + ' años.');
-    if (codeudor === 0 && montoCap < monto) rec.push('Sumar un codeudor con ingresos demostrables aumenta la capacidad de pago.');
+    if (montoMax < monto && montoMax > 0) rec.push('Monto máximo con la capacidad de pago y la garantía: ' + Util.money(montoMax) + ' a ' + Util.numero(plazoAplicable, plazoAplicable % 1 ? 1 : 0) + ' años.');
+    if (codeudor === 0 && montoCap < monto && nApl > 0) rec.push('Sumar un codeudor con ingresos demostrables aumenta la capacidad de pago.');
     if (plazoAplicable < plazoMaxB && (edad === null || edad + plazoMaxB <= edadMax) && montoCap < monto) rec.push('Ampliar el plazo hasta ' + plazoMaxB + ' años baja la cuota.');
 
     return { faltan, criterios:L, recomendaciones:rec,
-      cifras:{ ingresos, cuotaSolicitada:cuotaSol, cuotaDisponible:cuotaDisp, cuotaMaxNorma, cuotaMaxEnd, montoCapacidad:montoCap, montoGarantia:montoGar,
-        montoMaximo:montoMax, montoAprobable:montoAprob, cuotaAprobable:cuotaAprob, plazoAnios:plazoAplicable, plazoSolicitado:plazo, tasaEA:Number(c.tasaEA),
-        finMax, cuotaIngMax, endeudMax, esVIS, edad, antiguedadMeses:meses, cuotaInicial:prod.inmueble ? valor - montoAprob : null,
-        seguroPct:Number(c.seguroMensualPct) || 0, mesesSolicitados:nSol } };
+      cifras:{ ingresos, ingresoDeclarado, ingresoUsado:ingresoTitular, cuotaSolicitada:cuotaSol, cuotaDisponible:cuotaDisp, cuotaMaxNorma, cuotaMaxEnd, montoCapacidad:montoCap, montoGarantia:montoGar,
+        montoMaximo:montoMax, montoAprobable:montoAprob, cuotaAprobable:cuotaAprob, plazoAnios:nApl ? nApl / 12 : plazoEf, plazoSolicitado:plazo, tasaEA:Number(c.tasaEA),
+        finMax, cuotaIngMax, endeudMax, esVIS, topeVIS:tope, edad, antiguedadMeses:meses, cuotaInicial:prod.inmueble ? valor - montoAprob : null,
+        seguroPct:Number(c.seguroMensualPct) || 0, mesesSolicitados:nSol, opcionCompra:residual || null, smmlv:P.smmlv, anioSmmlv:P.anioSmmlv } };
   }
+  function tope_(P, pf){ return Bancos.topeVIS(P, pf); }
 
   /* ═════ Crédito constructor ═════ */
   function evaluarConstructor(cliente, prod, c, P, ctx){
@@ -3096,6 +3228,9 @@ const Motor = (function(){
     const plazoMeses = num(pf.plazoAnios) === null ? null : Math.round(num(pf.plazoAnios) * 12);
     [['Costo total del proyecto', costo], ['Valor total de ventas', ventas], ['Unidades del proyecto', ut], ['Unidades vendidas', uv], ['Monto solicitado', monto]]
       .forEach(([n, v]) => { if (v === null) faltan.push(n); });
+    exigirPositivo(faltan, costo, 'Costo total del proyecto'); exigirPositivo(faltan, ventas, 'Valor total de ventas'); exigirPositivo(faltan, ut, 'Unidades del proyecto'); exigirPositivo(faltan, monto, 'Monto solicitado');
+    if (uv !== null && uv < 0) faltan.push('Unidades vendidas (no pueden ser negativas)');
+    if (uv !== null && ut !== null && uv > ut) faltan.push('Unidades vendidas (son más que las unidades del proyecto)');
     if (faltan.length) return { faltan, criterios:L, cifras:{}, recomendaciones:rec };
 
     const im = tasaMensual(c.tasaEA);
@@ -3103,7 +3238,8 @@ const Motor = (function(){
     const montoMax = aCentenaMil(Math.min(montoFin, montoCob));
     const montoAprob = Math.min(monto, montoMax);
     const meses = Math.min(plazoMeses || c.plazoMaxMeses, c.plazoMaxMeses);
-    /* Intereses: el crédito se desembolsa por avance de obra; con un saldo medio del 50 % durante el plazo. */
+    /* Intereses: el crédito se desembolsa por avance de obra. Se estiman con un saldo
+       medio del 50 % durante el plazo (desembolsos parejos); el concepto lo dice. */
     const intereses = montoAprob * 0.5 * im * meses;
 
     /* Preventas */
@@ -3183,17 +3319,21 @@ const Motor = (function(){
     if (uo === null) faltan.push('Utilidad operacional');
     if (prod.inmueble && valor === null) faltan.push('Valor del inmueble o activo');
     if (prod.id === 'capital_trabajo' && ventas === null) faltan.push('Ingresos operacionales');
+    exigirPositivo(faltan, monto, 'Monto solicitado'); exigirPositivo(faltan, plazo, 'Plazo solicitado');
+    if (prod.inmueble) exigirPositivo(faltan, valor, 'Valor del inmueble o activo');
+    if (prod.id === 'capital_trabajo') exigirPositivo(faltan, ventas, 'Ingresos operacionales');
     if (faltan.length) return { faltan, criterios:L, cifras:{}, recomendaciones:rec };
 
     const plazoMax = Number(c.plazoMax) || 10, n = Math.round(Math.min(plazo, plazoMax) * 12);
     const im = tasaMensual(c.tasaEA), fa = cuota(1, im, n);
-    const cuotaMes = cuota(monto, im, n);
+    const residual = residualLeasing(prod, c, valor), vn = Math.pow(1 + im, -n);
+    const cuotaMes = cuotaConResidual(monto, im, n, residual);
     const servicio = (cuotaMes + cuotasAct) * 12;
     const dscr = servicio > 0 ? uo / servicio : Infinity;
     const dscrMin = Number(c.dscrMin) || 1.2;
     const cuotaMaxCap = Math.max(0, (uo / dscrMin) / 12 - cuotasAct);
-    const montoCap = cuotaMaxCap / fa;
-    const finMax = prod.id === 'libre_garantia' ? Number(c.finNoVIS) || 50 : Number(c.finActivo) || 80;
+    const montoCap = (cuotaMaxCap + residual * vn * fa) / fa;
+    const finMax = prod.id === 'libre_garantia' ? Number(c.finGarantia) || 50 : Number(c.finActivo) || 80;
     const montoGar = prod.inmueble ? valor * finMax / 100 : Infinity;
     const montoVentas = prod.id === 'capital_trabajo' ? ventas * (Number(c.montoMaxPctIngresos) || 25) / 100 : Infinity;
     const montoMax = aCentenaMil(Math.min(montoCap, montoGar, montoVentas));
@@ -3209,14 +3349,15 @@ const Motor = (function(){
       const fin = monto / valor * 100;
       crit(L, 'financiacion', 'Financiación del activo', fin <= finMax + 1e-9 ? 'ok' : 'bad', pct(fin), '≤ ' + pct(finMax, 0), fin <= finMax + 1e-9 ? '' : 'El banco financia hasta ' + Util.money(montoGar) + '.');
     }
+    if (residual > 0) crit(L, 'opcionCompra', 'Opción de compra del leasing', 'info', Util.money(residual), Util.pct(c.opcionCompraPct, 0) + ' del valor', 'Se paga al final si la empresa compra el activo; no se amortiza en las cuotas.');
     if (prod.id === 'capital_trabajo') crit(L, 'montoVentas', 'Monto frente a los ingresos', monto <= montoVentas ? 'ok' : 'bad', pct(monto / ventas * 100), '≤ ' + pct(c.montoMaxPctIngresos, 0) + ' de los ingresos', '');
     criteriosEmpresa(L, pf, c, hoy, rec);
     criterioPuntaje(L, pf, c);
     if (plazo > plazoMax) crit(L, 'plazo', 'Plazo', 'warn', plazo + ' años', '≤ ' + plazoMax + ' años', 'El cálculo usa el plazo máximo del banco.');
     if (montoMax < monto) rec.push('Monto máximo con la capacidad de pago de la empresa: ' + Util.money(montoMax) + '.');
     return { faltan, criterios:L, recomendaciones:rec,
-      cifras:{ montoMaximo:montoMax, montoAprobable:montoAprob, cuotaSolicitada:cuotaMes, cuotaAprobable:cuota(montoAprob, im, n), tasaEA:Number(c.tasaEA),
-        plazoAnios:n / 12, dscr, montoCapacidad:montoCap, montoGarantia:montoGar } };
+      cifras:{ montoMaximo:montoMax, montoAprobable:montoAprob, cuotaSolicitada:cuotaMes, cuotaAprobable:montoAprob > 0 ? cuotaConResidual(montoAprob, im, n, residual) : 0, tasaEA:Number(c.tasaEA),
+        plazoAnios:n / 12, dscr, montoCapacidad:montoCap, montoGarantia:montoGar, opcionCompra:residual || null } };
   }
 
   /** Dictamen y puntaje a partir de los criterios. */
@@ -3316,7 +3457,7 @@ const Coherencia = (function(){
   function estado(cliente, docs, hoy){
     hoy = hoy || Util.hoyISO();
     const R = requeridos(cliente), detalle = [];
-    const faltantes = [], vencidos = [], sinLeer = [];
+    const faltantes = [], vencidos = [], sinLeer = [], sinFecha = [];
     let cargados = 0, obligatorios = 0;
     R.forEach(r => {
       const archivos = (docs || []).filter(d => d.tipoDoc === r.doc.id);
@@ -3334,11 +3475,13 @@ const Coherencia = (function(){
         else if (est === 'cargado') est = 'leido';
       }
       if (r.obligatorio){ obligatorios++; if (archivos.length) cargados++; else faltantes.push(r.doc.nombre); }
-      detalle.push({ doc:r.doc, obligatorio:r.obligatorio, archivos, estado:est, fechaExpedicion:fecha, venceEl,
-        sinFecha:!!(archivos.length && r.doc.vigencia && !fecha) });
+      /* Sin fecha de expedición no se puede saber si sigue vigente: queda por confirmar, no se da por bueno. */
+      const faltaFecha = !!(archivos.length && r.doc.vigencia && !fecha);
+      if (faltaFecha){ sinFecha.push(r.doc.nombre); if (est === 'leido') est = 'sin_fecha'; }
+      detalle.push({ doc:r.doc, obligatorio:r.obligatorio, archivos, estado:est, fechaExpedicion:fecha, venceEl, sinFecha:faltaFecha });
     });
     const otros = (docs || []).filter(d => !R.some(r => r.doc.id === d.tipoDoc));
-    return { requeridos:obligatorios, cargados, faltantes, vencidos, sinLeer, detalle, otros,
+    return { requeridos:obligatorios, cargados, faltantes, vencidos, sinLeer, sinFecha, detalle, otros,
       avance:obligatorios ? Math.round(cargados / obligatorios * 100) : 100 };
   }
 
@@ -3356,7 +3499,7 @@ const Coherencia = (function(){
     if (sCert && sDesp && difiere(sCert.v, sDesp.v)) out.push({ titulo:'Salario: certificado laboral frente a desprendibles', valor:Util.money(sCert.v) + ' / ' + Util.money(sDesp.v),
       limite:'Diferencia ≤ ' + Math.round(tol * 100) + ' %', detalle:'El salario del certificado laboral (' + sCert.doc.nombre + ') no coincide con el de los desprendibles (' + sDesp.doc.nombre + '). Aclare si hay ingresos variables o un cambio reciente de salario.' });
     if (sCert && ing && difiere(sCert.v, ing) && Math.abs(sCert.v - ing) > (Number(pf.ingresosVariables) || 0)) out.push({ titulo:'Ingreso del perfil frente al certificado laboral', valor:Util.money(ing) + ' / ' + Util.money(sCert.v),
-      limite:'Diferencia ≤ ' + Math.round(tol * 100) + ' %', detalle:'El ingreso mensual registrado en el perfil no es el que certifica el empleador. El banco tomará el valor del certificado.' });
+      limite:'Diferencia ≤ ' + Math.round(tol * 100) + ' %', detalle:'El ingreso mensual registrado en el perfil no es el que certifica el empleador. El banco toma el valor del certificado, y el análisis también.' });
     /* Extractos: los abonos deben reflejar el ingreso. */
     const ab = primero(['extractos'], 'total_abonos');
     if (ab && ing && ab.v < ing * 0.7) out.push({ titulo:'Abonos de los extractos frente al ingreso declarado', valor:Util.money(ab.v) + ' / ' + Util.money(ing),
@@ -3390,7 +3533,24 @@ const Coherencia = (function(){
     return out;
   }
 
-  return { requeridos, estado, alertas, dato, fechaExpedicion, diasEntre, sumarDias };
+  /** El ingreso mensual del titular que soportan sus documentos: el menor entre el salario del
+      certificado laboral, el de los desprendibles y, para independientes y rentistas, la
+      declaración de renta ÷ 12. Devuelve { valor, fuente } o null si ningún documento lo dice. */
+  function ingresoSoportado(cliente, docs){
+    if (!Catalogo.esNatural(cliente.tipo)) return null;
+    const de = id => (docs || []).filter(d => d.tipoDoc === id && d.lectura);
+    const primero = (ids, campo) => { for (const id of ids) for (const d of de(id)) { const v = dato(d, campo); if (v > 0) return { v, doc:d }; } return null; };
+    const opciones = [];
+    const sc = primero(['cert_laboral', 'ingresos_exterior'], 'salario'); if (sc) opciones.push({ valor:sc.v, fuente:'certificado laboral' });
+    const sd = primero(['desprendibles'], 'salario'); if (sd) opciones.push({ valor:sd.v, fuente:'desprendibles de nómina' });
+    if (cliente.tipo === 'independiente' || cliente.tipo === 'rentista'){
+      const ib = primero(['declaracion_renta'], 'ingresos_brutos_anuales'); if (ib) opciones.push({ valor:ib.v / 12, fuente:'declaración de renta ÷ 12' });
+    }
+    if (!opciones.length) return null;
+    return opciones.reduce((a, b) => b.valor < a.valor ? b : a);
+  }
+
+  return { requeridos, estado, alertas, dato, fechaExpedicion, diasEntre, sumarDias, ingresoSoportado };
 })();
 
 /* ─── fuente/nucleo/50-concepto.js ─── */
@@ -3436,7 +3596,7 @@ const Concepto = (function(){
         cap.push('Financiación solicitada: ' + Util.pct(cf.financiacionPct) + ' del costo del proyecto. Preventas: ' + Util.pct(cf.preventasPct) + '. Margen esperado: ' + Util.pct(cf.margenPct) +
           '. Las ventas cubren ' + (Math.round(cf.coberturaVentas * 100) / 100).toFixed(2) + ' veces el crédito.');
         cap.push('Monto máximo estimado: ' + M(cf.montoMaximo) + ' a una tasa de referencia de ' + Util.pct(cf.tasaEA, 2) + ' E.A. Con desembolsos por avance de obra, los intereses del periodo se estiman en ' + M(cf.interesesEstimados) +
-          ' (saldo medio del 50 % durante ' + cf.plazoMeses + ' meses).');
+          '. Es una estimación con un saldo medio del 50 % durante ' + cf.plazoMeses + ' meses, como si los desembolsos fueran parejos; el costo real depende del flujo de obra.');
       } else if (!Catalogo.esNatural(cliente.tipo)){
         cap.push('La utilidad operacional de ' + M(pf.utilidadOperacional) + ' cubre ' + (isFinite(cf.dscr) ? (Math.round(cf.dscr * 100) / 100).toFixed(2) + ' veces' : 'holgadamente') + ' el servicio anual de la deuda con el nuevo crédito.');
         cap.push('Cuota mensual estimada: ' + M(cf.cuotaSolicitada) + ' a ' + Util.pct(cf.tasaEA, 2) + ' E.A. y ' + cf.plazoAnios + ' años. Monto máximo estimado: ' + M(cf.montoMaximo) + '.');
@@ -3446,6 +3606,8 @@ const Concepto = (function(){
         cap.push('Con una tasa de referencia de ' + Util.pct(cf.tasaEA, 2) + ' E.A. a ' + cf.plazoAnios + ' años, la cuota estimada de lo solicitado es ' + M(cf.cuotaSolicitada) +
           ' (incluye seguros). Monto máximo por capacidad de pago: ' + M(Motor.aCentenaMil(cf.montoCapacidad)) +
           (isFinite(cf.montoGarantia) ? '; por garantía (' + Util.pct(cf.finMax, 0) + ' del inmueble): ' + M(Motor.aCentenaMil(cf.montoGarantia)) : '') + '. Monto aprobable estimado: ' + M(cf.montoAprobable) + '.');
+        if (cf.ingresoUsado !== undefined && cf.ingresoDeclarado && cf.ingresoUsado < cf.ingresoDeclarado) cap.push('El ingreso del titular se toma de lo que soportan sus documentos (' + M(cf.ingresoUsado) + ') y no del declarado en la ficha (' + M(cf.ingresoDeclarado) + ').');
+        if (cf.opcionCompra) cap.push('Es un leasing: al final queda una opción de compra de ' + M(cf.opcionCompra) + ', que no se amortiza en las cuotas mensuales.');
         if (cf.cuotaInicial !== null && cf.cuotaInicial !== undefined) cap.push('Cuota inicial o recursos propios necesarios con ese monto: ' + M(cf.cuotaInicial) + '.');
       }
       par('Capacidad de pago y monto', cap);
@@ -3466,8 +3628,10 @@ const Concepto = (function(){
     }
 
     /* 6. Alcance */
-    par('Alcance de este concepto', ['Concepto preliminar, preparado con la información y los documentos aportados por el cliente y con las condiciones registradas para ' + r.banco +
-      (r.condicionesActualizadas ? ' (actualizadas el ' + Util.fmtFecha(r.condicionesActualizadas) + ')' : '') + (r.referencia ? ', que son de referencia y deben confirmarse con el banco' : '') +
+    par('Alcance de este concepto', ['Concepto preliminar, preparado con la información y los documentos aportados por el cliente y ' +
+      (r.referencia ? 'con las condiciones de referencia que trae el programa para ' + r.banco + ', que no se han confirmado con el banco'
+        : 'con las condiciones registradas para ' + r.banco + (r.condicionesActualizadas ? ' (confirmadas el ' + Util.fmtFecha(r.condicionesActualizadas) + ')' : ' (sin fecha de confirmación)')) +
+      (cf.anioSmmlv ? '. Salario mínimo usado: ' + M(cf.smmlv) + ' (' + cf.anioSmmlv + ')' : '') +
       '. No es una aprobación del crédito: la decisión es del banco, después de su propio estudio de crédito, el avalúo y el estudio de títulos. Las cifras son estimadas; la tasa, los seguros y el monto definitivos los fija el banco.']);
     return S;
   }
@@ -3741,6 +3905,9 @@ const Arko = (function(){
     valorInmueble:['valor del inmueble', '~inmueble', 'valor de la vivienda', '~precio', 'precio del inmueble', '~casa', '~apartamento', '~apto', '~vivienda', '~vale', '~cuesta', 'avaluo', 'valor comercial', 'valor de la casa', 'valor del apartamento'],
     montoSolicitado:['monto', 'monto solicitado', '~prestamo', '~pide', '~solicita', '~necesita', 'credito por', 'valor del credito', '~financiar', '~le presten', '~prestado', 'prestamo por', 'prestamo de'],
     plazoAnios:['plazo', 'anos de plazo'],
+    cuotaInicial:['cuota inicial', 'la inicial', 'de inicial', 'cuota de entrada', 'aporta de inicial'],
+    ciudadInmueble:['ciudad del inmueble', 'el inmueble queda en', 'queda en', 'ubicado en', 'esta ubicado en'],
+    afiliadoFondo:['afiliado', 'afiliada', 'afiliado al fna', 'afiliada al fna', 'afiliacion', 'cesantias en el fna'],
     esVIS:['vis', 'interes social', 'vivienda de interes social'],
     gravamenes:['gravamenes', 'gravamen', 'embargo', 'limitaciones'],
     /* Datos básicos del cliente (no van en el perfil). */
@@ -3752,7 +3919,10 @@ const Arko = (function(){
     nombre:['nombre', 'se llama', 'llamado', 'llamada', 'de nombre', 'a nombre de']
   };
   const BASICOS = ['telefono', 'correo', 'ciudad', 'documento', 'asesor', 'nombre'];
-  const TIPO_CAMPO = { telefono:'texto', correo:'texto', ciudad:'texto', documento:'texto', asesor:'texto', nombre:'texto' };
+  const TIPO_CAMPO = { telefono:'texto', correo:'texto', ciudad:'texto', documento:'texto', asesor:'texto', nombre:'texto', cuotaInicial:'dinero' };
+  /* Lo que se dice del codeudor o del cónyuge va a sus campos, no a los del titular. */
+  const DEL_CODEUDOR = { ingresoMensual:'ingresoCodeudor', cuotasActuales:'cuotasCodeudor', puntajeCredito:'puntajeCodeudor', reportesNegativos:'reportesNegativosCodeudor', saldoDeudas:'cuotasCodeudor' };
+  const SUJETO_CODEUDOR = /^(codeudor|codeudora|conyuge|esposa|esposo|pareja|companero|companera|fiador|fiadora)$/;
 
   /* Sinónimos → conceptos. Un concepto pesa más que una palabra suelta. */
   const CONCEPTOS = {
@@ -3786,6 +3956,7 @@ const Arko = (function(){
     DESHACER:['deshaz', 'deshacer', 'deshacelo', 'revierte', 'revertir', 'anula', 'anular', 'me equivoque', 'reversa', 'reversar', 'devuelve el cambio', 'echa para atras'],
     HISTORIAL:['historial', 'que hice', 'que hemos hecho', 'que has hecho', 'que registraste', 'actividad', 'bitacora', 'ultimos cambios', 'que paso hoy'],
     TASA:['tasa', 'tasas', 'interes', 'intereses', 'efectiva anual'],
+    IMPRIMIR:['imprime', 'imprimir', 'imprimelo', 'imprimela', 'pdf', 'descarga', 'descargar', 'descargame', 'bajar', 'exporta', 'exportar', 'exportame', 'excel', 'csv'],
     COMPARAR:['compara', 'comparar', 'comparacion', 'comparativo', 'versus', 'vs', 'frente a', 'diferencia entre'],
     ELIMINAR:['elimina', 'eliminar', 'eliminalo', 'eliminala', 'borra', 'borrar', 'borralo', 'borrala', 'suprime', 'quita', 'quitar'],
     SALUDO:['hola', 'buenas', 'buenos dias', 'buenas tardes', 'buenas noches', 'saludos', 'hey', 'que tal', 'buen dia', 'quiubo'],
@@ -3965,7 +4136,7 @@ const Arko = (function(){
     { id:'contar_clientes', e:['CONTAR CLIENTE', 'CONTAR CLIENTE tengo', 'CONTAR CLIENTE #ESTADO', 'CONTAR #ESTADO', 'CONTAR CLIENTE #TIPO', 'CONTAR CLIENTE VIABLE', 'CONTAR CLIENTE VIABLE #BANCO', 'CONTAR CLIENTE DOC FALTA', 'CONTAR CONCEPTO'] },
     { id:'registrar_dato', e:['REGISTRAR #CAMPO #DINERO', '#CAMPO #DINERO', '#CAMPO #NUM', 'REGISTRAR #CAMPO', '#CAMPO #FECHA', 'REGISTRAR #CAMPO #CLIENTE #DINERO', '#CLIENTE #CAMPO #DINERO', '#CAMPO #CLIENTE #DINERO',
       'REGISTRAR #CAMPO #TEXTO', '#CAMPO #PLAZO', '#DINERO #PLAZO', '#CAMPO #DINERO #PLAZO', 'REGISTRAR #PLAZO', '#CLIENTE QUIERE #PRODUCTO', 'QUIERE #PRODUCTO', 'REGISTRAR #PRODUCTO', 'CLIENTE QUIERE #PRODUCTO',
-      '#CLIENTE #CAMPO #FECHA', 'REGISTRAR #CAMPO #CORREO', 'REGISTRAR #CAMPO #TEL', '#CAMPO #TEL', '#CAMPO #CORREO', '#CAMPO #DOCID', 'QUIERE #PRODUCTO #DINERO', '#CAMPO #PCT'] },
+      '#CLIENTE #CAMPO #FECHA', '#EDAD', 'tiene #EDAD', '#CLIENTE tiene #EDAD', '#CAMPO #ANIO', 'REGISTRAR #CAMPO #CORREO', 'REGISTRAR #CAMPO #TEL', '#CAMPO #TEL', '#CAMPO #CORREO', '#CAMPO #DOCID', 'QUIERE #PRODUCTO #DINERO', '#CAMPO #PCT'] },
     { id:'cambiar_estado', e:['MARCAR #ESTADO', 'MARCAR #CLIENTE #ESTADO', 'REGISTRAR ESTADO #ESTADO', 'ESTADO #ESTADO', 'ESTADO #CLIENTE #ESTADO', '#CLIENTE ESTADO #ESTADO', 'MARCAR CLIENTE #ESTADO', '#CLIENTE #ESTADO',
       'REGISTRAR #CLIENTE #ESTADO', 'ya #ESTADO', 'credito #ESTADO', 'BANCO #ESTADO', 'le #ESTADO credito', '#BANCO #ESTADO credito'] },
     { id:'agregar_nota', e:['NOTA', 'REGISTRAR NOTA', 'NOTA #CLIENTE', 'NOTA que', 'REGISTRAR NOTA #CLIENTE', 'NOTA CLIENTE'] },
@@ -3982,6 +4153,10 @@ const Arko = (function(){
     { id:'emitir_concepto', e:['EMITIR CONCEPTO', 'EMITIR CONCEPTO #CLIENTE', 'EMITIR CONCEPTO #BANCO', 'EMITIR CONCEPTO #CLIENTE #BANCO', 'NUEVO CONCEPTO', 'CONCEPTO #CLIENTE #BANCO', 'EMITIR', 'EMITIR CONCEPTO pdf', 'EMITIR carta', 'EMITIR dictamen'] },
     { id:'tasa_banco', e:['TASA #BANCO', 'TASA #BANCO #PRODUCTO', 'TASA #PRODUCTO #BANCO', 'TASA #PRODUCTO', 'que TASA #BANCO', 'TASA BANCO', 'cual BANCO TASA', 'BANCO MEJOR TASA', 'MEJOR TASA', 'MEJOR TASA #PRODUCTO', 'COMPARAR TASA'] },
     { id:'eliminar_cliente', e:['ELIMINAR CLIENTE', 'ELIMINAR #CLIENTE', 'ELIMINAR CLIENTE #CLIENTE'] },
+    { id:'borrar_nota', e:['ELIMINAR NOTA', 'ELIMINAR NOTA #CLIENTE', 'ELIMINAR ultima NOTA', 'ELIMINAR ultima NOTA #CLIENTE'] },
+    { id:'actualizar_tasa', e:['TASA #BANCO #PCT', 'TASA #BANCO #NUM', 'REGISTRAR TASA #BANCO #PCT', 'REGISTRAR TASA #BANCO #NUM', 'TASA #PRODUCTO #BANCO #PCT', 'REGISTRAR TASA #PRODUCTO #BANCO #PCT', '#BANCO TASA #PCT'] },
+    { id:'parametros', e:['salario minimo', 'smmlv', 'tope vis', 'cual salario minimo', 'cuanto salario minimo'] },
+    { id:'imprimir', e:['IMPRIMIR CONCEPTO', 'IMPRIMIR CONCEPTO #CLIENTE', 'IMPRIMIR', 'IMPRIMIR CLIENTE', 'IMPRIMIR LISTA CLIENTE', 'IMPRIMIR SIMULAR', 'IMPRIMIR tabla', 'IMPRIMIR amortizacion'] },
     { id:'deshacer', e:['DESHACER', 'DESHACER ultimo', 'DESHACER cambio', 'DESHACER eso'] },
     { id:'historial', e:['HISTORIAL', 'VER HISTORIAL', 'HISTORIAL HOY', 'que REGISTRAR', 'HISTORIAL ARKO', 'que hiciste'] },
     { id:'respaldo', e:['RESPALDO', 'NUEVO RESPALDO', 'EMITIR RESPALDO', 'descarga RESPALDO', 'descargar RESPALDO', 'REGISTRAR RESPALDO', 'haz RESPALDO'] },
@@ -4048,7 +4223,7 @@ const Arko = (function(){
     F.forEach(f => { f.crudo = f.t; });
     const T = resolverNumeros(F);
     const usadas = {};
-    const E = { clientes:[], bancos:[], productos:[], tipos:[], estados:[], modulos:[], campos:[], dinero:[], numeros:[], plazos:[], porcentajes:[], fechas:[], telefonos:[], correos:[], documentos:[] };
+    const E = { clientes:[], bancos:[], productos:[], tipos:[], estados:[], modulos:[], campos:[], dinero:[], numeros:[], plazos:[], porcentajes:[], fechas:[], telefonos:[], correos:[], documentos:[], edades:[], anios:[] };
     const marcas = [];
     const marcar = (lista, m, marca, extra) => { lista.push(Object.assign({}, m, extra || {})); marcas.push({ ini:m.ini, fin:m.fin, marca }); for (let k = m.ini; k < m.fin; k++) usadas[k] = true; };
 
@@ -4092,7 +4267,13 @@ const Arko = (function(){
     T.forEach((t, i) => {
       if (usadas[i] || t.num === undefined) return;
       const sig = T[i + 1] && T[i + 1].t;
+      const prev = T[i - 1] && T[i - 1].t, prev2 = T[i - 2] && T[i - 2].t, sig2 = T[i + 2] && T[i + 2].t, sig3 = T[i + 3] && T[i + 3].t;
+      /* «tiene 45 años», «45 años de edad», «edad de 45 años»: es la edad, no el plazo. */
+      if ((sig === 'anos' || sig === 'ano') && (/^(tiene|edad|cumple|cumplio)$/.test(prev || '') || /^(edad|tiene)$/.test(prev2 || '') && prev === 'de' || (sig2 === 'de' && sig3 === 'edad'))){
+        marcar(E.edades, { ini:i, fin:i + 2 + (sig2 === 'de' && sig3 === 'edad' ? 2 : 0), v:t.num }, '#EDAD'); return; }
       if (sig === 'anos' || sig === 'ano'){ marcar(E.plazos, { ini:i, fin:i + 2, v:t.num, unidad:'anios' }, '#PLAZO'); return; }
+      /* Un año suelto («nació en 1980»): no es dinero. */
+      if (!t.dinero && !t.escala && t.num >= 1900 && t.num <= 2100 && Math.round(t.num) === t.num && /^(en|del|de|ano)$/.test(prev || '')){ marcar(E.anios, { ini:i, fin:i + 1, v:t.num }, '#ANIO'); return; }
       if (sig === 'meses' || sig === 'mes'){ marcar(E.plazos, { ini:i, fin:i + 2, v:t.num, unidad:'meses' }, '#PLAZO'); return; }
       const ant = T[i - 1] && T[i - 1].t, ant2 = T[i - 2] && T[i - 2].t;
       if (t.pct || (t.num <= 40 && !t.dinero && (ant === 'tasa' || ant2 === 'tasa' || (ant === 'al' && !t.escala)))){ marcar(E.porcentajes, { ini:i, fin:i + 1, v:t.num }, '#PCT'); return; }
@@ -4141,6 +4322,16 @@ const Arko = (function(){
     if (tiene('DOC') && tiene('FALTA')) sube('docs_faltantes', 0.1);
     if (tiene('ELIMINAR') && !tiene('CLIENTE') && !E.clientes.length) baja('eliminar_cliente', 0.3);
     if (canon[0] === 'NOTA' || /^\s*(nota|anota|apunta)\b/.test(s)) { sube('agregar_nota', 0.2); baja('ir_modulo', 0.2); }
+    if (tiene('ELIMINAR') && tiene('NOTA')) { sube('borrar_nota', 0.35); baja('agregar_nota', 0.5); baja('eliminar_cliente', 0.4); }
+    /* Un campo sí/no con su negación («no tiene reportes») es un dato, no una respuesta «no». */
+    const siNo = E.campos.some(c => ((Catalogo.campo(c.clave) || {}).tipo) === 'si/no');
+    if (siNo && !tiene('QUE_ES') && !tiene('COMO')) { sube('registrar_dato', 0.35); baja('negar', 0.5); baja('confirmar', 0.5); }
+    if (E.edades.length || E.anios.length && E.campos.some(c => c.clave === 'fechaNacimiento')) { sube('registrar_dato', 0.3); baja('simular', 0.3); }
+    if (E.campos.some(c => c.clave === 'cuotaInicial')) { baja('simular', 0.4); sube('registrar_dato', 0.2); }
+    if (E.bancos.length && tiene('TASA') && (E.porcentajes.length || E.numeros.some(n => n.v > 0 && n.v < 40)) && !tiene('SIMULAR') && !tiene('CUOTA')) { sube('actualizar_tasa', 0.35); baja('tasa_banco', 0.3); }
+    if (/\b(smmlv|salario minimo|minimo legal|tope vis|tope de vis|tope de la vis)\b/.test(s) && !/\d/.test(s)) { sube('parametros', 0.6); baja('registrar_dato', 0.5); baja('listar_clientes', 0.5); }
+    if (tiene('IMPRIMIR')) { sube('imprimir', 0.25); baja('ir_modulo', 0.3); baja('emitir_concepto', 0.15); baja('respaldo', tiene('RESPALDO') ? 0 : 0.2); }
+    if (tiene('IMPRIMIR') && tiene('RESPALDO')) { sube('respaldo', 0.3); baja('imprimir', 0.3); }
     if (E.modulos.length || ((tiene('IR') || tiene('ABRIR')) && Object.keys(MODULO_POR_CONCEPTO).some(tiene))) sube('ir_modulo', 0.1);
     if (E.clientes.length && E.modulos.length === 0 && (tiene('ABRIR') || tiene('VER')) && !tiene('DOC') && !tiene('CONCEPTO')) sube('abrir_cliente', 0.1);
   }
@@ -4197,13 +4388,25 @@ const Arko = (function(){
       .concat(E.documentos.map(x => ({ ini:x.ini, tipo:'docid', v:x.v })))
       .sort((a, b) => a.ini - b.ini);
     const usados = new Set();
-    const C = E.campos.slice().sort((a, b) => a.ini - b.ini);
+    let C = E.campos.slice().sort((a, b) => a.ini - b.ini).map(c => Object.assign({}, c));
+    /* «el codeudor gana 3 millones», «la esposa tiene cuotas de 800 mil»: el sujeto cambia el campo. */
+    const sujetos = T.map((t, i) => SUJETO_CODEUDOR.test(t.t) ? i : -1).filter(i => i >= 0);
+    if (sujetos.length){
+      C.forEach(c => {
+        if (!DEL_CODEUDOR[c.clave]) return;
+        const j = sujetos.filter(x => x < c.ini).pop();
+        // El sujeto vale hasta que aparezca otro campo del titular o «el titular / él / ella».
+        if (j !== undefined && c.ini - j <= 5 && !T.slice(j + 1, c.ini).some(t => /^(titular|cliente|el|ella)$/.test(t.t) && t.t !== 'el')) c.clave = DEL_CODEUDOR[c.clave];
+      });
+      // El sujeto solo («codeudor») ya no es un campo si a continuación viene uno de los suyos.
+      C = C.filter(c => !(c.clave === 'ingresoCodeudor' && C.some(o => o !== c && o.ini > c.ini && o.ini - c.fin <= 3 && /Codeudor$/.test(o.clave))));
+    }
     const tipoDe = k => TIPO_CAMPO[k] || (Catalogo.campo(k) || {}).tipo || 'texto';
     C.forEach((c, n) => {
       const hasta = C[n + 1] ? C[n + 1].ini : Infinity;
       const tipo = tipoDe(c.clave);
       const acepta = v => {
-        if (tipo === 'dinero') return v.tipo === 'dinero' || v.tipo === 'numero' && v.v >= 100;
+        if (tipo === 'dinero') return v.tipo === 'dinero' || v.tipo === 'numero' && v.v >= 100 || v.tipo === 'pct' && c.clave === 'montoSolicitado';
         if (tipo === 'numero') return v.tipo === 'numero' || v.tipo === 'dinero' && c.clave !== 'plazoAnios';
         if (tipo === 'fecha') return v.tipo === 'fecha';
         if (c.clave === 'telefono') return v.tipo === 'tel' || v.tipo === 'numero' || v.tipo === 'dinero';
@@ -4219,9 +4422,11 @@ const Arko = (function(){
         let valor = v.v;
         if (c.clave === 'documento' && v.tipo !== 'docid'){ const f = T[v.ini]; valor = (f && (f.crudo || f.t)) || String(v.v); }
         if (c.clave === 'telefono') valor = String(v.v);
+        if (v.tipo === 'pct') { out.push({ k:c.clave, valor:null, pctDelValor:v.v, campo:c }); return; }
         out.push({ k:c.clave, valor, campo:c });
         return;
       }
+      if (tipo === 'fecha' && E.anios.length){ out.push({ k:c.clave, valor:null, soloAnio:E.anios[0].v, campo:c }); return; }
       if (tipo === 'si/no'){
         const tramo = T.slice(c.fin, Math.min(hasta, c.fin + 4)).map(t => t.t);
         const antes = T.slice(Math.max(0, c.ini - 3), c.ini).map(t => t.t);
@@ -4253,7 +4458,8 @@ const Arko = (function(){
     if (!out.some(d => d.k === 'telefono') && E.telefonos.length) out.push({ k:'telefono', valor:E.telefonos[0].v, campo:null });
     if (!out.some(d => d.k === 'correo') && E.correos.length) out.push({ k:'correo', valor:E.correos[0].v, campo:null });
     if (!out.some(d => d.k === 'documento') && E.documentos.length) out.push({ k:'documento', valor:E.documentos[0].v, campo:null });
-    // «Reportado en centrales» sin campo: sí/no.
+    // La edad no es un campo: ARKO pide la fecha de nacimiento.
+    if (E.edades.length) out.push({ k:'edad', valor:E.edades[0].v, campo:null });
     return out;
   }
 
@@ -4500,7 +4706,7 @@ const Almacen = (function(){
     const unicos = S.unicos || [];
     S.empresa = (unicos.find(x => x.id === 'empresa') || {}).datos || {};
     S.config = (unicos.find(x => x.id === 'config') || {}).datos || {};
-    S.parametros = Object.assign({}, Bancos.PARAMETROS, (unicos.find(x => x.id === 'parametros') || {}).datos || {});
+    S.parametros = Bancos.migrarParametros((unicos.find(x => x.id === 'parametros') || {}).datos);
     S.cargado = true;
     return { enMemoria };
   }
@@ -4532,7 +4738,7 @@ const Almacen = (function(){
   }
   async function guardarEmpresa(datos){ S.empresa = Util.copia(datos); await poner('unicos', { id:'empresa', datos:S.empresa }); }
   async function guardarConfig(datos){ S.config = Util.copia(datos); await poner('unicos', { id:'config', datos:S.config }); }
-  async function guardarParametros(datos){ S.parametros = Object.assign({}, Bancos.PARAMETROS, Util.copia(datos)); await poner('unicos', { id:'parametros', datos:S.parametros }); }
+  async function guardarParametros(datos){ S.parametros = Bancos.migrarParametros(Util.copia(datos)); await poner('unicos', { id:'parametros', datos:S.parametros }); }
 
   /* ── Archivos ── */
   async function ponerArchivo(sha256, blob){
@@ -4559,23 +4765,32 @@ const Almacen = (function(){
   }
 
   /** Reemplaza TODO el contenido (restaurar respaldo). Solo se llama después
-      de que el usuario confirmó, con la vista previa a la vista. */
+      de que el usuario confirmó, con la vista previa a la vista.
+      Va en UNA sola transacción sobre todos los almacenes y los archivos: si algo
+      falla a mitad (disco lleno, pestaña cerrada), IndexedDB deshace todo y los
+      datos de antes quedan intactos. Los Blob se leen antes de abrir la transacción
+      porque una transacción de IndexedDB se cierra sola si espera otra promesa. */
   async function reemplazarTodo(datos, archivos){
-    for (const n of ALMACENES){
-      if (enMemoria) memoria.get(n).clear(); else await prom(tx(n, 'readwrite').clear());
-      for (const reg of (datos[n] || [])){
-        if (enMemoria) memoria.get(n).set(reg.id, Util.copia(reg)); else await prom(tx(n, 'readwrite').put(reg));
-      }
+    const todosLos = ALMACENES.concat(['archivos']);
+    const regArchivos = archivos.map(a => ({ sha256:a.sha256, blob:a.blob, peso:a.blob.size, tipo:a.blob.type || '' }));
+    if (enMemoria){
+      ALMACENES.forEach(n => { memoria.get(n).clear(); (datos[n] || []).forEach(reg => memoria.get(n).set(reg.id, Util.copia(reg))); });
+      memoria.get('archivos').clear(); regArchivos.forEach(r => memoria.get('archivos').set(r.sha256, r));
+    } else {
+      await new Promise((res, rej) => {
+        const t = db.transaction(todosLos, 'readwrite');
+        t.oncomplete = () => res(); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error('La restauración se canceló; los datos de antes siguen intactos.'));
+        ALMACENES.forEach(n => { const st = t.objectStore(n); st.clear(); (datos[n] || []).forEach(reg => st.put(reg)); });
+        const sa = t.objectStore('archivos'); sa.clear(); regArchivos.forEach(r => sa.put(r));
+      });
     }
-    if (enMemoria) memoria.get('archivos').clear(); else await prom(tx('archivos', 'readwrite').clear());
-    for (const a of archivos) await ponerArchivo(a.sha256, a.blob);
     await abrirDeNuevo();
   }
   async function abrirDeNuevo(){
     for (const n of ALMACENES) S[n] = await todos(n);
     S.empresa = ((S.unicos||[]).find(x => x.id === 'empresa') || {}).datos || {};
     S.config = ((S.unicos||[]).find(x => x.id === 'config') || {}).datos || {};
-    S.parametros = Object.assign({}, Bancos.PARAMETROS, ((S.unicos||[]).find(x => x.id === 'parametros') || {}).datos || {});
+    S.parametros = Bancos.migrarParametros(((S.unicos||[]).find(x => x.id === 'parametros') || {}).datos);
   }
 
   return { ALMACENES, VERSION, abrir, todos, poner, borrar, guardarEmpresa, guardarConfig, guardarParametros, ponerArchivo, leerArchivo, hayArchivo,
@@ -5200,6 +5415,12 @@ const Modelo = (function(){
     if (!String(c.nombre || '').trim()) throw new Error('Escriba el nombre del cliente.');
     if (!Catalogo.tipoCliente(c.tipo)) throw new Error('Elija el tipo de cliente.');
     if (c.perfil.producto && !Catalogo.productosPara(c.tipo).some(p => p.id === c.perfil.producto)) c.perfil.producto = '';
+    if (datos.perfil){
+      /* Solo lo que cambia: un dato viejo fuera de rango no impide guardar otra cosa. */
+      const antes = (previo && previo.perfil) || {}, cambios = {};
+      Object.keys(datos.perfil).forEach(k => { if (String(datos.perfil[k]) !== String(antes[k])) cambios[k] = datos.perfil[k]; });
+      validarPerfil(cambios);
+    }
     c.modificado = new Date().toISOString();
     c.modificadoPor = Sesion.usuario ? Sesion.usuario.usuario : '';
     await Almacen.poner('clientes', c);
@@ -5207,8 +5428,27 @@ const Modelo = (function(){
     return cliente(c.id);
   }
   /** Cambia campos del perfil; «fuentes» dice de qué documento salió cada valor. */
+  /** Rechaza valores imposibles antes de guardarlos: dinero negativo, puntajes fuera de rango, plazos sin sentido, fechas imposibles. */
+  function validarPerfil(cambios, hoy){
+    Object.keys(cambios || {}).forEach(k => {
+      const v = cambios[k], def = Catalogo.campo(k);
+      if (!def || v === '' || v === null || v === undefined) return;
+      const n = Number(v);
+      if ((def.tipo === 'dinero' || def.tipo === 'numero') && !isFinite(n)) throw new Error(def.lab + ': escriba un número.');
+      if (def.tipo === 'dinero' && n < 0) throw new Error(def.lab + ': no puede ser negativo.');
+      if ((k === 'puntajeCredito' || k === 'puntajeCodeudor') && (n < 150 || n > 950)) throw new Error(def.lab + ': va de 150 a 950.');
+      if (k === 'plazoAnios' && !(n > 0 && n <= 40)) throw new Error('El plazo va en años, entre 1 y 40 (para meses, divida entre 12).');
+      if ((k === 'unidadesTotales' || k === 'unidadesVendidas' || k === 'proyectosTerminados') && (n < 0 || Math.round(n) !== n)) throw new Error(def.lab + ': escriba un número entero, cero o mayor.');
+      if (def.tipo === 'fecha'){
+        if (!Util.fechaDe(v)) throw new Error(def.lab + ': la fecha no es válida.');
+        if ((k === 'fechaNacimiento' || k === 'fechaConstitucion') && v > (hoy || Util.hoyISO())) throw new Error(def.lab + ': no puede estar en el futuro.');
+        if (k === 'fechaNacimiento' && v < '1900-01-01') throw new Error(def.lab + ': revise el año.');
+      }
+    });
+  }
   async function actualizarPerfil(id, cambios, fuentes){
     Permisos.exigir('editarCliente');
+    validarPerfil(cambios);
     const c = Util.copia(cliente(id)); if (!c) throw new Error('El cliente ya no existe.');
     c.perfil = Object.assign({}, c.perfil, cambios);
     c.fuentes = Object.assign({}, c.fuentes || {});
@@ -5222,7 +5462,9 @@ const Modelo = (function(){
     Permisos.exigir('borrarCliente');
     const c = cliente(id); if (!c) return;
     for (const d of documentos(id)) await borrarDocumento(d.id, true);
-    for (const k of conceptos(id)) await Almacen.borrar('conceptos', k.id);
+    /* Los conceptos emitidos NO se borran: son el soporte de lo que se le dijo al cliente
+       y al banco. Quedan en Administración › Conceptos emitidos, con la copia del perfil. */
+    for (const k of conceptos(id)) await Almacen.poner('conceptos', Object.assign({}, k, { clienteEliminado:new Date().toISOString() }));
     await Almacen.borrar('clientes', id);
     if (Sesion.clienteActivo === id) abrir(null);
     await Auditoria.registrar('borrar', 'cliente', c.nombre, id);
@@ -5266,7 +5508,7 @@ const Modelo = (function(){
   /* ── Análisis ── */
   function contexto(c){
     const docs = documentos(c.id);
-    return { hoy:Util.hoyISO(), docs:Coherencia.estado(c, docs), alertas:Coherencia.alertas(c, docs, S.parametros) };
+    return { hoy:Util.hoyISO(), docs:Coherencia.estado(c, docs), alertas:Coherencia.alertas(c, docs, S.parametros), ingresoSoportado:Coherencia.ingresoSoportado(c, docs) };
   }
   /** Todas las opciones del cliente (el crédito que pidió, o todos los de su tipo si no ha elegido). */
   function opciones(c, prod){
@@ -5286,6 +5528,8 @@ const Modelo = (function(){
     Permisos.exigir('emitirConcepto');
     const k = { id:Util.uid('con'), clienteId:c.id, cliente:c.nombre, bancoId:r.bancoId, banco:r.banco, producto:r.producto, productoNombre:r.productoNombre,
       dictamen:r.dictamen, puntaje:r.puntaje, cifras:r.cifras, criterios:r.criterios, secciones, perfil:Util.copia(c.perfil),
+      /* Copia de lo que se usó para decidir: si mañana cambian el SMMLV o las condiciones del banco, el concepto sigue diciendo por qué dijo lo que dijo. */
+      parametros:Util.copia(S.parametros), condiciones:Util.copia(((banco(r.bancoId) || {}).condiciones || {})[r.producto] || null),
       fecha:new Date().toISOString(), usuario:Sesion.usuario ? Sesion.usuario.usuario : '', nombreUsuario:Sesion.usuario ? (Sesion.usuario.nombre || Sesion.usuario.usuario) : '',
       numero:'CV-' + Util.selloArchivo(Date.now()) + '-' + String(conceptos().length + 1).padStart(4, '0'), demo:!!c.demo };
     await Almacen.poner('conceptos', k);
@@ -5295,7 +5539,7 @@ const Modelo = (function(){
 
   return { clientes, cliente, activo, estado, abrir, guardarCliente, actualizarPerfil, borrarCliente,
     documentos, documento, guardarDocumento, borrarDocumento, bancos, banco, asegurarBancos, guardarBanco, borrarBanco,
-    contexto, opciones, mejor, evaluar, conceptos, emitirConcepto };
+    contexto, opciones, mejor, evaluar, conceptos, emitirConcepto, validarPerfil };
 })();
 
 /* ─── fuente/app/07-lectura.js ─── */
@@ -5564,6 +5808,9 @@ const Respaldo = (function(){
   /** Flujo completo con vista previa y confirmación. */
   async function restaurar(file, alTerminar){
     const r = await leer(file);
+    /* Un respaldo sin administrador activo dejaría el programa sin nadie que pueda administrarlo. */
+    if (!(r.datos.usuarios || []).some(u => u.activo !== false && (u.roles || []).indexOf('administrador') >= 0 && u.clave))
+      r.problemas.push('El respaldo no trae ningún usuario administrador activo: después de restaurar nadie podría administrar el programa.');
     const filas = Almacen.ALMACENES.filter(n => n !== 'unicos').map(n =>
       '<tr><td>' + esc(n) + '</td><td class="n">' + (S[n]||[]).length + '</td><td class="n">' + ((r.datos[n]||[]).length) + '</td></tr>').join('');
     const cuerpo = (r.problemas.length ? '<div class="nota bad"><b>El respaldo tiene problemas y no se puede restaurar:</b><ul>' +
@@ -5576,6 +5823,10 @@ const Respaldo = (function(){
     const ok = await UI.confirmar({ titulo:'Restaurar respaldo', eyebrow:'Acción irreversible', ancho:'wide', cuerpo,
       palabra:'REEMPLAZAR', textoAceptar:'Reemplazar todos los datos', claseAceptar:'danger' });
     if (!ok) return false;
+    /* La auditoría de este equipo no se pierde: se une a la del respaldo (sin repetir registros). */
+    const aud = new Map((r.datos.auditoria || []).map(a => [a.id, a]));
+    (S.auditoria || []).forEach(a => { if (!aud.has(a.id)) aud.set(a.id, a); });
+    r.datos.auditoria = Array.from(aud.values());
     await Almacen.reemplazarTodo(r.datos, r.archivos);
     await Auditoria.registrar('restaurar', 'respaldo', 'Respaldo del ' + Util.fmtSello(r.manifiesto.generado));
     if (alTerminar) alTerminar();
@@ -5627,8 +5878,28 @@ function medidor(p, clase){ return '<span class="meter-b ' + (clase || '') + '">
 const ESTADO_CRIT = { ok:['✓', 'ok'], warn:['!', 'warn'], bad:['✕', 'bad'], falta:['?', 'info'], info:['i', 'info'] };
 function icCrit(e){ const x = ESTADO_CRIT[e] || ['·', '']; return '<span class="ic-crit ' + x[1] + '">' + x[0] + '</span>'; }
 
+/** Aviso de salario mínimo desactualizado: cambia el ingreso mínimo y el tope VIS, así que se muestra
+    en el Tablero y en Parámetros hasta que alguien lo actualice. */
+function avisoSmmlvHtml(){
+  const a = Bancos.avisoSmmlv(S.parametros, Util.hoyISO());
+  if (!a) return '';
+  return '<div class="nota warn aviso-smmlv"><b>Salario mínimo desactualizado.</b> ' + esc(a.texto) +
+    (a.nuevo && Permisos.puede('editarParametros') ? '<div class="btn-row" style="margin-top:8px">' + boton('actualizar-smmlv', 'Usar el SMMLV ' + a.anio + ' (' + money(a.nuevo.valor) + ')', 'sm primary') + '</div>' : '') + '</div>';
+}
+async function actualizarSmmlv(){
+  Permisos.exigir('editarParametros');
+  const a = Bancos.avisoSmmlv(S.parametros, Util.hoyISO());
+  if (!a || !a.nuevo) return;
+  if (!(await UI.confirmar({ titulo:'Actualizar el salario mínimo', mensaje:'El SMMLV pasa de ' + money(S.parametros.smmlv) + ' (' + a.registrado + ') a ' + money(a.nuevo.valor) + ' (' + a.anio + ', ' + a.nuevo.norma + '). Cambian el ingreso mínimo y el tope VIS de los análisis nuevos; los conceptos ya emitidos no cambian.', textoAceptar:'Actualizar' }))) return;
+  const antes = S.parametros.smmlv;
+  await Almacen.guardarParametros(Object.assign({}, S.parametros, { smmlv:a.nuevo.valor, anioSmmlv:a.anio }));
+  await Auditoria.registrar('editar', 'parámetros', 'SMMLV ' + antes + ' → ' + a.nuevo.valor + ' (' + a.anio + ')');
+  UI.toast('Salario mínimo actualizado a ' + money(a.nuevo.valor), 'ok'); App.render();
+}
+
 /** Acciones que comparten varias vistas. */
 const AccionesComunes = {
+  'actualizar-smmlv':() => actualizarSmmlv(),
   'ir':b => App.ir(b.dataset.m),
   'abrir-cliente':b => { if (b.dataset.id !== Sesion.clienteActivo){ Sesion.analisis = null; Sesion.simulador = null; Sesion.pestanas.bcoProd = ''; } Modelo.abrir(b.dataset.id); App.ir(b.dataset.m || '02'); },
   'nuevo-cliente':() => FichaCliente.nuevo(),
@@ -5649,7 +5920,7 @@ Vistas['00'] = function(){
     '<div class="cover-rule"></div></div></div>';
   const flujo = '<div class="nota-flujo">' + ['Cliente', 'Crédito', 'Documentos', 'Lectura', 'Bancos', 'Concepto'].map((x, i) => (i ? '<span class="fl">›</span>' : '') + '<span class="paso">' + x + '</span>').join('') + '</div>';
   if (!L.length){
-    return { html:cabecera('00', 'Tablero') + hero + flujo + '<div class="btn-row">' + (Permisos.puede('crearCliente') ? boton('nuevo-cliente', '+ Nuevo cliente', 'primary') : '') +
+    return { html:cabecera('00', 'Tablero') + avisoSmmlvHtml() + hero + flujo + '<div class="btn-row">' + (Permisos.puede('crearCliente') ? boton('nuevo-cliente', '+ Nuevo cliente', 'primary') : '') +
       (Permisos.puede('demostracion') ? boton('cargar-demo', 'Cargar demostración') : '') + boton('ir', 'Abrir el Centro de ayuda', 'ghost', ' data-m="16"') + '</div>', acciones:AccionesComunes };
   }
   const stat = (lab, val, foot, cl) => '<div class="stat' + (cl ? ' ' + cl : '') + '"><div class="lab">' + esc(lab) + '</div><div class="val">' + val + '</div><div class="foot">' + (foot || '') + '</div></div>';
@@ -5658,7 +5929,7 @@ Vistas['00'] = function(){
     return '<div class="bar-row"><div class="nm">' + tagDictamen(k) + '</div><div class="bar-track"><i class="b-' + Motor.dictamen(k).clase + '" style="width:' + p + '%"></i></div><div class="vl num">' + n + '</div></div>';
   }).join('');
   const porEstado = ESTADOS_CLIENTE.map(e => { const n = L.filter(c => (c.estado || 'prospecto') === e.id).length; return n ? '<div class="bar-row"><div class="nm">' + tagEstado(e.id) + '</div><div class="bar-track"><i style="width:' + (n / L.length * 100) + '%"></i></div><div class="vl num">' + n + '</div></div>' : ''; }).join('');
-  const html = cabecera('00', 'Tablero', 'Su cartera de clientes y su viabilidad, de un vistazo', (Permisos.puede('crearCliente') ? boton('nuevo-cliente', '+ Nuevo cliente', 'brass') : '')) +
+  const html = cabecera('00', 'Tablero', 'Su cartera de clientes y su viabilidad, de un vistazo', (Permisos.puede('crearCliente') ? boton('nuevo-cliente', '+ Nuevo cliente', 'brass') : '')) + avisoSmmlvHtml() +
     '<div class="grid g4">' +
       stat('Clientes', String(L.length), enCurso.length + ' en curso') +
       stat('Viables', String(cuenta('viable') + cuenta('condicionado')), cuenta('ajustado') + ' con monto ajustado', 'accent') +
@@ -5886,7 +6157,7 @@ Vistas['02'] = function(){
       UI.toast('Crédito: ' + Catalogo.producto(el.dataset.p).nombre + '. Revise sus documentos en el módulo 03.', 'ok'); App.render();
     },
     'borrar-cliente':async () => {
-      const ok = await UI.confirmar({ titulo:'Eliminar cliente', mensaje:'Se borran ' + c.nombre + ', sus ' + Modelo.documentos(c.id).length + ' documento(s) y sus conceptos. No se puede deshacer.', palabra:'ELIMINAR', textoAceptar:'Eliminar', claseAceptar:'danger' });
+      const ok = await UI.confirmar({ titulo:'Eliminar cliente', mensaje:'Se borran ' + c.nombre + ' y sus ' + Modelo.documentos(c.id).length + ' documento(s). No se puede deshacer. Sus conceptos emitidos (' + Modelo.conceptos(c.id).length + ') se conservan en Administración › Conceptos emitidos.', palabra:'ELIMINAR', textoAceptar:'Eliminar', claseAceptar:'danger' });
       if (!ok) return;
       await Modelo.borrarCliente(c.id); UI.toast('Cliente eliminado', 'ok'); App.ir('01');
     }
@@ -5899,7 +6170,7 @@ Vistas['02'] = function(){
    crédito. Cada fila muestra si falta, si está cargado, si ya se leyó y si
    venció. «Leer» saca el texto (pdf.js u OCR) y busca los datos; «Revisar»
    muestra cada dato con su página y su texto literal y deja pasarlos al perfil. */
-const ESTADO_DOC = { falta:['Falta', 'bad'], cargado:['Cargado · sin leer', 'warn'], leido:['Leído', 'ok'], vencido:['Vencido', 'bad'] };
+const ESTADO_DOC = { falta:['Falta', 'bad'], cargado:['Cargado · sin leer', 'warn'], leido:['Leído', 'ok'], sin_fecha:['Leído · sin fecha de expedición', 'warn'], vencido:['Vencido', 'bad'] };
 const ACEPTA_DOCS = '.pdf,.png,.jpg,.jpeg,.webp,.bmp,.txt';
 
 function filaArchivo(d){
@@ -6163,7 +6434,7 @@ Vistas['04'] = function(){
         (b.referencia ? '<div class="nota warn">Condiciones de referencia que trae el programa. Confírmelas con el banco y actualícelas: tasas y políticas cambian cada mes.</div>' : '') + '</div></div>' +
         Catalogo.PRODUCTOS.map(p => { const k = Bancos.condiciones(b, p.id);
           return '<div class="card cond' + (k.ofrece ? '' : ' apagado') + '"><div class="card-head"><h3>' + esc(p.nombre) + ' ' + (k.ofrece ? UI.tag('lo ofrece', 'ok') : UI.tag('no lo ofrece')) + '</h3>' + (ed ? boton('editar-condiciones', 'Editar', 'xs', ' data-p="' + p.id + '"') : '') + '</div>' +
-            (k.ofrece ? '<div class="card-body"><div class="cond-g">' + Bancos.camposDe(p.id).map(f => '<div><span>' + esc((Bancos.ETIQUETAS[f] || [f])[0]) + '</span><b class="num">' + esc(fmtCondicion(f, k[f])) + '</b></div>').join('') + '</div>' + (k.notas ? '<p class="small" style="margin-top:6px">' + esc(k.notas) + '</p>' : '') + '</div>' : '') + '</div>'; }).join('') +
+            (k.ofrece ? '<div class="card-body"><div class="cond-g">' + Bancos.camposDe(p.id).map(f => '<div><span>' + esc((Bancos.ETIQUETAS[f] || [f])[0]) + '</span><b class="num">' + esc(fmtCondicion(f, k[f])) + '</b></div>').join('') + (k.exigeAfiliacion ? '<div><span>' + esc(Bancos.ETIQUETAS.exigeAfiliacion[0]) + '</span><b>Sí</b></div>' : '') + '</div>' + (k.notas ? '<p class="small" style="margin-top:6px">' + esc(k.notas) + '</p>' : '') + '</div>' : '') + '</div>'; }).join('') +
       '</div>' : '') + '</div>';
   }
   const html = cabecera('04', 'Bancos y opciones', c ? 'Opciones de ' + esc(c.nombre) + ' en cada banco, y las condiciones con que presta cada uno' : 'Qué ofrece cada banco y con qué condiciones') +
@@ -6200,7 +6471,8 @@ Vistas['04'] = function(){
       const b = bancoSel(), p = el.dataset.p, k = Bancos.condiciones(b, p), prod = Catalogo.producto(p);
       const campos = [{ k:'ofrece', lab:'El banco ofrece este crédito', tipo:'check', val:k.ofrece, c2:true }]
         .concat(Bancos.camposDe(p).map(f => ({ k:f, lab:(Bancos.ETIQUETAS[f] || [f])[0] + ' (' + ((Bancos.ETIQUETAS[f] || [])[1] || '') + ')', tipo:'number', val:k[f] })))
-        .concat([{ k:'notas', lab:'Notas y requisitos propios del banco (salen en el concepto)', tipo:'textarea', val:k.notas, c2:true, filas:2 }]);
+        .concat([{ k:'exigeAfiliacion', lab:'Exige afiliación previa al banco o fondo (cesantías o ahorro programado): el análisis la pide como condición', tipo:'check', val:!!k.exigeAfiliacion, c2:true },
+          { k:'notas', lab:'Notas y requisitos propios del banco (salen en el concepto)', tipo:'textarea', val:k.notas, c2:true, filas:2 }]);
       const v = await UI.pedir({ titulo:prod.nombre, eyebrow:b.nombre, campos, textoAceptar:'Guardar condiciones',
         antes:'<p class="small">Escriba las condiciones vigentes del banco. Los porcentajes van sin el signo (12,5 = 12,5 %).</p>',
         validar:z => Bancos.camposDe(p).some(f => z[f] === '' || !(Number(z[f]) >= 0)) ? 'Complete todas las condiciones con números positivos.' : '' });
@@ -6378,7 +6650,7 @@ Vistas['07'] = function(){
   if (A){
     const c1 = A.filas[0].cuota, ci = Number(s.ingreso) > 0 ? c1 / Number(s.ingreso) * 100 : null;
     const fin = Number(s.valor) > 0 ? Number(s.monto) / Number(s.valor) * 100 : null;
-    const vis = Number(s.valor) > 0 && Number(s.valor) <= P.topeVISsmmlv * P.smmlv;
+    const vis = Number(s.valor) > 0 && Number(s.valor) <= P.topeVISsmmlv * P.smmlv; /* el simulador no conoce la ciudad: usa el tope general */
     const finMax = vis ? P.finVISLey546 : P.finNoVISLey546;
     const anual = [];
     for (let y = 0; y < Math.ceil(meses / 12); y++){
@@ -6397,7 +6669,7 @@ Vistas['07'] = function(){
         (fin === null ? '<div>' + icCrit('falta') + ' Escriba el valor del inmueble para medir la financiación.</div>' :
           '<div>' + icCrit(fin <= finMax ? 'ok' : 'bad') + ' Financiación: <b class="num">' + Util.pct(fin, 1) + '</b> del inmueble (máximo ' + finMax + ' % ' + (vis ? 'VIS' : 'No VIS') + ') · cuota inicial: <b class="num">' + money(Number(s.valor) - Number(s.monto)) + '</b></div>') +
         '<div>' + icCrit(Number(s.anios) >= P.plazoMinVivienda && Number(s.anios) <= P.plazoMaxVivienda ? 'ok' : 'bad') + ' Plazo: ' + s.anios + ' años (entre ' + P.plazoMinVivienda + ' y ' + P.plazoMaxVivienda + ')</div></div>' +
-        '<p class="small muted" style="margin-top:6px">Tope VIS: ' + P.topeVISsmmlv + ' SMMLV = ' + money(P.topeVISsmmlv * P.smmlv) + ' (SMMLV ' + P.anioSmmlv + ': ' + money(P.smmlv) + ').</p></div></div>' +
+        '<p class="small muted" style="margin-top:6px">Tope VIS general: ' + P.topeVISsmmlv + ' SMMLV = ' + money(P.topeVISsmmlv * P.smmlv) + '; en Bogotá, Medellín, Cali, Barranquilla, Cartagena, Bucaramanga, Cúcuta y sus áreas: ' + (P.topeVISEspecialSmmlv || 150) + ' SMMLV = ' + money((P.topeVISEspecialSmmlv || 150) * P.smmlv) + ' (SMMLV ' + P.anioSmmlv + ': ' + money(P.smmlv) + ').</p></div></div>' +
       '<div class="card"><div class="card-head"><h3>Amortización por año</h3>' + boton('sim-pdf', 'Tabla en PDF', 'xs') + '</div><div class="card-body flush"><div class="tw scroll" style="max-height:420px"><table class="t"><thead><tr><th>Año</th><th class="n">Cuotas</th><th class="n">Intereses</th><th class="n">Abono a capital</th><th class="n">Seguros</th><th class="n">Saldo</th></tr></thead><tbody>' +
         anual.map(a => '<tr><td>' + a.y + '</td><td class="n">' + money(a.cuota) + '</td><td class="n">' + money(a.interes) + '</td><td class="n">' + money(a.abono) + '</td><td class="n">' + money(a.seguro) + '</td><td class="n">' + money(a.saldo) + '</td></tr>').join('') +
       '</tbody></table></div></div></div><p class="small muted">Sistema de cuota fija (francés) en pesos. Los seguros se calculan sobre el saldo, por eso la cuota total baja con el tiempo. Es una simulación: la cuota definitiva la fija el banco.</p>';
@@ -6430,7 +6702,13 @@ Vistas['admin'] = function(){
   const tab = UI.pestanaActiva('adm', 'usuarios');
   const ed = Permisos.puede('administrar');
   let cuerpo;
-  if (tab === 'auditoria'){
+  if (tab === 'conceptos'){
+    const K = Modelo.conceptos();
+    cuerpo = '<div class="card"><div class="card-head"><h3>' + K.length + ' concepto(s) emitido(s)</h3></div><div class="card-body flush">' + (K.length ? '<div class="tw scroll"><table class="t"><thead><tr><th>Número</th><th>Fecha</th><th>Cliente</th><th>Banco y crédito</th><th>Dictamen</th><th>Elaboró</th><th></th></tr></thead><tbody>' +
+      K.slice(0, 500).map(k => '<tr><td class="cod small">' + esc(k.numero) + '</td><td class="small num">' + Util.fmtSello(k.fecha) + '</td><td>' + esc(k.cliente) + (k.clienteEliminado || !Modelo.cliente(k.clienteId) ? ' ' + UI.tag('cliente eliminado', 'warn') : '') + (k.demo ? ' ' + UI.tag('demostración', 'brass') : '') +
+        '</td><td class="small">' + esc(k.banco) + ' · ' + esc(k.productoNombre) + '</td><td>' + UI.tag(Motor.dictamen(k.dictamen).n, Motor.dictamen(k.dictamen).clase) + '</td><td class="small">' + esc(k.nombreUsuario || k.usuario || '') + '</td><td class="act">' + boton('pdf-concepto', 'PDF', 'xs', ' data-id="' + k.id + '"') + '</td></tr>').join('') +
+      '</tbody></table></div>' : UI.vacio('Aún no hay conceptos', 'Se emiten en el módulo 05 · Análisis y concepto.')) + '</div></div><p class="small muted">Los conceptos emitidos no se borran, ni siquiera cuando se elimina el cliente: son el soporte de lo que se informó.</p>';
+  } else if (tab === 'auditoria'){
     const lista = Auditoria.lista();
     cuerpo = '<div class="card"><div class="card-head"><h3>' + lista.length + ' registro(s)</h3>' + boton('exportar-auditoria', 'Exportar a Excel (CSV)', 'sm') + '</div><div class="card-body flush"><div class="tw scroll"><table class="t"><thead><tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>Objeto</th><th>Detalle</th><th>Cliente</th></tr></thead><tbody>' +
       lista.slice(0, 500).map(a => '<tr><td class="small num">' + Util.fmtSello(a.fecha) + '</td><td>' + esc(a.usuario) + '</td><td>' + esc(a.accion) + '</td><td>' + esc(a.objeto) + '</td><td class="small">' + esc(a.detalle) + '</td><td class="small">' + esc((Modelo.cliente(a.clienteId) || {}).nombre || '') + '</td></tr>').join('') +
@@ -6474,7 +6752,7 @@ Vistas['admin'] = function(){
     UI.toast('Usuario guardado', 'ok'); App.render();
   }
   return { html:cabecera('', 'Administración', 'Usuarios, roles, auditoría y respaldos') +
-      UI.pestanas('adm', [['usuarios', 'Usuarios y roles'], ['auditoria', 'Auditoría'], ['respaldos', 'Respaldos'], ['registro', 'Registro técnico'], ['demo', 'Demostración']], 'usuarios') + cuerpo,
+      UI.pestanas('adm', [['usuarios', 'Usuarios y roles'], ['conceptos', 'Conceptos emitidos'], ['auditoria', 'Auditoría'], ['respaldos', 'Respaldos'], ['registro', 'Registro técnico'], ['demo', 'Demostración']], 'usuarios') + cuerpo,
     acciones:Object.assign({
       'nuevo-usuario':() => editarUsuario(null),
       'editar-usuario':b => editarUsuario((S.usuarios || []).find(u => u.id === b.dataset.id)),
@@ -6487,6 +6765,7 @@ Vistas['admin'] = function(){
         UI.toast('Contraseña restablecida: ' + u.usuario + ' deberá cambiarla al ingresar', 'ok'); App.render();
       },
       'exportar-auditoria':() => Informes.csvAuditoria(),
+      'pdf-concepto':b => Informes.pdfConcepto((S.conceptos || []).find(k => k.id === b.dataset.id)),
       'descargar-respaldo':async () => { Permisos.exigir('respaldar'); UI.toast('Preparando el respaldo…'); const r = await Respaldo.generar(); UI.descargar(r.nombre, r.blob); UI.toast('Respaldo descargado', 'ok'); },
       'restaurar-respaldo':async () => { Permisos.exigir('administrar'); const [f] = await UI.elegirArchivos('.zip'); if (f) await Respaldo.restaurar(f, () => App.recargar()); },
       'bajar-registro':() => UI.descargar('ARKEN_BANK_registro_tecnico_' + Util.selloArchivo(Date.now(), true) + '.json', JSON.stringify(RegistroTecnico.entradas(), null, 2), 'application/json'),
@@ -6508,7 +6787,8 @@ const CAMPOS_APARIENCIA = (c) => [
 ];
 const CAMPOS_PARAMETROS = (p) => [
   { k:'smmlv', lab:'Salario mínimo mensual (SMMLV)', tipo:'number', val:p.smmlv }, { k:'anioSmmlv', lab:'Año del SMMLV', tipo:'number', val:p.anioSmmlv },
-  { k:'topeVISsmmlv', lab:'Tope VIS (SMMLV)', tipo:'number', val:p.topeVISsmmlv }, { k:'topeVIPsmmlv', lab:'Tope VIP (SMMLV)', tipo:'number', val:p.topeVIPsmmlv },
+  { k:'topeVISsmmlv', lab:'Tope VIS general (SMMLV)', tipo:'number', val:p.topeVISsmmlv }, { k:'topeVISEspecialSmmlv', lab:'Tope VIS en ciudades con tope especial (SMMLV)', tipo:'number', val:p.topeVISEspecialSmmlv },
+  { k:'topeVIPsmmlv', lab:'Tope VIP (SMMLV)', tipo:'number', val:p.topeVIPsmmlv }, { k:'pctIngresosVariables', lab:'Parte de los ingresos variables que se cuenta (%)', tipo:'number', val:p.pctIngresosVariables },
   { k:'cuotaIngresoLey546', lab:'Primera cuota / ingreso máxima, Ley 546 (%)', tipo:'number', val:p.cuotaIngresoLey546 },
   { k:'finVISLey546', lab:'Financiación máxima VIS, Ley 546 (%)', tipo:'number', val:p.finVISLey546 }, { k:'finNoVISLey546', lab:'Financiación máxima No VIS, Ley 546 (%)', tipo:'number', val:p.finNoVISLey546 },
   { k:'plazoMinVivienda', lab:'Plazo mínimo de vivienda (años)', tipo:'number', val:p.plazoMinVivienda }, { k:'plazoMaxVivienda', lab:'Plazo máximo de vivienda (años)', tipo:'number', val:p.plazoMaxVivienda },
@@ -6523,7 +6803,7 @@ Vistas['config'] = function(){
   let cuerpo;
   if (tab === 'apariencia') cuerpo = '<div class="card"><div class="card-head"><h3>Apariencia</h3>' + boton('guardar-apariencia', 'Guardar', 'sm primary') + '</div><div class="card-body">' + UI.formulario(CAMPOS_APARIENCIA(c), 'ap') +
     '<p class="small muted" style="margin-top:10px">Los mismos ajustes de la familia ARKEN 360: tema, densidad, colores, fuente y escala del logo.</p></div></div>';
-  else if (tab === 'parametros') cuerpo = '<div class="card"><div class="card-head"><h3>Parámetros normativos</h3>' + (edP ? boton('guardar-parametros', 'Guardar', 'sm primary') + boton('parametros-defecto', 'Valores de partida', 'sm ghost') : '') + '</div><div class="card-body">' +
+  else if (tab === 'parametros') cuerpo = avisoSmmlvHtml() + '<div class="card"><div class="card-head"><h3>Parámetros normativos</h3>' + (edP ? boton('guardar-parametros', 'Guardar', 'sm primary') + boton('parametros-defecto', 'Valores de partida', 'sm ghost') : '') + '</div><div class="card-body">' +
     UI.formulario(CAMPOS_PARAMETROS(S.parametros).map(x => Object.assign(x, { deshabilitado:!edP })), 'pm') +
     '<p class="small muted" style="margin-top:10px">La Ley 546 de 1999 y sus decretos fijan para vivienda: plazo de 5 a 30 años, primera cuota hasta el 30 % de los ingresos familiares y financiación hasta el 80 % (VIS) o el 70 % (No VIS). Actualice el SMMLV cada enero.</p></div></div>';
   else if (tab === 'programa') cuerpo = '<div class="card"><div class="card-head"><h3>Programa</h3>' + (Permisos.puede('administrar') ? boton('guardar-programa', 'Guardar', 'sm primary') : '') + '</div><div class="card-body">' + UI.formulario(CAMPOS_PROGRAMA(c).map(x => Object.assign(x, { deshabilitado:!Permisos.puede('administrar') })), 'pg') + '</div></div>';
@@ -6532,7 +6812,7 @@ Vistas['config'] = function(){
     '<div class="card"><div class="card-head"><h3>Logo de la empresa</h3></div><div class="card-body">' + (e.logo ? '<img src="' + esc(e.logo) + '" alt="Logo de la empresa" style="max-width:220px;max-height:90px;display:block;margin-bottom:12px">' : '<p class="small muted">Sin logo. Aparece en la barra superior y en el encabezado de todos los PDF.</p>') +
       (edE ? '<div class="btn-row">' + boton('cargar-logo', 'Cargar logo (PNG o JPG)') + (e.logo ? boton('quitar-logo', 'Quitar', 'ghost') : '') + '</div>' : '') + '</div></div></div>';
   return { html:cabecera('', 'Configuración', 'Empresa, apariencia, parámetros normativos y sesión') + UI.pestanas('cfg', [['empresa', 'Empresa'], ['apariencia', 'Apariencia'], ['parametros', 'Parámetros'], ['programa', 'Programa']], 'empresa') + cuerpo,
-    acciones:{
+    acciones:Object.assign({}, AccionesComunes, {
       'guardar-empresa':async () => {
         Permisos.exigir('editarEmpresa');
         const v = UI.leer(CAMPOS_EMPRESA(S.empresa || {}), document, 'em');
@@ -6561,6 +6841,9 @@ Vistas['config'] = function(){
         Permisos.exigir('editarParametros');
         const v = UI.leer(CAMPOS_PARAMETROS(S.parametros), document, 'pm');
         if (Object.keys(v).some(k => !(Number(v[k]) > 0))) throw new Error('Todos los parámetros deben ser números mayores que cero.');
+        if (v.pctIngresosVariables > 100 || v.cuotaIngresoLey546 > 100 || v.finVISLey546 > 100 || v.finNoVISLey546 > 100) throw new Error('Los porcentajes no pueden pasar de 100.');
+        if (v.anioSmmlv < 2000 || v.anioSmmlv > new Date().getFullYear() + 1) throw new Error('Revise el año del SMMLV.');
+        v.smmlv = Number(v.smmlv); v.anioSmmlv = Number(v.anioSmmlv);
         if (v.plazoMinVivienda > v.plazoMaxVivienda) throw new Error('El plazo mínimo no puede ser mayor que el máximo.');
         await Almacen.guardarParametros(v);
         await Auditoria.registrar('editar', 'parámetros', 'SMMLV ' + v.anioSmmlv + ' = ' + v.smmlv + ' · VIS ' + v.topeVISsmmlv + ' SMMLV · cuota/ingreso ' + v.cuotaIngresoLey546 + ' %');
@@ -6579,7 +6862,7 @@ Vistas['config'] = function(){
         await Auditoria.registrar('editar', 'configuración', 'Inactividad ' + v.minutosInactividad + ' min');
         Inactividad.reiniciar(); UI.toast('Configuración guardada', 'ok'); App.render();
       }
-    } };
+    }) };
 };
 
 /* ─── fuente/app/20-ayuda.js ─── */
@@ -7396,19 +7679,39 @@ const ArkoUI = (function(){
   function ir(m){ if (Sesion.modulo !== m){ memoria.moduloAnterior = Sesion.modulo; App.ir(m); } }
   function puedeOExplica(accion){ if (!Permisos.puede(accion)){ Permisos.exigir(accion); } }
 
-  /* ── Datos: dinero «350» = 350 millones, rangos razonables ── */
-  function interpretarValor(k, v, r){
+  /* ── Datos: cifras cortas («350», «800»), rangos razonables por campo ──
+     Rango normal de cada campo de dinero, en pesos. Una cifra corta se lee en
+     millones o en miles según cuál de las dos cae en el rango («vale 400» →
+     400 millones; «cuotas de 800» → 800 mil). Lo que queda fuera del rango
+     se registra solo si el usuario lo confirma. */
+  const RANGOS = {
+    ingresoMensual:[300000, 500e6], ingresosVariables:[0, 300e6], ingresoCodeudor:[300000, 500e6], cuotasActuales:[0, 200e6], cuotasCodeudor:[0, 200e6],
+    saldoDeudas:[0, 20e9], patrimonioLiquido:[0, 200e9], valorInmueble:[10e6, 50e9], montoSolicitado:[1e6, 50e9],
+    ingresosOperacionales:[10e6, 5e12], utilidadOperacional:[-1e12, 1e12], utilidadNeta:[-1e12, 1e12], gastosFinancieros:[0, 1e12],
+    activoCorriente:[0, 5e12], pasivoCorriente:[0, 5e12], activoTotal:[0, 1e13], pasivoTotal:[0, 1e13], patrimonio:[-1e12, 1e13],
+    costoTotalProyecto:[50e6, 5e12], valorLote:[0, 1e12], valorVentasProyecto:[50e6, 5e12], aportePropio:[0, 5e12], cuotaInicial:[0, 50e9],
+    puntajeCredito:[150, 950], puntajeCodeudor:[150, 950], plazoAnios:[1, 40], unidadesTotales:[1, 5000], unidadesVendidas:[0, 5000], proyectosTerminados:[0, 500]
+  };
+  const enRango = (k, v) => { const r = RANGOS[k]; return !r || (v >= r[0] && v <= r[1]); };
+  function interpretarValor(k, v){
     const def = Catalogo.campo(k);
-    const tipo = def ? def.tipo : 'texto';
+    const tipo = k === 'cuotaInicial' ? 'dinero' : def ? def.tipo : 'texto';
     const notas = [];
     if (tipo === 'dinero' && typeof v === 'number'){
-      if (v > 0 && v < 10000){ notas.push('Tomé ' + Util.cant(v) + ' como ' + money(v * 1e6) + ' (millones).'); v = v * 1e6; }
+      if (v > 0 && v < 10000){
+        const mill = v * 1e6, mil = v * 1e3;
+        const elegido = enRango(k, mill) ? mill : enRango(k, mil) ? mil : null;
+        if (elegido === null) return { error:'No sé si ' + Util.cant(v) + ' son millones o miles para «' + Arko.etiquetaCampo(k).toLowerCase() + '». Escríbalo completo, por ejemplo «' + Util.cant(v) + ' millones».' };
+        notas.push('Tomé ' + Util.cant(v) + ' como ' + money(elegido) + (elegido === mill ? ' (millones).' : ' (miles).'));
+        v = elegido;
+      }
       v = Util.redondear(v);
     }
-    if (k === 'plazoAnios' && typeof v === 'number' && v > 40){ notas.push('Tomé ' + v + ' como meses: ' + Math.round(v / 12 * 10) / 10 + ' años.'); v = Math.round(v / 12 * 10) / 10; }
-    if (k === 'puntajeCredito' && (v < 150 || v > 950)) return { error:'El puntaje de DataCrédito va de 150 a 950; ' + v + ' no está en ese rango.' };
+    if (k === 'plazoAnios' && typeof v === 'number' && v > 40){ notas.push('Tomé ' + v + ' como meses: ' + Util.numero(Math.round(v / 12 * 10) / 10, (v % 12) ? 1 : 0) + ' años.'); v = Math.round(v / 12 * 10) / 10; }
+    if ((k === 'puntajeCredito' || k === 'puntajeCodeudor') && (v < 150 || v > 950)) return { error:'El puntaje de DataCrédito va de 150 a 950; ' + v + ' no está en ese rango.' };
     if (tipo === 'fecha' && v && v > Util.hoyISO() && k !== 'fechaIngreso') return { error:'La fecha ' + Util.fmtFecha(v) + ' está en el futuro.' };
-    return { v, notas };
+    const fuera = typeof v === 'number' && !enRango(k, v);
+    return { v, notas, fuera };
   }
   function mostrarValor(k, v){
     const def = Catalogo.campo(k);
@@ -7423,9 +7726,34 @@ const ArkoUI = (function(){
   }
 
   /** Aplica una lista de datos a un cliente; devuelve el resumen de lo cambiado. */
-  async function aplicarDatos(c, datos, pedido){
+  async function aplicarDatos(c, datos, pedido, op){
     const camposCli = Catalogo.camposPara(c.tipo).map(x => x.k);
-    const basicos = {}, perfil = {}, filas = [], avisos = [];
+    const basicos = {}, perfil = {}, filas = [], avisos = [], fuera = [];
+    const pf0 = c.perfil || {};
+    /* Lo que no es un campo directo: edad, año suelto, monto en %, cuota inicial. */
+    const valorDe = k => { const d = datos.find(x => x.k === k && x.valor !== null && x.valor !== undefined); return d ? interpretarValor(k, d.valor).v : Number(pf0[k]) || null; };
+    datos = datos.flatMap(d => {
+      if (d.k === 'edad'){ const n = Number(d.valor), a = new Date().getFullYear() - n;
+        avisos.push('Para la edad necesito la fecha de nacimiento (por ejemplo «nació el 15/03/' + (a - 1) + '»): con ' + n + ' años nació en ' + (a - 1) + ' o ' + a + '. La edad cambia con el tiempo; la fecha no.'); return []; }
+      if (d.soloAnio){ avisos.push('Para «' + Arko.etiquetaCampo(d.k).toLowerCase() + '» necesito día, mes y año, por ejemplo «15/03/' + d.soloAnio + '».'); return []; }
+      if (d.pctDelValor){
+        const valor = valorDe('valorInmueble');
+        if (!valor){ avisos.push('Para pedir el ' + Util.pct(d.pctDelValor, 0) + ' necesito el valor del inmueble.'); return []; }
+        avisos.push('El ' + Util.pct(d.pctDelValor, 0) + ' de ' + money(valor) + ' es ' + money(valor * d.pctDelValor / 100) + '.');
+        return [{ k:'montoSolicitado', valor:Util.redondear(valor * d.pctDelValor / 100) }];
+      }
+      if (d.k === 'cuotaInicial'){
+        const ci = interpretarValor('cuotaInicial', d.valor);
+        if (ci.error){ avisos.push(ci.error); return []; }
+        avisos.push(...ci.notas);
+        const valor = valorDe('valorInmueble');
+        if (!valor){ avisos.push('Con la cuota inicial de ' + money(ci.v) + ' necesito el valor del inmueble para calcular el monto.'); return []; }
+        if (ci.v >= valor){ avisos.push('La cuota inicial (' + money(ci.v) + ') no puede ser igual o mayor que el valor del inmueble (' + money(valor) + ').'); return []; }
+        avisos.push('Con una cuota inicial de ' + money(ci.v) + ', el monto a financiar es ' + money(valor - ci.v) + '.');
+        return [{ k:'montoSolicitado', valor:valor - ci.v }];
+      }
+      return [d];
+    });
     datos.forEach(d => {
       if (d.k === 'nombre') return;
       if (Arko.BASICOS.indexOf(d.k) >= 0){
@@ -7440,16 +7768,21 @@ const ArkoUI = (function(){
       const iv = interpretarValor(d.k, d.valor);
       if (iv.error){ avisos.push(iv.error); return; }
       avisos.push(...iv.notas);
+      if (iv.fuera && !(op && op.forzar)) fuera.push(Arko.etiquetaCampo(d.k) + ': ' + mostrarValor(d.k, iv.v));
       if (String((c.perfil || {})[d.k]) === String(iv.v)) return;
       perfil[d.k] = iv.v;
       filas.push([Arko.etiquetaCampo(d.k), mostrarValor(d.k, (c.perfil || {})[d.k]), mostrarValor(d.k, iv.v)]);
     });
     if (!filas.length) return { filas, avisos };
+    /* Cifras poco comunes: no se registran sin que el usuario lo confirme. */
+    if (fuera.length) return { filas:[], avisos, fuera };
     const previo = Util.copia(c);
+    /* La auditoría y la cruz de coherencia comparan con los datos que existían antes. */
+    if (perfil.cuotasActuales && Number(perfil.ingresoMensual || pf0.ingresoMensual) && perfil.cuotasActuales > Number(perfil.ingresoMensual || pf0.ingresoMensual)) avisos.push('Ojo: las cuotas actuales quedan por encima del ingreso mensual. Revise las dos cifras.');
     if (Object.keys(basicos).length) await Modelo.guardarCliente(Object.assign({}, c, basicos));
     if (Object.keys(perfil).length) await Modelo.actualizarPerfil(c.id, perfil, null);
     const desc = filas.map(f => f[0] + ': ' + textoPlano(f[2])).join('; ');
-    apilarDeshacer('los datos de ' + nombreCorto(c) + ' (' + desc + ')', async () => { await Modelo.guardarCliente(previo); });
+    apilarDeshacer('los datos de ' + nombreCorto(c) + ' (' + desc + ')', () => restaurarParcial(c.id, previo, Object.keys(basicos), Object.keys(perfil)));
     await registrar(pedido, 'registró en ' + c.nombre + ': ' + desc, c.id);
     return { filas, avisos };
   }
@@ -7459,6 +7792,15 @@ const ArkoUI = (function(){
       filas.map(f => '<tr><td>' + esc(f[0]) + '</td><td class="muted">' + f[1] + '</td><td><b>' + f[2] + '</b></td></tr>').join('') + '</tbody></table>';
   }
   function apilarDeshacer(descripcion, revertir){ deshacer.push({ descripcion, revertir }); if (deshacer.length > 25) deshacer.shift(); }
+  /** Deshacer devuelve solo los campos que ARKO cambió: lo que se editó después, en la ficha o en otra parte, se respeta. */
+  async function restaurarParcial(id, previo, basicos, perfil){
+    const actual = Modelo.cliente(id); if (!actual) throw new Error('El cliente ya no existe.');
+    const r = Util.copia(actual);
+    (basicos || []).forEach(k => { if (previo[k] === undefined) delete r[k]; else r[k] = previo[k]; });
+    r.perfil = r.perfil || {};
+    (perfil || []).forEach(k => { const v = (previo.perfil || {})[k]; if (v === undefined) delete r.perfil[k]; else r.perfil[k] = v; });
+    await Modelo.guardarCliente(r);
+  }
 
   /** Lo que conviene registrar después, según lo que le falta al cliente para el análisis. */
   function siguientePaso(c){
@@ -7661,7 +8003,7 @@ const ArkoUI = (function(){
     if (!r.entidades.clientes.length && !Modelo.activo()) return { html:'<p>¿Qué cliente elimino? Dígame su nombre.</p>' };
     const x = clienteDe(r, (r2) => INTENCION.eliminar_cliente(r2, texto)); if (x.pregunta) return x.pregunta;
     const c = x.c;
-    const ok = await UI.confirmar({ titulo:'Eliminar cliente', mensaje:'ARKO va a borrar a ' + c.nombre + ', sus ' + Modelo.documentos(c.id).length + ' documento(s) y sus conceptos. No se puede deshacer.', palabra:'ELIMINAR', textoAceptar:'Eliminar', claseAceptar:'danger' });
+    const ok = await UI.confirmar({ titulo:'Eliminar cliente', mensaje:'ARKO va a borrar a ' + c.nombre + ' y sus ' + Modelo.documentos(c.id).length + ' documento(s). No se puede deshacer. Sus conceptos emitidos se conservan en Administración › Conceptos emitidos.', palabra:'ELIMINAR', textoAceptar:'Eliminar', claseAceptar:'danger' });
     if (!ok) return { html:'<p>No eliminé a ' + esc(c.nombre) + '.</p>' };
     await Modelo.borrarCliente(c.id);
     await registrar(texto, 'eliminó el cliente ' + c.nombre);
@@ -7681,14 +8023,17 @@ const ArkoUI = (function(){
     if (datos.some(d => d.k === 'nombre')){
       const n = datos.find(d => d.k === 'nombre').valor;
       datos = datos.filter(d => d.k !== 'nombre');
-      if (n && n !== c.nombre){ const previo = Util.copia(c); await Modelo.guardarCliente(Object.assign({}, c, { nombre:n })); apilarDeshacer('el cambio de nombre', async () => Modelo.guardarCliente(previo)); await registrar(texto, 'cambió el nombre de ' + c.nombre + ' a ' + n, c.id); }
+      if (n && n !== c.nombre){ const previo = Util.copia(c); await Modelo.guardarCliente(Object.assign({}, c, { nombre:n })); apilarDeshacer('el cambio de nombre', () => restaurarParcial(c.id, previo, ['nombre'], [])); await registrar(texto, 'cambió el nombre de ' + c.nombre + ' a ' + n, c.id); }
     }
     if (!datos.length){
       const campo = r.entidades.campos[0];
       if (campo){ esperarDato(c, campo.clave); return { html:'<p>¿Cuál es ' + esc(Arko.etiquetaCampo(campo.clave).toLowerCase()) + ' de ' + esc(nombreCorto(c)) + '?</p>' }; }
       return INTENCION.desconocida(r);
     }
-    const res = await aplicarDatos(Modelo.cliente(c.id), datos, texto);
+    let res = await aplicarDatos(Modelo.cliente(c.id), datos, texto);
+    if (res.fuera) return confirmar(avisosHtml(res.avisos) + '<p>Estas cifras son poco comunes para ' + esc(nombreCorto(c)) + ':</p>' + lista(res.fuera.map(esc)),
+      async () => { res = await aplicarDatos(Modelo.cliente(c.id), datos, texto, { forzar:true }); App.render(); return res.filas.length ? { html:'<p>✓ Registré en <b>' + esc(c.nombre) + '</b>:</p>' + tablaCambios(res.filas), botones:[bf('Deshacer', () => enviar('deshacer'))] } : { html:'<p>No había nada que cambiar.</p>' }; },
+      { no:() => ({ html:'<p>No registré nada. Dígame la cifra completa, por ejemplo «800 mil» o «8 millones».</p>' }) });
     if (!res.filas.length) return { html:(res.avisos.length ? avisosHtml(res.avisos) : '<p>Eso ya estaba registrado así en ' + esc(nombreCorto(c)) + '.</p>') };
     App.render();
     const c2 = Modelo.cliente(c.id);
@@ -7710,7 +8055,7 @@ const ArkoUI = (function(){
     const banco = r.entidades.bancos[0] && Modelo.banco(r.entidades.bancos[0].clave);
     const nota = banco ? sello() + Modelo.estado(e.clave).n + ' en ' + banco.nombre + '.' : '';
     await Modelo.guardarCliente(Object.assign({}, c, { estado:e.clave }, nota ? { notas:(c.notas ? c.notas + '\n' : '') + nota } : {}));
-    apilarDeshacer('el cambio de estado de ' + nombreCorto(c), async () => Modelo.guardarCliente(previo));
+    apilarDeshacer('el cambio de estado de ' + nombreCorto(c), () => restaurarParcial(c.id, previo, ['estado'].concat(nota ? ['notas'] : []), []));
     await registrar(texto, 'cambió el estado de ' + c.nombre + ' de «' + Modelo.estado(c.estado).n + '» a «' + Modelo.estado(e.clave).n + '»' + (banco ? ' (' + banco.nombre + ')' : ''), c.id);
     App.render();
     const extra = e.clave === 'radicado' && !banco ? '<p class="small muted">Si me dice en qué banco («radicado en Davivienda»), lo anoto.</p>' : '';
@@ -7730,7 +8075,13 @@ const ArkoUI = (function(){
     const previo = Util.copia(c);
     const linea = sello() + nota.charAt(0).toUpperCase() + nota.slice(1);
     await Modelo.guardarCliente(Object.assign({}, c, { notas:(c.notas ? c.notas + '\n' : '') + linea }));
-    apilarDeshacer('la nota de ' + nombreCorto(c), async () => Modelo.guardarCliente(previo));
+    apilarDeshacer('la nota de ' + nombreCorto(c), async () => {
+      // Quita solo esa línea: si después se escribieron otras notas, se quedan.
+      const a = Modelo.cliente(c.id); if (!a) return;
+      const L = String(a.notas || '').split('\n'), i = L.lastIndexOf(linea);
+      if (i >= 0) L.splice(i, 1);
+      await Modelo.guardarCliente(Object.assign({}, a, { notas:L.join('\n') }));
+    });
     await registrar(texto, 'anotó en ' + c.nombre + ': ' + nota, c.id);
     App.render();
     return { html:'<p>✓ Anoté en las notas de <b>' + esc(c.nombre) + '</b>:</p><blockquote class="arko-q">' + esc(linea) + '</blockquote>', botones:[bf('Deshacer', () => enviar('deshacer'))] };
@@ -7868,6 +8219,85 @@ const ArkoUI = (function(){
     if (!L.length) return { html:'<p>Ningún banco activo ofrece ' + esc(pn) + '.</p>' };
     return { html:'<p>Tasas en ' + esc(pn) + ', de la más baja a la más alta:</p>' + lista(L.slice(0, 6).map((y, i) => (i ? '' : '★ ') + '<b>' + esc(y.x.nombre) + '</b>: ' + Util.pct(y.t, 2) + ' E.A.')) +
       '<p class="small muted">Son las condiciones registradas en el programa' + (L.some(y => y.x.referencia) ? ' (algunas de referencia, sin confirmar)' : '') + '. La viabilidad depende también del perfil del cliente.</p>' };
+  };
+  /* «La tasa de Bancolombia es 11,9»: actualiza la condición, con confirmación y deshacer. */
+  INTENCION.actualizar_tasa = async (r, texto) => {
+    puedeOExplica('editarBancos');
+    const bco = r.entidades.bancos[0] && Modelo.banco(r.entidades.bancos[0].clave);
+    if (!bco) return INTENCION.tasa_banco(r);
+    const c = Modelo.activo();
+    const prod = (r.entidades.productos[0] || {}).clave || (c && c.perfil.producto) || null;
+    const tasa = (r.entidades.porcentajes[0] || r.entidades.numeros.find(n => n.v > 0 && n.v < 40) || {}).v;
+    if (!prod) return { html:'<p>¿De qué crédito es la tasa de ' + esc(bco.nombre) + '? Por ejemplo: «la tasa de hipotecario de ' + esc(bco.nombre) + ' es ' + Util.numero(tasa || 12.5, 1) + ' %».</p>',
+      botones:Catalogo.PRODUCTOS.filter(p => Bancos.ofrece(bco, p.id)).slice(0, 4).map(p => b(p.corto, 'la tasa de ' + p.corto.toLowerCase() + ' de ' + bco.nombre + ' es ' + Util.numero(tasa, 2) + ' %')) };
+    if (!(tasa > 0 && tasa < 40)) return { html:'<p>¿Cuál es la tasa efectiva anual? Por ejemplo «12,4 %».</p>' };
+    if (!Bancos.ofrece(bco, prod)) return { html:'<p>' + esc(bco.nombre) + ' no tiene ' + esc(Catalogo.producto(prod).nombre.toLowerCase()) + ' marcado como ofrecido. Actívelo en 04 · Bancos › Condiciones.</p>' };
+    const antes = Bancos.condiciones(bco, prod).tasaEA;
+    if (Number(antes) === Number(tasa)) return { html:'<p>' + esc(bco.nombre) + ' ya tiene ' + Util.pct(tasa, 2) + ' E.A. en ' + esc(Catalogo.producto(prod).corto.toLowerCase()) + '.</p>' };
+    return confirmar('<p>Cambio la tasa de <b>' + esc(bco.nombre) + '</b> en ' + esc(Catalogo.producto(prod).nombre.toLowerCase()) + ' de ' + Util.pct(antes, 2) + ' a <b>' + Util.pct(tasa, 2) + ' E.A.</b> Los conceptos ya emitidos no cambian.</p>', async () => {
+      const previo = Util.copia(Modelo.banco(bco.id));
+      const nb = Util.copia(previo); nb.productos = nb.productos || {};
+      nb.productos[prod] = Object.assign({}, Bancos.condiciones(previo, prod), { tasaEA:tasa });
+      await Modelo.guardarBanco(nb);
+      apilarDeshacer('la tasa de ' + bco.nombre, async () => {
+        const a = Util.copia(Modelo.banco(bco.id)); if (!a) return;
+        a.productos[prod] = Object.assign({}, a.productos[prod], { tasaEA:antes });
+        await Modelo.guardarBanco(a);
+      });
+      await registrar(texto, 'cambió la tasa de ' + bco.nombre + ' (' + Catalogo.producto(prod).corto + ') de ' + Util.pct(antes, 2) + ' a ' + Util.pct(tasa, 2));
+      App.render();
+      return { html:'<p>✓ ' + esc(bco.nombre) + ' queda con ' + Util.pct(tasa, 2) + ' E.A. en ' + esc(Catalogo.producto(prod).corto.toLowerCase()) + '.</p>' +
+        (previo.referencia ? '<p class="small muted">Las demás condiciones de este banco siguen siendo de referencia: cuando las confirme todas, márquelas al día en 04 · Bancos.</p>' : ''), botones:[bf('Deshacer', () => enviar('deshacer'))] };
+    });
+  };
+  /* «¿Cuál es el salario mínimo?», «¿cuánto es el tope VIS?» */
+  INTENCION.parametros = () => {
+    const P = S.parametros, aviso = Bancos.avisoSmmlv(P, Util.hoyISO());
+    return { html:'<p>Parámetros registrados en el programa:</p>' + lista([
+      'Salario mínimo (SMMLV ' + P.anioSmmlv + '): <b>' + money(P.smmlv) + '</b>',
+      'Tope VIS general: ' + P.topeVISsmmlv + ' SMMLV = <b>' + money(P.topeVISsmmlv * P.smmlv) + '</b>',
+      'Tope VIS especial (Bogotá, Medellín, Cali, Barranquilla, Cartagena, Bucaramanga, Cúcuta y sus aglomeraciones): ' + (P.topeVISEspecialSmmlv || 150) + ' SMMLV = <b>' + money((P.topeVISEspecialSmmlv || 150) * P.smmlv) + '</b>',
+      'Tope VIP: ' + P.topeVIPsmmlv + ' SMMLV = <b>' + money(P.topeVIPsmmlv * P.smmlv) + '</b>',
+      'Ley 546: primera cuota hasta el ' + Util.pct(P.cuotaIngresoLey546, 0) + ' del ingreso; financiación hasta ' + Util.pct(P.finVISLey546, 0) + ' (VIS) y ' + Util.pct(P.finNoVISLey546, 0) + ' (No VIS)']) +
+      (aviso ? '<p class="bad-txt small">' + esc(aviso.texto) + '</p>' : ''),
+      botones:Permisos.puede('editarParametros') ? [bf('Abrir parámetros', () => { Sesion.pestanas.cfg = 'parametros'; ir('config'); responderCon({ html:'<p>Abrí Configuración › Parámetros.</p>' }); })] : [] };
+  };
+  /* «Borra la última nota»: quita la última línea de las notas del cliente, con confirmación. */
+  INTENCION.borrar_nota = async (r, texto) => {
+    puedeOExplica('editarCliente');
+    const x = clienteDe(r, (r2) => INTENCION.borrar_nota(r2, texto)); if (x.pregunta) return x.pregunta;
+    const c = x.c; if (!c) return { html:'<p>¿De qué cliente borro la nota?</p>' };
+    const L = String(c.notas || '').split('\n').filter(l => l.trim());
+    if (!L.length) return { html:'<p>' + esc(nombreCorto(c)) + ' no tiene notas.</p>' };
+    const ultima = L[L.length - 1];
+    return confirmar('<p>Borro la última nota de <b>' + esc(c.nombre) + '</b>:</p><blockquote class="arko-q">' + esc(ultima) + '</blockquote><p class="small muted">Para borrar otra, edítela en la ficha del cliente (02 · Ficha › Notas).</p>', async () => {
+      const a = Modelo.cliente(c.id), previo = Util.copia(a);
+      const M = String(a.notas || '').split('\n'); const i = M.lastIndexOf(ultima); if (i >= 0) M.splice(i, 1);
+      await Modelo.guardarCliente(Object.assign({}, a, { notas:M.join('\n').replace(/\n+$/, '') }));
+      apilarDeshacer('el borrado de la nota', () => restaurarParcial(c.id, previo, ['notas'], []));
+      await registrar(texto, 'borró una nota de ' + c.nombre + ': ' + ultima, c.id);
+      App.render();
+      return { html:'<p>✓ Borré la nota.</p>', botones:[bf('Deshacer', () => enviar('deshacer'))] };
+    });
+  };
+  /* «Imprime el concepto», «exporta los clientes»: el PDF o el Excel que corresponda. */
+  INTENCION.imprimir = async (r, texto) => {
+    const p = r.plano;
+    if (/cliente|cartera|lista|excel|csv|export/.test(p) && !/concepto/.test(p)){
+      puedeOExplica('exportar');
+      const E = Filtros.aplicar(Filtros.evaluar(Modelo.clientes()), Filtros.actuales());
+      if (/excel|csv|export/.test(p)) Informes.excelClientes(E); else Informes.pdfCartera(E, Filtros.actuales());
+      await registrar(texto, (/excel|csv|export/.test(p) ? 'exportó a Excel ' : 'generó el informe PDF de ') + E.length + ' cliente(s)');
+      return { html:'<p>✓ Descargué ' + (/excel|csv|export/.test(p) ? 'el Excel' : 'el informe PDF') + ' con ' + E.length + ' cliente(s)' + (Filtros.cuantos(Filtros.actuales()) ? ' (con los filtros que tiene puestos)' : '') + '.</p>' };
+    }
+    if (/simula|amortiza|tabla/.test(p)){ ir('07'); return { html:'<p>Abrí el simulador: el botón «Tabla en PDF» descarga la amortización.</p>' }; }
+    const x = clienteDe(r, (r2) => INTENCION.imprimir(r2, texto)); if (x.pregunta) return x.pregunta;
+    const c = x.c; if (!c) return { html:'<p>¿De qué cliente imprimo el concepto?</p>' };
+    const k = Modelo.conceptos(c.id)[0];
+    if (!k) return { html:'<p>' + esc(nombreCorto(c)) + ' no tiene conceptos emitidos. ¿Lo emito?</p>', botones:[b('Emitir concepto', 'emite el concepto'), bf('Vista previa', () => { ir('05'); responderCon({ html:'<p>Abrí Análisis y concepto: «Vista previa PDF» descarga el borrador.</p>' }); })] };
+    Informes.pdfConcepto(k);
+    await registrar(texto, 'descargó el PDF del concepto ' + k.numero, c.id);
+    return { html:'<p>✓ Descargué el PDF del concepto <b>' + esc(k.numero) + '</b> (' + esc(k.banco) + ', ' + Util.fmtSello(k.fecha) + ').</p>' };
   };
   INTENCION.emitir_concepto = async (r, texto) => {
     puedeOExplica('emitirConcepto');

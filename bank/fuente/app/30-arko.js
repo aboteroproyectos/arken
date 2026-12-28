@@ -354,19 +354,39 @@ const ArkoUI = (function(){
   function ir(m){ if (Sesion.modulo !== m){ memoria.moduloAnterior = Sesion.modulo; App.ir(m); } }
   function puedeOExplica(accion){ if (!Permisos.puede(accion)){ Permisos.exigir(accion); } }
 
-  /* ── Datos: dinero «350» = 350 millones, rangos razonables ── */
-  function interpretarValor(k, v, r){
+  /* ── Datos: cifras cortas («350», «800»), rangos razonables por campo ──
+     Rango normal de cada campo de dinero, en pesos. Una cifra corta se lee en
+     millones o en miles según cuál de las dos cae en el rango («vale 400» →
+     400 millones; «cuotas de 800» → 800 mil). Lo que queda fuera del rango
+     se registra solo si el usuario lo confirma. */
+  const RANGOS = {
+    ingresoMensual:[300000, 500e6], ingresosVariables:[0, 300e6], ingresoCodeudor:[300000, 500e6], cuotasActuales:[0, 200e6], cuotasCodeudor:[0, 200e6],
+    saldoDeudas:[0, 20e9], patrimonioLiquido:[0, 200e9], valorInmueble:[10e6, 50e9], montoSolicitado:[1e6, 50e9],
+    ingresosOperacionales:[10e6, 5e12], utilidadOperacional:[-1e12, 1e12], utilidadNeta:[-1e12, 1e12], gastosFinancieros:[0, 1e12],
+    activoCorriente:[0, 5e12], pasivoCorriente:[0, 5e12], activoTotal:[0, 1e13], pasivoTotal:[0, 1e13], patrimonio:[-1e12, 1e13],
+    costoTotalProyecto:[50e6, 5e12], valorLote:[0, 1e12], valorVentasProyecto:[50e6, 5e12], aportePropio:[0, 5e12], cuotaInicial:[0, 50e9],
+    puntajeCredito:[150, 950], puntajeCodeudor:[150, 950], plazoAnios:[1, 40], unidadesTotales:[1, 5000], unidadesVendidas:[0, 5000], proyectosTerminados:[0, 500]
+  };
+  const enRango = (k, v) => { const r = RANGOS[k]; return !r || (v >= r[0] && v <= r[1]); };
+  function interpretarValor(k, v){
     const def = Catalogo.campo(k);
-    const tipo = def ? def.tipo : 'texto';
+    const tipo = k === 'cuotaInicial' ? 'dinero' : def ? def.tipo : 'texto';
     const notas = [];
     if (tipo === 'dinero' && typeof v === 'number'){
-      if (v > 0 && v < 10000){ notas.push('Tomé ' + Util.cant(v) + ' como ' + money(v * 1e6) + ' (millones).'); v = v * 1e6; }
+      if (v > 0 && v < 10000){
+        const mill = v * 1e6, mil = v * 1e3;
+        const elegido = enRango(k, mill) ? mill : enRango(k, mil) ? mil : null;
+        if (elegido === null) return { error:'No sé si ' + Util.cant(v) + ' son millones o miles para «' + Arko.etiquetaCampo(k).toLowerCase() + '». Escríbalo completo, por ejemplo «' + Util.cant(v) + ' millones».' };
+        notas.push('Tomé ' + Util.cant(v) + ' como ' + money(elegido) + (elegido === mill ? ' (millones).' : ' (miles).'));
+        v = elegido;
+      }
       v = Util.redondear(v);
     }
-    if (k === 'plazoAnios' && typeof v === 'number' && v > 40){ notas.push('Tomé ' + v + ' como meses: ' + Math.round(v / 12 * 10) / 10 + ' años.'); v = Math.round(v / 12 * 10) / 10; }
-    if (k === 'puntajeCredito' && (v < 150 || v > 950)) return { error:'El puntaje de DataCrédito va de 150 a 950; ' + v + ' no está en ese rango.' };
+    if (k === 'plazoAnios' && typeof v === 'number' && v > 40){ notas.push('Tomé ' + v + ' como meses: ' + Util.numero(Math.round(v / 12 * 10) / 10, (v % 12) ? 1 : 0) + ' años.'); v = Math.round(v / 12 * 10) / 10; }
+    if ((k === 'puntajeCredito' || k === 'puntajeCodeudor') && (v < 150 || v > 950)) return { error:'El puntaje de DataCrédito va de 150 a 950; ' + v + ' no está en ese rango.' };
     if (tipo === 'fecha' && v && v > Util.hoyISO() && k !== 'fechaIngreso') return { error:'La fecha ' + Util.fmtFecha(v) + ' está en el futuro.' };
-    return { v, notas };
+    const fuera = typeof v === 'number' && !enRango(k, v);
+    return { v, notas, fuera };
   }
   function mostrarValor(k, v){
     const def = Catalogo.campo(k);
@@ -381,9 +401,34 @@ const ArkoUI = (function(){
   }
 
   /** Aplica una lista de datos a un cliente; devuelve el resumen de lo cambiado. */
-  async function aplicarDatos(c, datos, pedido){
+  async function aplicarDatos(c, datos, pedido, op){
     const camposCli = Catalogo.camposPara(c.tipo).map(x => x.k);
-    const basicos = {}, perfil = {}, filas = [], avisos = [];
+    const basicos = {}, perfil = {}, filas = [], avisos = [], fuera = [];
+    const pf0 = c.perfil || {};
+    /* Lo que no es un campo directo: edad, año suelto, monto en %, cuota inicial. */
+    const valorDe = k => { const d = datos.find(x => x.k === k && x.valor !== null && x.valor !== undefined); return d ? interpretarValor(k, d.valor).v : Number(pf0[k]) || null; };
+    datos = datos.flatMap(d => {
+      if (d.k === 'edad'){ const n = Number(d.valor), a = new Date().getFullYear() - n;
+        avisos.push('Para la edad necesito la fecha de nacimiento (por ejemplo «nació el 15/03/' + (a - 1) + '»): con ' + n + ' años nació en ' + (a - 1) + ' o ' + a + '. La edad cambia con el tiempo; la fecha no.'); return []; }
+      if (d.soloAnio){ avisos.push('Para «' + Arko.etiquetaCampo(d.k).toLowerCase() + '» necesito día, mes y año, por ejemplo «15/03/' + d.soloAnio + '».'); return []; }
+      if (d.pctDelValor){
+        const valor = valorDe('valorInmueble');
+        if (!valor){ avisos.push('Para pedir el ' + Util.pct(d.pctDelValor, 0) + ' necesito el valor del inmueble.'); return []; }
+        avisos.push('El ' + Util.pct(d.pctDelValor, 0) + ' de ' + money(valor) + ' es ' + money(valor * d.pctDelValor / 100) + '.');
+        return [{ k:'montoSolicitado', valor:Util.redondear(valor * d.pctDelValor / 100) }];
+      }
+      if (d.k === 'cuotaInicial'){
+        const ci = interpretarValor('cuotaInicial', d.valor);
+        if (ci.error){ avisos.push(ci.error); return []; }
+        avisos.push(...ci.notas);
+        const valor = valorDe('valorInmueble');
+        if (!valor){ avisos.push('Con la cuota inicial de ' + money(ci.v) + ' necesito el valor del inmueble para calcular el monto.'); return []; }
+        if (ci.v >= valor){ avisos.push('La cuota inicial (' + money(ci.v) + ') no puede ser igual o mayor que el valor del inmueble (' + money(valor) + ').'); return []; }
+        avisos.push('Con una cuota inicial de ' + money(ci.v) + ', el monto a financiar es ' + money(valor - ci.v) + '.');
+        return [{ k:'montoSolicitado', valor:valor - ci.v }];
+      }
+      return [d];
+    });
     datos.forEach(d => {
       if (d.k === 'nombre') return;
       if (Arko.BASICOS.indexOf(d.k) >= 0){
@@ -398,16 +443,21 @@ const ArkoUI = (function(){
       const iv = interpretarValor(d.k, d.valor);
       if (iv.error){ avisos.push(iv.error); return; }
       avisos.push(...iv.notas);
+      if (iv.fuera && !(op && op.forzar)) fuera.push(Arko.etiquetaCampo(d.k) + ': ' + mostrarValor(d.k, iv.v));
       if (String((c.perfil || {})[d.k]) === String(iv.v)) return;
       perfil[d.k] = iv.v;
       filas.push([Arko.etiquetaCampo(d.k), mostrarValor(d.k, (c.perfil || {})[d.k]), mostrarValor(d.k, iv.v)]);
     });
     if (!filas.length) return { filas, avisos };
+    /* Cifras poco comunes: no se registran sin que el usuario lo confirme. */
+    if (fuera.length) return { filas:[], avisos, fuera };
     const previo = Util.copia(c);
+    /* La auditoría y la cruz de coherencia comparan con los datos que existían antes. */
+    if (perfil.cuotasActuales && Number(perfil.ingresoMensual || pf0.ingresoMensual) && perfil.cuotasActuales > Number(perfil.ingresoMensual || pf0.ingresoMensual)) avisos.push('Ojo: las cuotas actuales quedan por encima del ingreso mensual. Revise las dos cifras.');
     if (Object.keys(basicos).length) await Modelo.guardarCliente(Object.assign({}, c, basicos));
     if (Object.keys(perfil).length) await Modelo.actualizarPerfil(c.id, perfil, null);
     const desc = filas.map(f => f[0] + ': ' + textoPlano(f[2])).join('; ');
-    apilarDeshacer('los datos de ' + nombreCorto(c) + ' (' + desc + ')', async () => { await Modelo.guardarCliente(previo); });
+    apilarDeshacer('los datos de ' + nombreCorto(c) + ' (' + desc + ')', () => restaurarParcial(c.id, previo, Object.keys(basicos), Object.keys(perfil)));
     await registrar(pedido, 'registró en ' + c.nombre + ': ' + desc, c.id);
     return { filas, avisos };
   }
@@ -417,6 +467,15 @@ const ArkoUI = (function(){
       filas.map(f => '<tr><td>' + esc(f[0]) + '</td><td class="muted">' + f[1] + '</td><td><b>' + f[2] + '</b></td></tr>').join('') + '</tbody></table>';
   }
   function apilarDeshacer(descripcion, revertir){ deshacer.push({ descripcion, revertir }); if (deshacer.length > 25) deshacer.shift(); }
+  /** Deshacer devuelve solo los campos que ARKO cambió: lo que se editó después, en la ficha o en otra parte, se respeta. */
+  async function restaurarParcial(id, previo, basicos, perfil){
+    const actual = Modelo.cliente(id); if (!actual) throw new Error('El cliente ya no existe.');
+    const r = Util.copia(actual);
+    (basicos || []).forEach(k => { if (previo[k] === undefined) delete r[k]; else r[k] = previo[k]; });
+    r.perfil = r.perfil || {};
+    (perfil || []).forEach(k => { const v = (previo.perfil || {})[k]; if (v === undefined) delete r.perfil[k]; else r.perfil[k] = v; });
+    await Modelo.guardarCliente(r);
+  }
 
   /** Lo que conviene registrar después, según lo que le falta al cliente para el análisis. */
   function siguientePaso(c){
@@ -619,7 +678,7 @@ const ArkoUI = (function(){
     if (!r.entidades.clientes.length && !Modelo.activo()) return { html:'<p>¿Qué cliente elimino? Dígame su nombre.</p>' };
     const x = clienteDe(r, (r2) => INTENCION.eliminar_cliente(r2, texto)); if (x.pregunta) return x.pregunta;
     const c = x.c;
-    const ok = await UI.confirmar({ titulo:'Eliminar cliente', mensaje:'ARKO va a borrar a ' + c.nombre + ', sus ' + Modelo.documentos(c.id).length + ' documento(s) y sus conceptos. No se puede deshacer.', palabra:'ELIMINAR', textoAceptar:'Eliminar', claseAceptar:'danger' });
+    const ok = await UI.confirmar({ titulo:'Eliminar cliente', mensaje:'ARKO va a borrar a ' + c.nombre + ' y sus ' + Modelo.documentos(c.id).length + ' documento(s). No se puede deshacer. Sus conceptos emitidos se conservan en Administración › Conceptos emitidos.', palabra:'ELIMINAR', textoAceptar:'Eliminar', claseAceptar:'danger' });
     if (!ok) return { html:'<p>No eliminé a ' + esc(c.nombre) + '.</p>' };
     await Modelo.borrarCliente(c.id);
     await registrar(texto, 'eliminó el cliente ' + c.nombre);
@@ -639,14 +698,17 @@ const ArkoUI = (function(){
     if (datos.some(d => d.k === 'nombre')){
       const n = datos.find(d => d.k === 'nombre').valor;
       datos = datos.filter(d => d.k !== 'nombre');
-      if (n && n !== c.nombre){ const previo = Util.copia(c); await Modelo.guardarCliente(Object.assign({}, c, { nombre:n })); apilarDeshacer('el cambio de nombre', async () => Modelo.guardarCliente(previo)); await registrar(texto, 'cambió el nombre de ' + c.nombre + ' a ' + n, c.id); }
+      if (n && n !== c.nombre){ const previo = Util.copia(c); await Modelo.guardarCliente(Object.assign({}, c, { nombre:n })); apilarDeshacer('el cambio de nombre', () => restaurarParcial(c.id, previo, ['nombre'], [])); await registrar(texto, 'cambió el nombre de ' + c.nombre + ' a ' + n, c.id); }
     }
     if (!datos.length){
       const campo = r.entidades.campos[0];
       if (campo){ esperarDato(c, campo.clave); return { html:'<p>¿Cuál es ' + esc(Arko.etiquetaCampo(campo.clave).toLowerCase()) + ' de ' + esc(nombreCorto(c)) + '?</p>' }; }
       return INTENCION.desconocida(r);
     }
-    const res = await aplicarDatos(Modelo.cliente(c.id), datos, texto);
+    let res = await aplicarDatos(Modelo.cliente(c.id), datos, texto);
+    if (res.fuera) return confirmar(avisosHtml(res.avisos) + '<p>Estas cifras son poco comunes para ' + esc(nombreCorto(c)) + ':</p>' + lista(res.fuera.map(esc)),
+      async () => { res = await aplicarDatos(Modelo.cliente(c.id), datos, texto, { forzar:true }); App.render(); return res.filas.length ? { html:'<p>✓ Registré en <b>' + esc(c.nombre) + '</b>:</p>' + tablaCambios(res.filas), botones:[bf('Deshacer', () => enviar('deshacer'))] } : { html:'<p>No había nada que cambiar.</p>' }; },
+      { no:() => ({ html:'<p>No registré nada. Dígame la cifra completa, por ejemplo «800 mil» o «8 millones».</p>' }) });
     if (!res.filas.length) return { html:(res.avisos.length ? avisosHtml(res.avisos) : '<p>Eso ya estaba registrado así en ' + esc(nombreCorto(c)) + '.</p>') };
     App.render();
     const c2 = Modelo.cliente(c.id);
@@ -668,7 +730,7 @@ const ArkoUI = (function(){
     const banco = r.entidades.bancos[0] && Modelo.banco(r.entidades.bancos[0].clave);
     const nota = banco ? sello() + Modelo.estado(e.clave).n + ' en ' + banco.nombre + '.' : '';
     await Modelo.guardarCliente(Object.assign({}, c, { estado:e.clave }, nota ? { notas:(c.notas ? c.notas + '\n' : '') + nota } : {}));
-    apilarDeshacer('el cambio de estado de ' + nombreCorto(c), async () => Modelo.guardarCliente(previo));
+    apilarDeshacer('el cambio de estado de ' + nombreCorto(c), () => restaurarParcial(c.id, previo, ['estado'].concat(nota ? ['notas'] : []), []));
     await registrar(texto, 'cambió el estado de ' + c.nombre + ' de «' + Modelo.estado(c.estado).n + '» a «' + Modelo.estado(e.clave).n + '»' + (banco ? ' (' + banco.nombre + ')' : ''), c.id);
     App.render();
     const extra = e.clave === 'radicado' && !banco ? '<p class="small muted">Si me dice en qué banco («radicado en Davivienda»), lo anoto.</p>' : '';
@@ -688,7 +750,13 @@ const ArkoUI = (function(){
     const previo = Util.copia(c);
     const linea = sello() + nota.charAt(0).toUpperCase() + nota.slice(1);
     await Modelo.guardarCliente(Object.assign({}, c, { notas:(c.notas ? c.notas + '\n' : '') + linea }));
-    apilarDeshacer('la nota de ' + nombreCorto(c), async () => Modelo.guardarCliente(previo));
+    apilarDeshacer('la nota de ' + nombreCorto(c), async () => {
+      // Quita solo esa línea: si después se escribieron otras notas, se quedan.
+      const a = Modelo.cliente(c.id); if (!a) return;
+      const L = String(a.notas || '').split('\n'), i = L.lastIndexOf(linea);
+      if (i >= 0) L.splice(i, 1);
+      await Modelo.guardarCliente(Object.assign({}, a, { notas:L.join('\n') }));
+    });
     await registrar(texto, 'anotó en ' + c.nombre + ': ' + nota, c.id);
     App.render();
     return { html:'<p>✓ Anoté en las notas de <b>' + esc(c.nombre) + '</b>:</p><blockquote class="arko-q">' + esc(linea) + '</blockquote>', botones:[bf('Deshacer', () => enviar('deshacer'))] };
@@ -826,6 +894,85 @@ const ArkoUI = (function(){
     if (!L.length) return { html:'<p>Ningún banco activo ofrece ' + esc(pn) + '.</p>' };
     return { html:'<p>Tasas en ' + esc(pn) + ', de la más baja a la más alta:</p>' + lista(L.slice(0, 6).map((y, i) => (i ? '' : '★ ') + '<b>' + esc(y.x.nombre) + '</b>: ' + Util.pct(y.t, 2) + ' E.A.')) +
       '<p class="small muted">Son las condiciones registradas en el programa' + (L.some(y => y.x.referencia) ? ' (algunas de referencia, sin confirmar)' : '') + '. La viabilidad depende también del perfil del cliente.</p>' };
+  };
+  /* «La tasa de Bancolombia es 11,9»: actualiza la condición, con confirmación y deshacer. */
+  INTENCION.actualizar_tasa = async (r, texto) => {
+    puedeOExplica('editarBancos');
+    const bco = r.entidades.bancos[0] && Modelo.banco(r.entidades.bancos[0].clave);
+    if (!bco) return INTENCION.tasa_banco(r);
+    const c = Modelo.activo();
+    const prod = (r.entidades.productos[0] || {}).clave || (c && c.perfil.producto) || null;
+    const tasa = (r.entidades.porcentajes[0] || r.entidades.numeros.find(n => n.v > 0 && n.v < 40) || {}).v;
+    if (!prod) return { html:'<p>¿De qué crédito es la tasa de ' + esc(bco.nombre) + '? Por ejemplo: «la tasa de hipotecario de ' + esc(bco.nombre) + ' es ' + Util.numero(tasa || 12.5, 1) + ' %».</p>',
+      botones:Catalogo.PRODUCTOS.filter(p => Bancos.ofrece(bco, p.id)).slice(0, 4).map(p => b(p.corto, 'la tasa de ' + p.corto.toLowerCase() + ' de ' + bco.nombre + ' es ' + Util.numero(tasa, 2) + ' %')) };
+    if (!(tasa > 0 && tasa < 40)) return { html:'<p>¿Cuál es la tasa efectiva anual? Por ejemplo «12,4 %».</p>' };
+    if (!Bancos.ofrece(bco, prod)) return { html:'<p>' + esc(bco.nombre) + ' no tiene ' + esc(Catalogo.producto(prod).nombre.toLowerCase()) + ' marcado como ofrecido. Actívelo en 04 · Bancos › Condiciones.</p>' };
+    const antes = Bancos.condiciones(bco, prod).tasaEA;
+    if (Number(antes) === Number(tasa)) return { html:'<p>' + esc(bco.nombre) + ' ya tiene ' + Util.pct(tasa, 2) + ' E.A. en ' + esc(Catalogo.producto(prod).corto.toLowerCase()) + '.</p>' };
+    return confirmar('<p>Cambio la tasa de <b>' + esc(bco.nombre) + '</b> en ' + esc(Catalogo.producto(prod).nombre.toLowerCase()) + ' de ' + Util.pct(antes, 2) + ' a <b>' + Util.pct(tasa, 2) + ' E.A.</b> Los conceptos ya emitidos no cambian.</p>', async () => {
+      const previo = Util.copia(Modelo.banco(bco.id));
+      const nb = Util.copia(previo); nb.productos = nb.productos || {};
+      nb.productos[prod] = Object.assign({}, Bancos.condiciones(previo, prod), { tasaEA:tasa });
+      await Modelo.guardarBanco(nb);
+      apilarDeshacer('la tasa de ' + bco.nombre, async () => {
+        const a = Util.copia(Modelo.banco(bco.id)); if (!a) return;
+        a.productos[prod] = Object.assign({}, a.productos[prod], { tasaEA:antes });
+        await Modelo.guardarBanco(a);
+      });
+      await registrar(texto, 'cambió la tasa de ' + bco.nombre + ' (' + Catalogo.producto(prod).corto + ') de ' + Util.pct(antes, 2) + ' a ' + Util.pct(tasa, 2));
+      App.render();
+      return { html:'<p>✓ ' + esc(bco.nombre) + ' queda con ' + Util.pct(tasa, 2) + ' E.A. en ' + esc(Catalogo.producto(prod).corto.toLowerCase()) + '.</p>' +
+        (previo.referencia ? '<p class="small muted">Las demás condiciones de este banco siguen siendo de referencia: cuando las confirme todas, márquelas al día en 04 · Bancos.</p>' : ''), botones:[bf('Deshacer', () => enviar('deshacer'))] };
+    });
+  };
+  /* «¿Cuál es el salario mínimo?», «¿cuánto es el tope VIS?» */
+  INTENCION.parametros = () => {
+    const P = S.parametros, aviso = Bancos.avisoSmmlv(P, Util.hoyISO());
+    return { html:'<p>Parámetros registrados en el programa:</p>' + lista([
+      'Salario mínimo (SMMLV ' + P.anioSmmlv + '): <b>' + money(P.smmlv) + '</b>',
+      'Tope VIS general: ' + P.topeVISsmmlv + ' SMMLV = <b>' + money(P.topeVISsmmlv * P.smmlv) + '</b>',
+      'Tope VIS especial (Bogotá, Medellín, Cali, Barranquilla, Cartagena, Bucaramanga, Cúcuta y sus aglomeraciones): ' + (P.topeVISEspecialSmmlv || 150) + ' SMMLV = <b>' + money((P.topeVISEspecialSmmlv || 150) * P.smmlv) + '</b>',
+      'Tope VIP: ' + P.topeVIPsmmlv + ' SMMLV = <b>' + money(P.topeVIPsmmlv * P.smmlv) + '</b>',
+      'Ley 546: primera cuota hasta el ' + Util.pct(P.cuotaIngresoLey546, 0) + ' del ingreso; financiación hasta ' + Util.pct(P.finVISLey546, 0) + ' (VIS) y ' + Util.pct(P.finNoVISLey546, 0) + ' (No VIS)']) +
+      (aviso ? '<p class="bad-txt small">' + esc(aviso.texto) + '</p>' : ''),
+      botones:Permisos.puede('editarParametros') ? [bf('Abrir parámetros', () => { Sesion.pestanas.cfg = 'parametros'; ir('config'); responderCon({ html:'<p>Abrí Configuración › Parámetros.</p>' }); })] : [] };
+  };
+  /* «Borra la última nota»: quita la última línea de las notas del cliente, con confirmación. */
+  INTENCION.borrar_nota = async (r, texto) => {
+    puedeOExplica('editarCliente');
+    const x = clienteDe(r, (r2) => INTENCION.borrar_nota(r2, texto)); if (x.pregunta) return x.pregunta;
+    const c = x.c; if (!c) return { html:'<p>¿De qué cliente borro la nota?</p>' };
+    const L = String(c.notas || '').split('\n').filter(l => l.trim());
+    if (!L.length) return { html:'<p>' + esc(nombreCorto(c)) + ' no tiene notas.</p>' };
+    const ultima = L[L.length - 1];
+    return confirmar('<p>Borro la última nota de <b>' + esc(c.nombre) + '</b>:</p><blockquote class="arko-q">' + esc(ultima) + '</blockquote><p class="small muted">Para borrar otra, edítela en la ficha del cliente (02 · Ficha › Notas).</p>', async () => {
+      const a = Modelo.cliente(c.id), previo = Util.copia(a);
+      const M = String(a.notas || '').split('\n'); const i = M.lastIndexOf(ultima); if (i >= 0) M.splice(i, 1);
+      await Modelo.guardarCliente(Object.assign({}, a, { notas:M.join('\n').replace(/\n+$/, '') }));
+      apilarDeshacer('el borrado de la nota', () => restaurarParcial(c.id, previo, ['notas'], []));
+      await registrar(texto, 'borró una nota de ' + c.nombre + ': ' + ultima, c.id);
+      App.render();
+      return { html:'<p>✓ Borré la nota.</p>', botones:[bf('Deshacer', () => enviar('deshacer'))] };
+    });
+  };
+  /* «Imprime el concepto», «exporta los clientes»: el PDF o el Excel que corresponda. */
+  INTENCION.imprimir = async (r, texto) => {
+    const p = r.plano;
+    if (/cliente|cartera|lista|excel|csv|export/.test(p) && !/concepto/.test(p)){
+      puedeOExplica('exportar');
+      const E = Filtros.aplicar(Filtros.evaluar(Modelo.clientes()), Filtros.actuales());
+      if (/excel|csv|export/.test(p)) Informes.excelClientes(E); else Informes.pdfCartera(E, Filtros.actuales());
+      await registrar(texto, (/excel|csv|export/.test(p) ? 'exportó a Excel ' : 'generó el informe PDF de ') + E.length + ' cliente(s)');
+      return { html:'<p>✓ Descargué ' + (/excel|csv|export/.test(p) ? 'el Excel' : 'el informe PDF') + ' con ' + E.length + ' cliente(s)' + (Filtros.cuantos(Filtros.actuales()) ? ' (con los filtros que tiene puestos)' : '') + '.</p>' };
+    }
+    if (/simula|amortiza|tabla/.test(p)){ ir('07'); return { html:'<p>Abrí el simulador: el botón «Tabla en PDF» descarga la amortización.</p>' }; }
+    const x = clienteDe(r, (r2) => INTENCION.imprimir(r2, texto)); if (x.pregunta) return x.pregunta;
+    const c = x.c; if (!c) return { html:'<p>¿De qué cliente imprimo el concepto?</p>' };
+    const k = Modelo.conceptos(c.id)[0];
+    if (!k) return { html:'<p>' + esc(nombreCorto(c)) + ' no tiene conceptos emitidos. ¿Lo emito?</p>', botones:[b('Emitir concepto', 'emite el concepto'), bf('Vista previa', () => { ir('05'); responderCon({ html:'<p>Abrí Análisis y concepto: «Vista previa PDF» descarga el borrador.</p>' }); })] };
+    Informes.pdfConcepto(k);
+    await registrar(texto, 'descargó el PDF del concepto ' + k.numero, c.id);
+    return { html:'<p>✓ Descargué el PDF del concepto <b>' + esc(k.numero) + '</b> (' + esc(k.banco) + ', ' + Util.fmtSello(k.fecha) + ').</p>' };
   };
   INTENCION.emitir_concepto = async (r, texto) => {
     puedeOExplica('emitirConcepto');

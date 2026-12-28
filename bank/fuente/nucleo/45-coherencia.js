@@ -31,7 +31,7 @@ const Coherencia = (function(){
   function estado(cliente, docs, hoy){
     hoy = hoy || Util.hoyISO();
     const R = requeridos(cliente), detalle = [];
-    const faltantes = [], vencidos = [], sinLeer = [];
+    const faltantes = [], vencidos = [], sinLeer = [], sinFecha = [];
     let cargados = 0, obligatorios = 0;
     R.forEach(r => {
       const archivos = (docs || []).filter(d => d.tipoDoc === r.doc.id);
@@ -49,11 +49,13 @@ const Coherencia = (function(){
         else if (est === 'cargado') est = 'leido';
       }
       if (r.obligatorio){ obligatorios++; if (archivos.length) cargados++; else faltantes.push(r.doc.nombre); }
-      detalle.push({ doc:r.doc, obligatorio:r.obligatorio, archivos, estado:est, fechaExpedicion:fecha, venceEl,
-        sinFecha:!!(archivos.length && r.doc.vigencia && !fecha) });
+      /* Sin fecha de expedición no se puede saber si sigue vigente: queda por confirmar, no se da por bueno. */
+      const faltaFecha = !!(archivos.length && r.doc.vigencia && !fecha);
+      if (faltaFecha){ sinFecha.push(r.doc.nombre); if (est === 'leido') est = 'sin_fecha'; }
+      detalle.push({ doc:r.doc, obligatorio:r.obligatorio, archivos, estado:est, fechaExpedicion:fecha, venceEl, sinFecha:faltaFecha });
     });
     const otros = (docs || []).filter(d => !R.some(r => r.doc.id === d.tipoDoc));
-    return { requeridos:obligatorios, cargados, faltantes, vencidos, sinLeer, detalle, otros,
+    return { requeridos:obligatorios, cargados, faltantes, vencidos, sinLeer, sinFecha, detalle, otros,
       avance:obligatorios ? Math.round(cargados / obligatorios * 100) : 100 };
   }
 
@@ -71,7 +73,7 @@ const Coherencia = (function(){
     if (sCert && sDesp && difiere(sCert.v, sDesp.v)) out.push({ titulo:'Salario: certificado laboral frente a desprendibles', valor:Util.money(sCert.v) + ' / ' + Util.money(sDesp.v),
       limite:'Diferencia ≤ ' + Math.round(tol * 100) + ' %', detalle:'El salario del certificado laboral (' + sCert.doc.nombre + ') no coincide con el de los desprendibles (' + sDesp.doc.nombre + '). Aclare si hay ingresos variables o un cambio reciente de salario.' });
     if (sCert && ing && difiere(sCert.v, ing) && Math.abs(sCert.v - ing) > (Number(pf.ingresosVariables) || 0)) out.push({ titulo:'Ingreso del perfil frente al certificado laboral', valor:Util.money(ing) + ' / ' + Util.money(sCert.v),
-      limite:'Diferencia ≤ ' + Math.round(tol * 100) + ' %', detalle:'El ingreso mensual registrado en el perfil no es el que certifica el empleador. El banco tomará el valor del certificado.' });
+      limite:'Diferencia ≤ ' + Math.round(tol * 100) + ' %', detalle:'El ingreso mensual registrado en el perfil no es el que certifica el empleador. El banco toma el valor del certificado, y el análisis también.' });
     /* Extractos: los abonos deben reflejar el ingreso. */
     const ab = primero(['extractos'], 'total_abonos');
     if (ab && ing && ab.v < ing * 0.7) out.push({ titulo:'Abonos de los extractos frente al ingreso declarado', valor:Util.money(ab.v) + ' / ' + Util.money(ing),
@@ -105,5 +107,22 @@ const Coherencia = (function(){
     return out;
   }
 
-  return { requeridos, estado, alertas, dato, fechaExpedicion, diasEntre, sumarDias };
+  /** El ingreso mensual del titular que soportan sus documentos: el menor entre el salario del
+      certificado laboral, el de los desprendibles y, para independientes y rentistas, la
+      declaración de renta ÷ 12. Devuelve { valor, fuente } o null si ningún documento lo dice. */
+  function ingresoSoportado(cliente, docs){
+    if (!Catalogo.esNatural(cliente.tipo)) return null;
+    const de = id => (docs || []).filter(d => d.tipoDoc === id && d.lectura);
+    const primero = (ids, campo) => { for (const id of ids) for (const d of de(id)) { const v = dato(d, campo); if (v > 0) return { v, doc:d }; } return null; };
+    const opciones = [];
+    const sc = primero(['cert_laboral', 'ingresos_exterior'], 'salario'); if (sc) opciones.push({ valor:sc.v, fuente:'certificado laboral' });
+    const sd = primero(['desprendibles'], 'salario'); if (sd) opciones.push({ valor:sd.v, fuente:'desprendibles de nómina' });
+    if (cliente.tipo === 'independiente' || cliente.tipo === 'rentista'){
+      const ib = primero(['declaracion_renta'], 'ingresos_brutos_anuales'); if (ib) opciones.push({ valor:ib.v / 12, fuente:'declaración de renta ÷ 12' });
+    }
+    if (!opciones.length) return null;
+    return opciones.reduce((a, b) => b.valor < a.valor ? b : a);
+  }
+
+  return { requeridos, estado, alertas, dato, fechaExpedicion, diasEntre, sumarDias, ingresoSoportado };
 })();

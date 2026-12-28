@@ -58,7 +58,7 @@ const Almacen = (function(){
     const unicos = S.unicos || [];
     S.empresa = (unicos.find(x => x.id === 'empresa') || {}).datos || {};
     S.config = (unicos.find(x => x.id === 'config') || {}).datos || {};
-    S.parametros = Object.assign({}, Bancos.PARAMETROS, (unicos.find(x => x.id === 'parametros') || {}).datos || {});
+    S.parametros = Bancos.migrarParametros((unicos.find(x => x.id === 'parametros') || {}).datos);
     S.cargado = true;
     return { enMemoria };
   }
@@ -90,7 +90,7 @@ const Almacen = (function(){
   }
   async function guardarEmpresa(datos){ S.empresa = Util.copia(datos); await poner('unicos', { id:'empresa', datos:S.empresa }); }
   async function guardarConfig(datos){ S.config = Util.copia(datos); await poner('unicos', { id:'config', datos:S.config }); }
-  async function guardarParametros(datos){ S.parametros = Object.assign({}, Bancos.PARAMETROS, Util.copia(datos)); await poner('unicos', { id:'parametros', datos:S.parametros }); }
+  async function guardarParametros(datos){ S.parametros = Bancos.migrarParametros(Util.copia(datos)); await poner('unicos', { id:'parametros', datos:S.parametros }); }
 
   /* ── Archivos ── */
   async function ponerArchivo(sha256, blob){
@@ -117,23 +117,32 @@ const Almacen = (function(){
   }
 
   /** Reemplaza TODO el contenido (restaurar respaldo). Solo se llama después
-      de que el usuario confirmó, con la vista previa a la vista. */
+      de que el usuario confirmó, con la vista previa a la vista.
+      Va en UNA sola transacción sobre todos los almacenes y los archivos: si algo
+      falla a mitad (disco lleno, pestaña cerrada), IndexedDB deshace todo y los
+      datos de antes quedan intactos. Los Blob se leen antes de abrir la transacción
+      porque una transacción de IndexedDB se cierra sola si espera otra promesa. */
   async function reemplazarTodo(datos, archivos){
-    for (const n of ALMACENES){
-      if (enMemoria) memoria.get(n).clear(); else await prom(tx(n, 'readwrite').clear());
-      for (const reg of (datos[n] || [])){
-        if (enMemoria) memoria.get(n).set(reg.id, Util.copia(reg)); else await prom(tx(n, 'readwrite').put(reg));
-      }
+    const todosLos = ALMACENES.concat(['archivos']);
+    const regArchivos = archivos.map(a => ({ sha256:a.sha256, blob:a.blob, peso:a.blob.size, tipo:a.blob.type || '' }));
+    if (enMemoria){
+      ALMACENES.forEach(n => { memoria.get(n).clear(); (datos[n] || []).forEach(reg => memoria.get(n).set(reg.id, Util.copia(reg))); });
+      memoria.get('archivos').clear(); regArchivos.forEach(r => memoria.get('archivos').set(r.sha256, r));
+    } else {
+      await new Promise((res, rej) => {
+        const t = db.transaction(todosLos, 'readwrite');
+        t.oncomplete = () => res(); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error('La restauración se canceló; los datos de antes siguen intactos.'));
+        ALMACENES.forEach(n => { const st = t.objectStore(n); st.clear(); (datos[n] || []).forEach(reg => st.put(reg)); });
+        const sa = t.objectStore('archivos'); sa.clear(); regArchivos.forEach(r => sa.put(r));
+      });
     }
-    if (enMemoria) memoria.get('archivos').clear(); else await prom(tx('archivos', 'readwrite').clear());
-    for (const a of archivos) await ponerArchivo(a.sha256, a.blob);
     await abrirDeNuevo();
   }
   async function abrirDeNuevo(){
     for (const n of ALMACENES) S[n] = await todos(n);
     S.empresa = ((S.unicos||[]).find(x => x.id === 'empresa') || {}).datos || {};
     S.config = ((S.unicos||[]).find(x => x.id === 'config') || {}).datos || {};
-    S.parametros = Object.assign({}, Bancos.PARAMETROS, ((S.unicos||[]).find(x => x.id === 'parametros') || {}).datos || {});
+    S.parametros = Bancos.migrarParametros(((S.unicos||[]).find(x => x.id === 'parametros') || {}).datos);
   }
 
   return { ALMACENES, VERSION, abrir, todos, poner, borrar, guardarEmpresa, guardarConfig, guardarParametros, ponerArchivo, leerArchivo, hayArchivo,

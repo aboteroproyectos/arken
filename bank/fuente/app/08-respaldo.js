@@ -74,6 +74,9 @@ const Respaldo = (function(){
   /** Flujo completo con vista previa y confirmación. */
   async function restaurar(file, alTerminar){
     const r = await leer(file);
+    /* Un respaldo sin administrador activo dejaría el programa sin nadie que pueda administrarlo. */
+    if (!(r.datos.usuarios || []).some(u => u.activo !== false && (u.roles || []).indexOf('administrador') >= 0 && u.clave))
+      r.problemas.push('El respaldo no trae ningún usuario administrador activo: después de restaurar nadie podría administrar el programa.');
     const filas = Almacen.ALMACENES.filter(n => n !== 'unicos').map(n =>
       '<tr><td>' + esc(n) + '</td><td class="n">' + (S[n]||[]).length + '</td><td class="n">' + ((r.datos[n]||[]).length) + '</td></tr>').join('');
     const cuerpo = (r.problemas.length ? '<div class="nota bad"><b>El respaldo tiene problemas y no se puede restaurar:</b><ul>' +
@@ -86,6 +89,10 @@ const Respaldo = (function(){
     const ok = await UI.confirmar({ titulo:'Restaurar respaldo', eyebrow:'Acción irreversible', ancho:'wide', cuerpo,
       palabra:'REEMPLAZAR', textoAceptar:'Reemplazar todos los datos', claseAceptar:'danger' });
     if (!ok) return false;
+    /* La auditoría de este equipo no se pierde: se une a la del respaldo (sin repetir registros). */
+    const aud = new Map((r.datos.auditoria || []).map(a => [a.id, a]));
+    (S.auditoria || []).forEach(a => { if (!aud.has(a.id)) aud.set(a.id, a); });
+    r.datos.auditoria = Array.from(aud.values());
     await Almacen.reemplazarTodo(r.datos, r.archivos);
     await Auditoria.registrar('restaurar', 'respaldo', 'Respaldo del ' + Util.fmtSello(r.manifiesto.generado));
     if (alTerminar) alTerminar();

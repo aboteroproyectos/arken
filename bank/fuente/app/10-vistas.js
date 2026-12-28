@@ -40,8 +40,28 @@ function medidor(p, clase){ return '<span class="meter-b ' + (clase || '') + '">
 const ESTADO_CRIT = { ok:['✓', 'ok'], warn:['!', 'warn'], bad:['✕', 'bad'], falta:['?', 'info'], info:['i', 'info'] };
 function icCrit(e){ const x = ESTADO_CRIT[e] || ['·', '']; return '<span class="ic-crit ' + x[1] + '">' + x[0] + '</span>'; }
 
+/** Aviso de salario mínimo desactualizado: cambia el ingreso mínimo y el tope VIS, así que se muestra
+    en el Tablero y en Parámetros hasta que alguien lo actualice. */
+function avisoSmmlvHtml(){
+  const a = Bancos.avisoSmmlv(S.parametros, Util.hoyISO());
+  if (!a) return '';
+  return '<div class="nota warn aviso-smmlv"><b>Salario mínimo desactualizado.</b> ' + esc(a.texto) +
+    (a.nuevo && Permisos.puede('editarParametros') ? '<div class="btn-row" style="margin-top:8px">' + boton('actualizar-smmlv', 'Usar el SMMLV ' + a.anio + ' (' + money(a.nuevo.valor) + ')', 'sm primary') + '</div>' : '') + '</div>';
+}
+async function actualizarSmmlv(){
+  Permisos.exigir('editarParametros');
+  const a = Bancos.avisoSmmlv(S.parametros, Util.hoyISO());
+  if (!a || !a.nuevo) return;
+  if (!(await UI.confirmar({ titulo:'Actualizar el salario mínimo', mensaje:'El SMMLV pasa de ' + money(S.parametros.smmlv) + ' (' + a.registrado + ') a ' + money(a.nuevo.valor) + ' (' + a.anio + ', ' + a.nuevo.norma + '). Cambian el ingreso mínimo y el tope VIS de los análisis nuevos; los conceptos ya emitidos no cambian.', textoAceptar:'Actualizar' }))) return;
+  const antes = S.parametros.smmlv;
+  await Almacen.guardarParametros(Object.assign({}, S.parametros, { smmlv:a.nuevo.valor, anioSmmlv:a.anio }));
+  await Auditoria.registrar('editar', 'parámetros', 'SMMLV ' + antes + ' → ' + a.nuevo.valor + ' (' + a.anio + ')');
+  UI.toast('Salario mínimo actualizado a ' + money(a.nuevo.valor), 'ok'); App.render();
+}
+
 /** Acciones que comparten varias vistas. */
 const AccionesComunes = {
+  'actualizar-smmlv':() => actualizarSmmlv(),
   'ir':b => App.ir(b.dataset.m),
   'abrir-cliente':b => { if (b.dataset.id !== Sesion.clienteActivo){ Sesion.analisis = null; Sesion.simulador = null; Sesion.pestanas.bcoProd = ''; } Modelo.abrir(b.dataset.id); App.ir(b.dataset.m || '02'); },
   'nuevo-cliente':() => FichaCliente.nuevo(),
@@ -62,7 +82,7 @@ Vistas['00'] = function(){
     '<div class="cover-rule"></div></div></div>';
   const flujo = '<div class="nota-flujo">' + ['Cliente', 'Crédito', 'Documentos', 'Lectura', 'Bancos', 'Concepto'].map((x, i) => (i ? '<span class="fl">›</span>' : '') + '<span class="paso">' + x + '</span>').join('') + '</div>';
   if (!L.length){
-    return { html:cabecera('00', 'Tablero') + hero + flujo + '<div class="btn-row">' + (Permisos.puede('crearCliente') ? boton('nuevo-cliente', '+ Nuevo cliente', 'primary') : '') +
+    return { html:cabecera('00', 'Tablero') + avisoSmmlvHtml() + hero + flujo + '<div class="btn-row">' + (Permisos.puede('crearCliente') ? boton('nuevo-cliente', '+ Nuevo cliente', 'primary') : '') +
       (Permisos.puede('demostracion') ? boton('cargar-demo', 'Cargar demostración') : '') + boton('ir', 'Abrir el Centro de ayuda', 'ghost', ' data-m="16"') + '</div>', acciones:AccionesComunes };
   }
   const stat = (lab, val, foot, cl) => '<div class="stat' + (cl ? ' ' + cl : '') + '"><div class="lab">' + esc(lab) + '</div><div class="val">' + val + '</div><div class="foot">' + (foot || '') + '</div></div>';
@@ -71,7 +91,7 @@ Vistas['00'] = function(){
     return '<div class="bar-row"><div class="nm">' + tagDictamen(k) + '</div><div class="bar-track"><i class="b-' + Motor.dictamen(k).clase + '" style="width:' + p + '%"></i></div><div class="vl num">' + n + '</div></div>';
   }).join('');
   const porEstado = ESTADOS_CLIENTE.map(e => { const n = L.filter(c => (c.estado || 'prospecto') === e.id).length; return n ? '<div class="bar-row"><div class="nm">' + tagEstado(e.id) + '</div><div class="bar-track"><i style="width:' + (n / L.length * 100) + '%"></i></div><div class="vl num">' + n + '</div></div>' : ''; }).join('');
-  const html = cabecera('00', 'Tablero', 'Su cartera de clientes y su viabilidad, de un vistazo', (Permisos.puede('crearCliente') ? boton('nuevo-cliente', '+ Nuevo cliente', 'brass') : '')) +
+  const html = cabecera('00', 'Tablero', 'Su cartera de clientes y su viabilidad, de un vistazo', (Permisos.puede('crearCliente') ? boton('nuevo-cliente', '+ Nuevo cliente', 'brass') : '')) + avisoSmmlvHtml() +
     '<div class="grid g4">' +
       stat('Clientes', String(L.length), enCurso.length + ' en curso') +
       stat('Viables', String(cuenta('viable') + cuenta('condicionado')), cuenta('ajustado') + ' con monto ajustado', 'accent') +
@@ -299,7 +319,7 @@ Vistas['02'] = function(){
       UI.toast('Crédito: ' + Catalogo.producto(el.dataset.p).nombre + '. Revise sus documentos en el módulo 03.', 'ok'); App.render();
     },
     'borrar-cliente':async () => {
-      const ok = await UI.confirmar({ titulo:'Eliminar cliente', mensaje:'Se borran ' + c.nombre + ', sus ' + Modelo.documentos(c.id).length + ' documento(s) y sus conceptos. No se puede deshacer.', palabra:'ELIMINAR', textoAceptar:'Eliminar', claseAceptar:'danger' });
+      const ok = await UI.confirmar({ titulo:'Eliminar cliente', mensaje:'Se borran ' + c.nombre + ' y sus ' + Modelo.documentos(c.id).length + ' documento(s). No se puede deshacer. Sus conceptos emitidos (' + Modelo.conceptos(c.id).length + ') se conservan en Administración › Conceptos emitidos.', palabra:'ELIMINAR', textoAceptar:'Eliminar', claseAceptar:'danger' });
       if (!ok) return;
       await Modelo.borrarCliente(c.id); UI.toast('Cliente eliminado', 'ok'); App.ir('01');
     }
