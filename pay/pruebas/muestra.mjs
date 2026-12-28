@@ -18,9 +18,8 @@ export async function crearMuestra({ facturas = 24 } = {}) {
   await g.instalar({ instalacion: 'Muestra', nombre: 'Gerente Muestra', usuario: 'gerente', clave: CLAVE });
   await g.ingresar({ usuario: 'gerente', clave: CLAVE });
   const em = (tipo, datos) => g.emitir({ tipo, datos });
-  const nuevo = { empresa: 'emp', cliente: 'cli' };
   const nit = (n) => ({ nit: n, dv: N.digitoVerificacion(n) });
-  await em('empresa.registrada', { id: nuevo.empresa + 1, ...nit('900123456'), razonSocial: 'PROYECTOS UNO S.A.S.', municipio: 'Bogotá D.C.', icaPpm: 9660, conceptoRetencion: 'SERV-D', ciiu: '7110' });
+  await em('empresa.registrada', { id: 'emp1', ...nit('900123456'), razonSocial: 'PROYECTOS UNO S.A.S.', municipio: 'Bogotá D.C.', icaPpm: 9660, conceptoRetencion: 'SERV-D', ciiu: '7110' });
   await em('empresa.registrada', { id: 'emp2', ...nit('901555777'), razonSocial: 'OBRAS DOS S.A.S.', municipio: 'Medellín', regimen: 'Régimen simple', conceptoRetencion: 'CONSTR' });
   for (const [id, emp, pre] of [['res1', 'emp1', 'FE'], ['res2', 'emp2', 'OB']]) await em('resolucion.registrada', { id, empresaId: emp, numero: '1876400000' + id.slice(-1), fecha: '2026-01-05', prefijo: pre, desde: 1, hasta: 5000, vigenciaDesde: '2026-01-05', vigenciaHasta: '2028-01-05' });
   for (const [i, r] of ['CONSTRUCTORA ANDINA S.A.', 'INVERSIONES EL ROBLE S.A.S.', 'ALCALDÍA DE EJEMPLO'].entries()) {
@@ -58,6 +57,7 @@ export async function crearMuestra({ facturas = 24 } = {}) {
     await em('recaudo.registrado', { id: 'rec' + i, clienteId: f.clienteId, empresaId: f.empresaId, fecha, valor, cuenta: 'Bancolombia 1234', medio: 'Transferencia', referencia: 'TRF' + i, aplicaciones: [{ facturaId: f.id, valor }], retenciones: ret });
   }
   await em('recaudo.registrado', { id: 'recA', clienteId: 'cli2', empresaId: 'emp1', proyectoId: 'pro2', fecha: hoy, valor: 1500000000, cuenta: 'Bancolombia 1234', medio: 'Transferencia', referencia: 'ANT-1', aplicaciones: [], retenciones: [], destinoExcedente: 'anticipo' });
+  await como('aprueba'); // deja puesta su contraseña definitiva
   g.salir();
   return eventos;
 }

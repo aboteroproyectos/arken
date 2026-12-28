@@ -3,57 +3,12 @@
 // su pago, recorre todas las pantallas y verifica la bitácora. Falla ante cualquier error de la página.
 // Uso: npm run prueba:app   (CHROME_PATH=/ruta/a/chrome para elegir el navegador)
 
-import { createServer } from 'node:http';
-import { existsSync, readFileSync } from 'node:fs';
-import { extname, join, dirname } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright-core';
+import { URL_APP, pagina, paso, llenar, modal, aceptar, limpiarAviso, ir, arko, ingresar, correr } from './navegador.mjs';
 
-const WWW = join(dirname(fileURLToPath(import.meta.url)), '..', 'www');
-const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp' };
-const servidor = createServer((req, res) => {
-  const ruta = join(WWW, new URL(req.url, 'http://x').pathname.replace(/^\/$/, '/index.html'));
-  if (!ruta.startsWith(WWW) || !existsSync(ruta)) return res.writeHead(404).end();
-  res.writeHead(200, { 'content-type': TIPOS[extname(ruta)] || 'application/octet-stream' }).end(readFileSync(ruta));
-});
-await new Promise((r) => servidor.listen(0, '127.0.0.1', r));
-const URL_APP = `http://127.0.0.1:${servidor.address().port}/`;
-
-const candidatos = [process.env.CHROME_PATH, '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].filter(Boolean);
-const ejecutable = candidatos.find((c) => existsSync(c));
-const navegador = await chromium.launch(ejecutable ? { executablePath: ejecutable } : { channel: 'chrome' });
-const pagina = await navegador.newPage({ viewport: { width: 1440, height: 900 } });
-const errores = [];
-pagina.on('pageerror', (e) => errores.push(e.message));
-pagina.on('console', (m) => m.type() === 'error' && errores.push(m.text()));
-
-// La app en el navegador no necesita ningún servidor: ARKO tampoco puede salir a internet
-const externas = [];
-pagina.on('request', (r) => !/^(http:\/\/127\.0\.0\.1|data:|blob:)/.test(r.url()) && externas.push(r.url()));
-
-const paso = (t) => console.log('· ' + t);
-const llenar = async (sel, valores) => {
-  for (const [k, v] of Object.entries(valores)) {
-    const el = pagina.locator(`${sel} [name="${k}"]`);
-    const tipo = await el.evaluate((x) => x.tagName + ':' + (x.type || ''));
-    if (tipo.startsWith('SELECT')) await el.selectOption(v);
-    else if (tipo.endsWith(':checkbox')) await el.setChecked(v);
-    else await el.fill(String(v));
-  }
-};
-const modal = '.velo:last-of-type .modal';
-const aceptar = async () => {
-  await pagina.click(`${modal} [data-ok]`);
-  await pagina.waitForFunction(() => !document.querySelector('.velo') || document.querySelector('.toast.bad'), null, { timeout: 15000 });
-  const malo = await pagina.locator('.toast.bad').count();
-  if (malo) throw new Error('La app rechazó la acción: ' + (await pagina.locator('.toast.bad').textContent()));
-};
-const limpiarAviso = () => pagina.evaluate(() => document.querySelector('.toast')?.remove());
-const ir = async (vista) => {
-  await pagina.click(`#rail [data-vista="${vista}"]`);
-  await pagina.waitForSelector(`#rail [data-vista="${vista}"].active`);
-};
 /** Ventana del código de recuperación: lo lee, confirma que se guardó y continúa. */
 const guardarCodigo = async () => {
   await pagina.waitForSelector('#codigoRec');
@@ -64,24 +19,7 @@ const guardarCodigo = async () => {
   await pagina.waitForSelector('#codigoRec', { state: 'detached' });
   return c;
 };
-/** Le escribe a ARKO (o pulsa una opción) y devuelve lo que respondió. */
-const arko = async (texto, opcion) => {
-  const antes = await pagina.locator('.arko-chat > *').count();
-  if (opcion) await pagina.locator('.arko-ops:not(.usadas) .arko-op', { hasText: opcion }).last().click();
-  else {
-    await pagina.fill('.arko-pie textarea', texto);
-    await pagina.press('.arko-pie textarea', 'Enter');
-  }
-  await pagina.waitForFunction((n) => document.querySelectorAll('.arko-chat > *:not(.arko-espera)').length > n + 1, antes);
-  return (await pagina.locator('.arko-chat > *').allTextContents()).slice(antes + 1).join('\n');
-};
-const ingresar = async (usuario, clave) => {
-  await pagina.waitForSelector('#fIngreso');
-  await llenar('#fIngreso', { usuario, clave });
-  await pagina.click('#fIngreso button[type=submit]');
-};
-
-try {
+await correr(async () => {
   await pagina.goto(URL_APP);
 
   paso('Primer uso: administrador');
@@ -150,7 +88,7 @@ try {
   await pagina.fill(`${modal} #itemsTabla [data-k=valorUnitario]`, '10.000.000');
   await pagina.dispatchEvent(`${modal} #itemsTabla [data-k=valorUnitario]`, 'change');
   await pagina.click(`${modal} #sugerirRet`);
-    const ret = (await pagina.locator(`${modal} #retTabla input`).evaluateAll((xs) => xs.map((x) => x.value))).join(' | ');
+  const ret = (await pagina.locator(`${modal} #retTabla input`).evaluateAll((xs) => xs.map((x) => x.value))).join(' | ');
   const resumen = await pagina.textContent(`${modal} #resumenFactura`);
   if (process.env.VER) console.log(ret, resumen);
   assert.match(ret, /400\.000/, 'retención en la fuente 4 % (servicios, declarante, Decreto 572 de 2025)');
@@ -275,16 +213,4 @@ try {
   await pagina.click('#recuperar');
   await pagina.waitForSelector('#recMsg .aviso.bad');
   await pagina.click(`${modal} .modal-foot [data-cerrar]`);
-
-  assert.deepEqual(externas, [], 'conexiones a internet');
-  assert.deepEqual(errores, [], 'errores en la página');
-  console.log('\n✔ Interfaz de ARKEN PAY probada de punta a punta.');
-} catch (e) {
-  console.error('\n✖ ' + e.message);
-  if (errores.length) console.error('Errores de la página:\n' + errores.join('\n'));
-  if (process.env.CAPTURA) await pagina.screenshot({ path: process.env.CAPTURA.replace(/\.png$/, '-fallo.png') }).catch(() => {});
-  process.exitCode = 1;
-} finally {
-  await navegador.close();
-  servidor.close();
-}
+}, 'Interfaz de ARKEN PAY probada de punta a punta.');
