@@ -1,0 +1,90 @@
+/* ARKEN PAY · ARKO, el asistente. Mismo aspecto que en ARKEN CONTROL. */
+.arko-fab { position: fixed; right: 18px; bottom: 18px; z-index: 90; display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 16px 0 5px; border-radius: 23px; border: 1px solid var(--brass-line); background: var(--surface); color: var(--ink); box-shadow: 0 8px 26px rgba(0,0,0,.18); cursor: pointer; font: 600 13px/1 var(--font-display); letter-spacing: .1em; transition: transform .15s, box-shadow .15s; }
+.arko-fab:hover { transform: translateY(-1px); box-shadow: 0 12px 30px rgba(0,0,0,.24); }
+.arko-fab img { width: 38px; height: 38px; object-fit: contain; }
+.arko-fab.activo { background: #16181a; color: #fff; border-color: var(--brass); }
+body:has(.arko-fab) .toast { bottom: 78px; z-index: 210; }
+body:has(.arko-fab) .stage { padding-bottom: 84px; }
+
+.arko-panel { position: fixed; right: 18px; bottom: 74px; z-index: 90; width: min(460px, calc(100vw - 36px)); height: min(680px, calc(100vh - 92px)); display: none; flex-direction: column; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow-lg); overflow: hidden; }
+.arko-panel.abierto { display: flex; animation: arkoEntra .18s ease-out; }
+.arko-panel.amplio { width: min(900px, calc(100vw - 36px)); height: calc(100vh - 92px); }
+.arko-panel.soltar { outline: 2px dashed var(--brass); outline-offset: -6px; }
+@keyframes arkoEntra { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .arko-panel.abierto { animation: none; } .arko-fab { transition: none; } }
+
+.arko-cab { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; background: linear-gradient(180deg, var(--brass-soft), transparent); }
+.arko-cab img { width: 42px; height: 42px; object-fit: contain; }
+.arko-titulo { display: flex; flex-direction: column; line-height: 1.25; margin-right: auto; }
+.arko-titulo b { font-family: var(--font-display); letter-spacing: .18em; font-size: 15px; }
+.arko-titulo small { color: var(--slate); font-size: 11.5px; }
+.arko-tabs { display: flex; gap: 2px; width: 100%; padding: 2px; background: var(--line-soft); border-radius: 8px; }
+.arko-tabs button { flex: 1; border: 0; background: transparent; color: inherit; padding: 5px 8px; border-radius: 6px; font: inherit; font-size: 12px; cursor: pointer; }
+.arko-tabs button.on { background: var(--surface); box-shadow: 0 1px 3px rgba(0,0,0,.14); font-weight: 600; }
+.arko-x { border: 0; background: transparent; color: var(--slate); width: 28px; height: 28px; border-radius: 6px; cursor: pointer; font-size: 14px; }
+.arko-x:hover { background: var(--line-soft); color: var(--ink); }
+
+.arko-cuerpo { flex: 1; min-height: 0; position: relative; }
+.arko-chat, .arko-vista { position: absolute; inset: 0; overflow-y: auto; padding: 12px; overscroll-behavior: contain; }
+.arko-chat[hidden], .arko-vista[hidden], .arko-curso[hidden] { display: none; }
+.arko-msg { display: flex; margin: 7px 0; }
+.arko-burbuja { max-width: 90%; padding: 8px 12px; border-radius: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.de-arko .arko-burbuja { background: var(--line-soft); border-top-left-radius: 3px; }
+.de-usuario { justify-content: flex-end; }
+.de-usuario .arko-burbuja { background: #24272b; color: #fff; border-top-right-radius: 3px; white-space: pre-wrap; }
+.arko-msg.aviso .arko-burbuja { background: var(--warn-soft); }
+.arko-msg.malo .arko-burbuja { background: var(--bad-soft); }
+.arko-msg.bien .arko-burbuja { background: var(--ok-soft); }
+.arko-msg.tenue { margin: 2px 0; }
+.arko-msg.tenue .arko-burbuja { background: transparent; color: var(--slate); padding: 2px 4px; font-size: 12px; }
+.arko-msg.ancha .arko-burbuja { background: var(--surface); border: 1px solid var(--line); width: 100%; max-width: 100%; }
+.arko-espera { color: var(--slate); font-size: 12px; padding: 4px; }
+
+.arko-ops { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 12px; }
+.arko-op { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; max-width: 100%; border: 1px solid var(--brass-line); background: var(--surface); color: var(--ink); padding: 6px 11px; border-radius: 10px; cursor: pointer; font: inherit; font-size: 12.5px; line-height: 1.3; }
+.arko-op small { color: var(--slate); font-size: 11px; }
+.arko-op:hover:not(:disabled) { background: var(--brass-soft); border-color: var(--brass); }
+.arko-op.pri { background: #16181a; color: #fff; border-color: #16181a; font-weight: 600; }
+.arko-op.pri:hover:not(:disabled) { background: #34383d; border-color: var(--brass); }
+[data-tema="oscuro"] .arko-op.pri { background: var(--brass); color: #16181a; border-color: var(--brass); }
+.arko-op.tenue { border-color: var(--line); color: var(--slate); }
+.arko-ops.usadas .arko-op { opacity: .45; cursor: default; }
+.arko-ops.usadas .arko-op.elegida { opacity: 1; border-color: var(--brass); }
+
+.arko-res-t { font-weight: 700; margin-bottom: 4px; }
+.arko-kv { width: 100%; border-collapse: collapse; }
+.arko-kv th { text-align: left; font-weight: 500; color: var(--slate); padding: 3px 10px 3px 0; width: 38%; vertical-align: top; font-size: 12px; }
+.arko-kv td { padding: 3px 0; font-variant-numeric: tabular-nums; }
+.arko-tw { overflow-x: auto; margin: 4px 0; }
+.arko-t { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.arko-t th { text-align: left; font-weight: 600; color: var(--slate); border-bottom: 1px solid var(--line); padding: 4px 6px; font-size: 11px; white-space: nowrap; }
+.arko-t td { border-bottom: 1px solid var(--line-soft); padding: 5px 6px; vertical-align: top; overflow-wrap: normal; }
+.arko-t .der { text-align: right; white-space: nowrap; }
+.arko-t tr.abre { cursor: pointer; }
+.arko-t tr.abre:hover td { background: var(--brass-soft); }
+.arko-alerta { background: var(--warn-soft); border-radius: 7px; padding: 6px 9px; margin-top: 6px; font-size: 12px; }
+.arko-carta { width: 100%; resize: vertical; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: inherit; font: inherit; font-size: 12.5px; padding: 8px; margin-bottom: 6px; }
+
+.arko-curso { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 12px; background: var(--brass-soft); border-top: 1px solid var(--brass-line); font-size: 12px; }
+.arko-curso button { border: 0; background: transparent; color: var(--bad); font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.arko-sug { display: flex; gap: 6px; padding: 0 10px; overflow-x: auto; }
+.arko-sug:not(:empty) { padding-top: 7px; }
+.arko-sug button { flex: none; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid var(--line); border-radius: 99px; background: var(--paper); color: var(--ink); font: inherit; font-size: 11.5px; padding: 3px 10px; cursor: pointer; }
+.arko-sug button:hover { border-color: var(--brass); }
+.arko-pie { display: flex; align-items: flex-end; gap: 6px; padding: 9px 10px; }
+.arko-pie textarea { flex: 1; min-width: 0; resize: none; height: 38px; max-height: 120px; padding: 8px 11px; border-radius: 10px; border: 1px solid var(--line); background: var(--paper); color: inherit; font: inherit; line-height: 1.4; }
+.arko-pie textarea:focus { outline: none; border-color: var(--brass); box-shadow: 0 0 0 3px var(--brass-soft); }
+.arko-b { flex: none; width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: inherit; cursor: pointer; font-size: 16px; }
+.arko-b:hover { border-color: var(--brass); }
+.arko-b.pri { background: #16181a; color: #fff; border-color: #16181a; }
+[data-tema="oscuro"] .arko-b.pri { background: var(--brass); color: #16181a; border-color: var(--brass); }
+
+.arko-nota { color: var(--slate); font-size: 12px; margin: 2px 0 8px; }
+.arko-card { border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; margin-bottom: 8px; }
+.arko-card.no { opacity: .65; }
+.arko-card-t { font-weight: 600; margin-bottom: 5px; }
+.arko-card ul { margin: 0; padding-left: 18px; font-size: 12.5px; }
+.arko-ej { display: block; width: 100%; text-align: left; border: 0; background: var(--line-soft); color: inherit; border-radius: 6px; padding: 6px 9px; margin: 4px 0; cursor: pointer; font: inherit; font-size: 12.5px; }
+.arko-ej:hover { background: var(--brass-soft); }
+.arko-alias { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 0; font-size: 12.5px; }
+[data-tema="oscuro"] .de-usuario .arko-burbuja { background: var(--brass-soft); border: 1px solid var(--brass-line); }
