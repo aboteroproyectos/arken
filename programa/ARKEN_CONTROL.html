@@ -54859,7 +54859,8 @@ const Ayuda = (function(){
     'El certificado se expide por NIT sumando todos los proyectos, y solo afirma que lo retenido fue declarado y consignado ' +
     'cuando los meses están marcados en el control de declaraciones.</p>' +
     '<h4>Parámetros tributarios</h4><p><b>Ninguna tarifa está escrita en el código.</b> Todas viven en una tabla ' +
-    'editable con vigencias fechadas, en el panel de administración.</p>';
+    'editable con vigencias fechadas, en el panel de administración. El botón «Cargar valores oficiales 2026–2027» precarga las tarifas y bases del Decreto 572 de 2025 y la UVT de cada año (la de 2027, del proyecto de la DIAN, hasta que salga la resolución definitiva); quedan «por validar» hasta que el contador las revise. Si un documento tiene una fecha que no cae en ninguna vigencia, los módulos 05 y 10 lo avisan.</p>' +
+    '<h4>Protección de lo pagado y cerrado</h4><p>Desde la versión 20.5 no se pueden eliminar documentos de pago, cortes ni nóminas que estén pagados, cerrados o dentro de un periodo contable cerrado: el intento queda en la auditoría. Al marcar un pago en el módulo 07 se pide la <b>fecha real del giro</b> y su referencia, y con esa fecha se registra el egreso en contabilidad.</p>';
 
   T.m11 =
     '<h3>Módulo 11 · SG-SST</h3>' +
@@ -62966,7 +62967,7 @@ const Conta = (function(){
       let valor = 0, nota = '';
       if (exento) nota = exento === 'simple' ? 'Régimen simple' : 'Autorretenedor';
       else if (!tarifa) nota = 'Sin tarifa configurada';
-      else if (minimo && Math.abs(baseTotal) < minimo) nota = 'No supera la base mínima de ' + cant(def.baseMinimaUVT) + ' UVT (' + money(minimo) + ')';
+      else if (minimo && Math.abs(base) < minimo) nota = 'No supera la base mínima de ' + cant(def.baseMinimaUVT) + ' UVT (' + money(minimo) + ')';
       else { valor = redondear(Math.abs(base) * tarifa / 100); nota = cant(tarifa) + ' % según ' + origen; }
       detalle.push({ concepto:cod, nombre:nombreConcepto(cod, doc.fecha), base:redondear(Math.abs(base)), tarifa: valor ? tarifa : 0, valor, nota });
     });
@@ -63009,6 +63010,7 @@ const Conta = (function(){
   /* ─────────────── Generación de comprobantes ─────────────── */
   function fechaDeTs(ts, minimo){
     if (!ts) return minimo;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(ts))) return minimo && String(ts) < minimo ? minimo : String(ts);
     const d = new Date(Number(ts));
     if (isNaN(d)) return minimo;
     const iso = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
@@ -63191,7 +63193,7 @@ const Conta = (function(){
       const pl = S.nomina.pila[mes];
       const z = pl && pl.pagada && (pl.porProyecto || {})[p.id];
       if (!z || !z.total) return;
-      const e = nuevo(p, 'EG', 'PILA-' + mes, pl.fechaPago || hoyISO(), 'Pago de la planilla PILA ' + (pl.planilla || '') + ' · ' + mes,
+      const e = nuevo(p, 'EG', 'PILA-' + mes, pl.fechaPago || (typeof v205FinMes === 'function' ? v205FinMes(mes) : hoyISO()), 'Pago de la planilla PILA ' + (pl.planilla || '') + ' · ' + mes,
         { clase:'pila', id:'pila_' + mes + '_' + p.id }, { nit:'', nombre:'Operador PILA ' + (pl.operador || '') });
       mov(e, r.aportesSalud, z.salud, 0, 'Salud');
       mov(e, r.aportesPension, z.pension, 0, 'Pensión y fondo de solidaridad');
@@ -63784,9 +63786,10 @@ adPUC = function(c){
    segunda fórmula— y cada indicador se calcula aislado: si un dato falta,
    ese indicador muestra «—» y el resto del tablero sigue en pie.
    ════════════════════════════════════════════════════════════════════════ */
-const ARKEN_VERSION = '20.4.0';
+const ARKEN_VERSION = '20.5.0';
 const ARKEN_VERSION_FECHA = '2026-11-08';
 const HISTORIAL_VERSIONES = [
+  ['20.5.0', '2026-12-28', 'Vigencia 2027 y protección de la contabilidad. Nómina: valores oficiales 2027 (salario mínimo $1.927.746, Decreto 1985 de 2026; auxilio de transporte $294.254, Decreto 1986 de 2026; UVT del proyecto de la DIAN), nueva tabla de retención por salarios de la Ley 2646 de 2026 (9 % entre 65 y 95 UVT), topes de 630 y 1.180 UVT, exoneración de salud, SENA e ICBF hasta 3 salarios mínimos con aportes sobre el exceso, y recargo dominical del 100 % desde el 1 de julio de 2027. Contabilidad: botón para cargar las tarifas y bases del Decreto 572 de 2025 en 2026 y 2027, aviso cuando una fecha no tiene vigencia o la vigencia está en ceros, y base mínima de retención por concepto. No se pueden eliminar documentos, cortes ni nóminas pagados o cerrados; al marcar un pago se pide la fecha real del giro. Todo queda por validar con el contador.'],
   ['20.4.0', '2026-12-23', 'Librerías al día y más seguras: lector de PDF (pdf.js 6.5), lector de Excel (SheetJS 0.20.3) y reconocimiento de texto de fotos y escaneos (Tesseract 7). Se cierran las fallas de seguridad conocidas de las versiones anteriores y la lectura de archivos de Excel vuelve a correr aislada del resto del programa. Todo sigue funcionando sin internet y los PDF, el Formulario Único Nacional y los informes salen igual.'],
   ['20.3.0', '2026-12-18', 'Formulario Único Nacional en el formato oficial: el módulo 12 usa el PDF del Ministerio de Vivienda tal cual (cuatro hojas A4, con el anexo de construcción sostenible) y el usuario escribe sobre cada casilla y renglón. Guardar PDF escribe los datos sobre el PDF oficial y Imprimir lo imprime a tamaño real, sin cambiar el formato ni sus proporciones. Lo ya diligenciado en versiones anteriores pasa a su casilla; firmas en su cuadro; vista previa; sólo lectura para quien no puede editar.'],
   ['20.2.0', '2026-12-17', 'ARKO más capaz. Informes a pedido: el usuario pide con sus palabras «compras de noviembre por proveedor», «¿cuánto cemento hemos sacado esta semana?», «facturas vencidas en PDF», «los 5 contratistas a los que más les hemos pagado en el año» o «trabajadores activos por cargo en Excel» y ARKO arma el informe (compras y pagos, compras por insumo, salidas, cortes, contratos, requerimientos, inventario, presupuesto y sobrecostos, personal, nómina, bitácora, SST, calidad y proveedores) con periodos dichos como se dicen («el mes pasado», «del 1 al 15 de diciembre», «en lo que va del año»), filtros, agrupaciones, los mayores o menores, comparación con el periodo anterior, gráfica, vista previa en PDF con el formato ARKEN y Excel; sólo con los proyectos y módulos que el usuario puede ver. Entiende seguimientos («ahora por mes», «sólo los vencidos», «en Excel») y guarda informes para repetirlos. Llena cualquier formulario del programa con lo que el usuario dice y pregunta lo que falta, guardando sólo con su confirmación. «¿Qué tengo pendiente hoy?» y sugerencias según el rol al abrirlo.'],
@@ -105542,6 +105545,337 @@ const FunOficial = (function(){
 /* El botón del módulo 12 y cualquier otro llamado abren el formato oficial */
 function abrirFormularioUnico(p){ return FunOficial.abrir(p); }
 function imprimirFormularioUnico(p){ return FunOficial.imprimir(p); }
+
+</script>
+<script id="v20-5-contabilidad-2027">
+/* ══════════════════════════════════════════════════════════════════════
+   ARKEN CONTROL 20.5.0 · Vigencia 2027 y frenos contables
+   - Nómina 2027: salario mínimo (Decreto 1985 de 2026), auxilio de transporte
+     (Decreto 1986 de 2026), UVT 2027 en proyecto, tabla del art. 383 de la
+     Ley 2646 de 2026, topes de los arts. 206 y 336, exoneración del art. 114-1
+     hasta 3 SMMLV y recargo dominical del 100 % desde el 1-jul-2027.
+   - Parámetros tributarios 2026 y 2027 con el Decreto 572 de 2025.
+   - Aviso cuando una fecha no cae en ninguna vigencia tributaria.
+   - Freno al borrado de documentos, cortes y nóminas pagados o cerrados.
+   - Fecha real de pago obligatoria al marcar un pago.
+   Todo queda editable: el contador valida antes de usar.
+   ══════════════════════════════════════════════════════════════════════ */
+(function(){
+  'use strict';
+  const num = x => Number(x) || 0;
+  const UVT_2027_PROYECTO = 55673;   // proyecto de resolución DIAN del 25-nov-2026
+
+  /* ───────────── 1. Nómina 2027 ───────────── */
+  /** Tabla del art. 383 E.T. sustituida por el art. 53 de la Ley 2646 de 2026 (rige desde la promulgación). */
+  function retencion2646(){
+    return Object.assign(RETENCION_383_BASE(), {
+      tabla: [ [0, 65, 0, 0], [65, 95, 9, 0], [95, 150, 19, 3], [150, 360, 28, 13], [360, 640, 33, 72],
+               [640, 945, 35, 164], [945, 2300, 37, 271], [2300, 0, 39, 772] ],
+      rentaExentaUVTAnual: 630,    // art. 206 num. 10 (art. 47 Ley 2646)
+      limiteUVTAnual: 1180         // art. 336 num. 3 (art. 51 Ley 2646)
+    });
+  }
+  const EXONERACION_2027 = { activa:true, topeSMMLV:3, modo:'exceso', exceso:{ salud:15, icbf:5, sena:3 } };
+  const fuente2027 = 'Decretos 1985 y 1986 de 2026 · UVT del proyecto de resolución DIAN (25-nov-2026) · Ley 2646 de 2026 arts. 23, 47, 51 y 53';
+  if (!NOMINA_REFERENCIA.some(r => r.desde === '2027-01-01')){
+    NOMINA_REFERENCIA.push(
+      { desde:'2027-01-01', nombre:'2027 · enero a junio', smmlv:1927746, auxilioTransporte:294254, uvt:UVT_2027_PROYECTO,
+        uvtProyecto:true, jornadaSemanal:42, dominical:90, retencion2646:true, exoneracion2027:true, fuente:fuente2027 },
+      { desde:'2027-07-01', nombre:'2027 · recargo dominical 100 %', smmlv:1927746, auxilioTransporte:294254, uvt:UVT_2027_PROYECTO,
+        uvtProyecto:true, jornadaSemanal:42, dominical:100, retencion2646:true, exoneracion2027:true, fuente:fuente2027 + ' · Ley 2466 de 2025, art. 14' });
+  }
+  const vdrOriginal = vigenciaDesdeReferencia;
+  vigenciaDesdeReferencia = function(r){
+    const v = vdrOriginal(r);
+    if (r.retencion2646) v.retencion = retencion2646();
+    if (r.exoneracion2027) v.exoneracionAportes = JSON.parse(JSON.stringify(EXONERACION_2027));
+    if (r.uvtProyecto) v.uvtProyecto = true;
+    return v;
+  };
+
+  /** Desde 2027 (art. 114-1 E.T., art. 23 Ley 2646): exonerado hasta 3 SMMLV; por encima, aportes
+      de salud, ICBF y SENA sólo sobre la parte que excede el tope, con tarifas marginales. */
+  function aplicaExceso(v){
+    const ex = (v || {}).exoneracionAportes || {};
+    if (!ex.activa) return null;
+    if (ex.modo === 'exceso' || (!ex.modo && String((v || {}).desde || '') >= '2027-01-01'))
+      return { tope: num(ex.topeSMMLV) || 3, t: Object.assign({ salud:15, icbf:5, sena:3 }, ex.exceso || {}) };
+    return null;
+  }
+  const liquidarOriginal = Nomina.liquidar;
+  function liquidar2027(reg, t, v, diasPeriodo){
+    const l = liquidarOriginal(reg, t, v, diasPeriodo);
+    const x = aplicaExceso(v);
+    if (!x || !l || !l.empleador) return l;
+    t = t || {};
+    if (Nomina.esAprendiz(t) || t.salarioIntegral) return l;
+    const s = num((v || {}).smmlv);
+    if (!s) return l;
+    const d = l.devengado, i = l.ibc, c = l.empleador;
+    const mensual = (d.dias > 0 ? (d.salario / d.dias * 30) : num(d.basico)) + num(d.variable);
+    const umbral = x.tope * s;
+    const antes = c.saludEmpleador + c.sena + c.icbf;
+    if (mensual <= umbral){
+      c.saludEmpleador = 0; c.salud = 0; c.saludSLN = 0; c.sena = 0; c.icbf = 0; c.exonerado = true; c.exoneracionParcial = false;
+    } else {
+      const f = (mensual - umbral) / mensual;
+      c.saludEmpleador = redondear((num(i.ibcSalud) + num(i.ibcSLN)) * f * x.t.salud / 100); c.salud = c.saludEmpleador; c.saludSLN = 0;
+      c.sena = redondear(num(i.ibcCaja) * f * x.t.sena / 100);
+      c.icbf = redondear(num(i.ibcCaja) * f * x.t.icbf / 100);
+      c.exonerado = false; c.exoneracionParcial = true; c.baseExceso = redondear(mensual - umbral);
+    }
+    const delta = c.saludEmpleador + c.sena + c.icbf - antes;
+    l.aportes = redondear(l.aportes + delta);
+    l.costoTotal = redondear(l.costoTotal + delta); l.costoEmpleador = l.costoTotal;
+    return l;
+  }
+  Nomina.liquidar = liquidar2027;
+  // totalesPeriodo llama a liquidar por dentro del módulo: se rehace para que use la regla 2027
+  Nomina.totalesPeriodo = function(nom, p, v){
+    const t = { devengado:0, deducciones:0, neto:0, costo:0, aportes:0, prestaciones:0, retencion:0,
+                salud:0, pension:0, fsp:0, recobroEPS:0, recobroARL:0, alertas:0 };
+    const dp = Nomina.diasDelPeriodo(nom);
+    (nom.renglones || []).forEach(r => {
+      const w = (p.personal || []).find(x => x.id === r.idTrabajador) || {};
+      const l = liquidar2027(r, w, v, dp);
+      t.devengado += l.devengado.total; t.deducciones += l.deducciones.total; t.neto += l.neto;
+      t.costo += l.costoTotal; t.aportes += l.aportes; t.prestaciones += l.provisiones;
+      t.retencion += l.deducciones.retencion;
+      t.salud += l.deducciones.salud; t.pension += l.deducciones.pension; t.fsp += l.deducciones.solidaridad;
+      t.recobroEPS += l.recobros.eps; t.recobroARL += l.recobros.arl;
+      t.alertas += l.alertas.filter(z => z.n === 'bad').length;
+    });
+    Object.keys(t).forEach(k => t[k] = redondear(t[k]));
+    return t;
+  };
+
+  /* ───────────── 2. Parámetros tributarios 2026 y 2027 ───────────── */
+  const CONCEPTOS_572 = () => [
+    { codigo:'COM', concepto:'Compras generales', tarifaDeclarante:2.5, tarifaNoDeclarante:3.5, baseMinimaUVT:10, aplicaA:'compras', fuente:'Decreto 572 de 2025 · art. 1.2.4.9.1 DUR 1625' },
+    { codigo:'SER', concepto:'Servicios generales', tarifaDeclarante:4, tarifaNoDeclarante:6, baseMinimaUVT:2, aplicaA:'servicios', fuente:'Decreto 572 de 2025 · arts. 1.2.4.4.1 y 1.2.4.4.14 DUR · art. 392 ET' },
+    { codigo:'CON', concepto:'Contratos de construcción y urbanización', tarifaDeclarante:2, tarifaNoDeclarante:2, baseMinimaUVT:10, aplicaA:'construccion', fuente:'Decreto 572 de 2025 · art. 1.2.4.9.1 DUR' },
+    { codigo:'HON', concepto:'Honorarios y comisiones (11 % jurídicas · 10 % naturales)', tarifaDeclarante:11, tarifaNoDeclarante:10, baseMinimaUVT:0, aplicaA:'honorarios', fuente:'Art. 1.2.4.3.1 DUR · 11 % a personas naturales que superen 3.300 UVT en el año' },
+    { codigo:'ARR', concepto:'Arrendamiento de bienes muebles', tarifaDeclarante:4, tarifaNoDeclarante:4, baseMinimaUVT:0, aplicaA:'arrendamiento', fuente:'Art. 1.2.4.4.10 DUR' },
+    { codigo:'ARI', concepto:'Arrendamiento de bienes inmuebles', tarifaDeclarante:3.5, tarifaNoDeclarante:3.5, baseMinimaUVT:10, aplicaA:'arrendamiento', fuente:'Decreto 572 de 2025 · art. 1.2.4.10.6 DUR' },
+    { codigo:'TRA', concepto:'Transporte de carga terrestre', tarifaDeclarante:1, tarifaNoDeclarante:1, baseMinimaUVT:2, aplicaA:'servicios', fuente:'Art. 1.2.4.4.8 DUR' },
+    { codigo:'CIN', concepto:'Consultoría en ingeniería de infraestructura y edificaciones', tarifaDeclarante:6, tarifaNoDeclarante:10, baseMinimaUVT:0, aplicaA:'honorarios', fuente:'Art. 1.2.4.10.3 DUR' }
+  ];
+  function vigenciaOficial(anio, uvt, desde, hasta, notas){
+    const v = Semilla.vigenciaEjemplo(anio);
+    v.uvt = uvt; v.vigenteDesde = desde; v.vigenteHasta = hasta; v.plantilla = true; v.oficialARKEN = '20.5.0';
+    v.notas = notas;
+    v.conceptosRetencionFuente = CONCEPTOS_572();
+    v.tarifasIVA = [ { codigo:'GEN', tarifa:19, descripcion:'Tarifa general (art. 468 ET)' },
+                     { codigo:'RED', tarifa:5, descripcion:'Tarifa reducida (art. 468-1 ET)' },
+                     { codigo:'EXC', tarifa:0, descripcion:'Excluido / exento' } ];
+    v.reteIVA = { tarifaSobreIVA:15, baseMinimaUVT:2 };
+    return v;
+  }
+  const NOTA_2026 = 'Valores precargados por ARKEN CONTROL 20.5 con el Decreto 572 de 2025 (bases de 10 UVT en compras y 2 UVT en servicios) y la UVT 2026 de $52.374 (Resolución DIAN 000238 de 2025). ' +
+    'Ojo: entre el 8 de mayo y el 30 de junio de 2026 rigieron las bases anteriores (27 UVT compras, 4 UVT servicios); si causó documentos en esas fechas, cree esa vigencia aparte. ' +
+    'Las tarifas de no declarante y la base del ReteIVA deben verificarse. El contador debe validarla.';
+  const NOTA_2027 = 'Valores precargados por ARKEN CONTROL 20.5. UVT 2027 de $55.673 tomada del PROYECTO de resolución DIAN del 25-nov-2026: cuando salga la resolución definitiva, corrija la UVT aquí. ' +
+    'Tarifas del Decreto 572 de 2025. Desde el 1-ene-2027 computadores y celulares pierden la exclusión de IVA (Ley 2646 de 2026): revise la tarifa de esos insumos en el módulo 04. El contador debe validarla.';
+
+  function todoEnCero(v){
+    return !num(v.uvt) && (v.conceptosRetencionFuente || []).every(c => !num(c.tarifaDeclarante) && !num(c.tarifaNoDeclarante));
+  }
+  async function cargarOficiales(){
+    S.parametrosTributarios.vigencias = S.parametrosTributarios.vigencias || [];
+    const vs = S.parametrosTributarios.vigencias;
+    const acciones = [];
+    [[2026, 52374, NOTA_2026], [2027, UVT_2027_PROYECTO, NOTA_2027]].forEach(([anio, uvt, nota]) => {
+      const x = vs.find(v => Number(v.anio) === anio);
+      if (!x) acciones.push({ tipo:'crear', anio, uvt, nota, txt:'Crear la vigencia ' + anio + ' (UVT ' + money(uvt) + (anio === 2027 ? ', en proyecto' : '') + ')' });
+      else if (todoEnCero(x)) acciones.push({ tipo:'llenar', anio, uvt, nota, x, txt:'Llenar la vigencia ' + anio + ', que hoy está en ceros' });
+    });
+    if (!acciones.length){
+      UI.aviso('Vigencias ya diligenciadas', '<p>Las vigencias 2026 y 2027 ya existen y tienen valores. No se cambió nada: si quiere los valores oficiales, edítelas a mano o elimínelas primero.</p>');
+      return;
+    }
+    const ok = await UI.confirmar({ titulo:'Cargar valores oficiales', eyebrow:'Decreto 572 de 2025 · UVT 2026 y 2027',
+      cuerpo:'<ul class="lista">' + acciones.map(a => '<li>' + esc(a.txt) + '</li>').join('') + '</ul>' +
+        '<p class="muted small">Las vigencias con valores propios no se tocan. Quedan marcadas «por validar» hasta que el contador las revise.</p>',
+      textoAceptar:'Cargar' });
+    if (!ok) return;
+    acciones.forEach(a => {
+      const n = vigenciaOficial(a.anio, a.uvt, a.anio + '-01-01', a.anio + '-12-31', a.nota);
+      if (a.tipo === 'crear') vs.push(n);
+      else { const id = a.x.id; Object.assign(a.x, n, { id }); }
+    });
+    vs.sort((a, b) => String(a.vigenteDesde || '').localeCompare(String(b.vigenteDesde || '')));
+    Modelo.auditar('crear', 'vigencias tributarias oficiales', acciones.map(a => a.txt).join(' · '));
+    App.guardar(); Admin.pintar(); UI.toast('Vigencias tributarias cargadas', 'ok');
+  }
+
+  /* Vigencia de una fecha: igual que antes, pero deja constancia cuando la fecha no cae en ninguna. */
+  const sinVigencia = new Map();
+  vigenciaPara = function(fecha){
+    const vs = (S.parametrosTributarios.vigencias || []);
+    const f = fecha || hoyISO();
+    const v = vs.find(x => (!x.vigenteDesde || x.vigenteDesde <= f) && (!x.vigenteHasta || x.vigenteHasta >= f));
+    if (v) return v;
+    const ult = vs[vs.length - 1] || null;
+    if (ult) sinVigencia.set(String(f).slice(0, 7), ult.anio);
+    return ult;
+  };
+  function problemasVigencia(fechas){
+    const vs = (S.parametrosTributarios.vigencias || []);
+    const fuera = new Set(), cero = new Set(), proyecto = new Set();
+    fechas.forEach(f => {
+      if (!f) return;
+      const v = vs.find(x => (!x.vigenteDesde || x.vigenteDesde <= f) && (!x.vigenteHasta || x.vigenteHasta >= f));
+      if (!v) fuera.add(String(f).slice(0, 4));
+      else if (!num(v.uvt) || (v.conceptosRetencionFuente || []).every(c => !num(c.tarifaDeclarante))) cero.add(String(v.anio));
+      else if (Number(v.anio) === 2027 && num(v.uvt) === UVT_2027_PROYECTO) proyecto.add('2027');
+    });
+    return { fuera:[...fuera].sort(), cero:[...cero].sort(), proyecto:[...proyecto] };
+  }
+  function alertaVigencias(fechas){
+    const r = problemasVigencia(fechas.concat([hoyISO()]));
+    const h = [];
+    if (r.fuera.length) h.push('<b>Hay documentos de ' + esc(r.fuera.join(', ')) + ' sin vigencia tributaria.</b> El sistema está usando otra vigencia para su retención; cree la del año en Administración › Parámetros tributarios.');
+    if (r.cero.length) h.push('<b>La vigencia ' + esc(r.cero.join(', ')) + ' está en ceros:</b> no se calcula ni se revisa la retención en la fuente. Pulse «Cargar valores oficiales» en Administración › Parámetros tributarios.');
+    if (r.proyecto.length) h.push('La UVT 2027 es la del <b>proyecto</b> de resolución de la DIAN ($55.673). Corríjala cuando salga la resolución definitiva.');
+    return h.length ? '<div class="alert warn" data-v205="vig"><div class="ic">!</div><div class="bd">' + h.join('<br>') + '</div></div>' : '';
+  }
+  function insertarAlerta(st, html){
+    if (!html || !st || st.querySelector('[data-v205="vig"]')) return;
+    const primero = st.firstElementChild;
+    if (primero) primero.insertAdjacentHTML('afterend', html); else st.insertAdjacentHTML('afterbegin', html);
+  }
+  function fechasProyecto(p){
+    return [].concat((p.documentos || []).map(d => d.fecha), (p.cortes || []).map(c => c.fecha));
+  }
+  ['05', '10'].forEach(m => {
+    const orig = Vistas['render' + m];
+    if (typeof orig !== 'function') return;
+    Vistas['render' + m] = function(st){
+      const r = orig.apply(this, arguments);
+      try { const p = Modelo.activo(); if (p) insertarAlerta(st, alertaVigencias(fechasProyecto(p))); } catch(e){ console.warn(e); }
+      return r;
+    };
+  });
+  const adTribOriginal = adTributario;
+  adTributario = function(c){
+    adTribOriginal(c);
+    try {
+      const fechas = [];
+      (S.proyectos || []).forEach(p => fechasProyecto(p).forEach(f => fechas.push(f)));
+      const al = alertaVigencias(fechas);
+      if (al) c.insertAdjacentHTML('afterbegin', al);
+      const tb = c.querySelector('.toolbar');
+      if (tb && !tb.querySelector('#vtOficial205')){
+        tb.insertAdjacentHTML('beforeend', '<button class="btn brass" id="vtOficial205" type="button">Cargar valores oficiales 2026–2027</button>');
+        tb.querySelector('#vtOficial205').onclick = cargarOficiales;
+      }
+    } catch(e){ console.warn(e); }
+  };
+
+  /* ───────────── 3. Freno al borrado de lo pagado o cerrado ───────────── */
+  function motivoBloqueo(p, x, que){
+    if (!x) return '';
+    const m = [];
+    if (x.pagado) m.push('está marcado como pagado');
+    if (que === 'nómina' && x.cerrado) m.push('ya fue pagada y cerrada');
+    else if (x.cerrado) m.push('está cerrado');
+    if (x.fecha && typeof dentroCierreContable === 'function' && dentroCierreContable(p, x.fecha)) m.push('su fecha cae en un periodo contable cerrado');
+    if (que === 'nómina' && (x.fechaPago || x.pago) && !x.cerrado) m.push('tiene un pago registrado');
+    return m.join(', ');
+  }
+  function bloquear(e, titulo, que, nombre, motivo){
+    e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+    UI.aviso(titulo,
+      '<p>No se puede eliminar ' + esc(nombre) + ' porque ' + esc(motivo) + '.</p>' +
+      '<p>Borrarlo cambiaría la contabilidad y los informes de meses ya reportados. ' +
+      (que === 'nómina' ? 'Si la nómina tiene un error, liquide el ajuste en la nómina siguiente.'
+        : 'Si hay un error, primero quite la marca de pagado o pida la reapertura del documento: los dos pasos quedan en la auditoría con quién y cuándo.') + '</p>' +
+      '<p class="muted small">ARKEN CONTROL 20.5 · protección de la contabilidad.</p>');
+    Modelo.auditar('bloquear eliminación', que, nombre + ' · ' + motivo, (Modelo.activo() || {}).id);
+  }
+  document.addEventListener('click', e => {
+    const b = e.target && e.target.closest ? e.target.closest('[data-dcx],[data-krx],[data-nmx]') : null;
+    if (!b) return;
+    const p = Modelo.activo(); if (!p) return;
+    if (b.dataset.dcx){
+      const d = (p.documentos || []).find(x => x.id === b.dataset.dcx);
+      const mo = motivoBloqueo(p, d, 'documento');
+      if (mo) bloquear(e, 'Documento protegido', 'documento de pago', 'el documento ' + (d.consecutivo || d.numero || ''), mo);
+    } else if (b.dataset.krx){
+      const c = (p.cortes || []).find(x => x.id === b.dataset.krx);
+      const mo = motivoBloqueo(p, c, 'corte');
+      if (mo) bloquear(e, 'Corte protegido', 'corte de obra', 'el corte ' + (c.consecutivo || ''), mo);
+    } else if (b.dataset.nmx){
+      const n = (p.nominas || []).find(x => x.id === b.dataset.nmx);
+      const mo = motivoBloqueo(p, n ? Object.assign({}, n, { fecha: n.hasta }) : null, 'nómina');
+      if (mo) bloquear(e, 'Nómina protegida', 'nómina', 'la nómina ' + (n.consecutivo || ''), mo);
+    }
+  }, true);
+
+  /* ───────────── 4. Fecha real de pago obligatoria (módulo 07) ───────────── */
+  document.addEventListener('change', async e => {
+    const ch = e.target && e.target.matches && e.target.matches('input[data-pag]') ? e.target : null;
+    if (!ch) return;
+    e.stopPropagation(); e.stopImmediatePropagation();
+    const p = Modelo.activo(); if (!p) return;
+    const [cl, id] = ch.dataset.pag.split(':');
+    const obj = cl === 'doc' ? (p.documentos || []).find(x => x.id === id) : (p.cortes || []).find(x => x.id === id);
+    if (!obj) return;
+    const que = cl === 'doc' ? 'documento de pago' : 'corte de obra';
+    if (!ch.checked){
+      if (!Reglas.exigir('autorizarPago', 'quitar la marca de pagado')){ ch.checked = true; return; }
+      if (obj.fechaPago && dentroCierreContable(p, obj.fechaPago)){
+        ch.checked = true;
+        UI.aviso('Periodo cerrado', '<p>El pago está fechado el ' + fmtFecha(obj.fechaPago) + ', dentro de un periodo contable cerrado. Pida la reapertura del periodo antes de quitar la marca.</p>');
+        return;
+      }
+      const antes = obj.fechaPago || '';
+      obj.pagado = false; obj.fechaPago = null; obj.referenciaPago = '';
+      if (cl === 'doc'){ obj.autorizadoPor = ''; obj.fechaAutorizacion = null; }
+      else { obj.autorizadoPorPago = ''; obj.fechaAutorizacionPago = null; }
+      Modelo.auditar('revertir pago', que, (obj.numero || obj.consecutivo || id) + (antes ? ' · pago del ' + antes : ''), p.id);
+      App.guardar(); App.render(); return;
+    }
+    ch.checked = false;
+    if (!Reglas.puede('autorizarPago')){
+      UI.aviso('Autorización requerida',
+        '<p>Marcar un documento como pagado exige un usuario con permiso de <b>autorizar pagos</b>.</p>' +
+        '<p class="muted small">Pueden autorizarlo: ' + esc(Reglas.quienPuede('autorizarPago').join(' · ')) + '.</p>');
+      return;
+    }
+    const d = await UI.pedir({ titulo:'Registrar el pago', eyebrow:'Queda registrado en auditoría', cols:2,
+      intro:'<p class="small">La contabilidad registra el egreso con la <b>fecha real del giro</b>, la que aparece en el extracto del banco.</p>',
+      campos:[
+        { k:'fechaPago', lab:'Fecha real del pago', tipo:'date', val: hoyISO(), req:true },
+        { k:'referenciaPago', lab:'Referencia del giro (transferencia, cheque)', tipo:'text', val:'' }
+      ],
+      textoAceptar:'Autorizar pago',
+      validar: x => {
+        if (x.fechaPago > hoyISO()) return 'La fecha del pago no puede ser posterior a hoy';
+        if (obj.fecha && x.fechaPago < obj.fecha) return 'La fecha del pago no puede ser anterior a la del documento (' + fmtFecha(obj.fecha) + ')';
+        if (dentroCierreContable(p, x.fechaPago)) return 'Esa fecha está en un periodo contable cerrado';
+        return '';
+      } });
+    if (!d) return;
+    obj.pagado = true; obj.fechaPago = d.fechaPago; obj.referenciaPago = String(d.referenciaPago || '').trim();
+    if (cl === 'doc'){ obj.autorizadoPor = Sesion.usuario.usuario; obj.fechaAutorizacion = Date.now(); }
+    else { obj.autorizadoPorPago = Sesion.usuario.usuario; obj.fechaAutorizacionPago = Date.now(); }
+    Modelo.auditar('autorizar pago', que, (obj.numero || obj.consecutivo || id) + ' · pagado el ' + d.fechaPago +
+      (obj.referenciaPago ? ' · ref. ' + obj.referenciaPago : ''), p.id);
+    App.guardar(); App.render();
+    UI.toast('Pago registrado con fecha ' + fmtFecha(d.fechaPago), 'ok');
+  }, true);
+
+  /* PILA sin fecha de pago (datos anteriores): el egreso se fecha al último día del mes, no hoy. */
+  window.v205FinMes = function(mes){
+    const m = /^(\d{4})-(\d{2})/.exec(String(mes || ''));
+    if (!m) return hoyISO();
+    const d = new Date(Number(m[1]), Number(m[2]), 0);
+    return m[1] + '-' + m[2] + '-' + String(d.getDate()).padStart(2, '0');
+  };
+
+  window.ARKEN_V205 = { retencion2646, EXONERACION_2027, CONCEPTOS_572, cargarOficiales, problemasVigencia, sinVigencia, liquidar2027 };
+})();
 
 </script>
 </body></html>
