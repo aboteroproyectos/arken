@@ -49,6 +49,7 @@ const aceptar = async () => {
   const malo = await pagina.locator('.toast.bad').count();
   if (malo) throw new Error('La app rechazó la acción: ' + (await pagina.locator('.toast.bad').textContent()));
 };
+const limpiarAviso = () => pagina.evaluate(() => document.querySelector('.toast')?.remove());
 const ir = async (vista) => {
   await pagina.click(`#rail [data-vista="${vista}"]`);
   await pagina.waitForSelector(`#rail [data-vista="${vista}"].active`);
@@ -109,6 +110,12 @@ try {
   await aceptar();
   await pagina.click('#nuevoUsuario');
   await llenar(modal, { nombre: 'Ana Gómez', usuario: 'ana', clave: 'Temporal2026', rol_facturacion: true, rol_tesoreria: true });
+  // Facturar y recibir la plata en la misma persona exige escribir por qué
+  await pagina.click(`${modal} [data-ok]`);
+  await pagina.waitForSelector('.toast.bad');
+  assert.match(await pagina.textContent('.toast.bad'), /también recibe la plata/);
+  await llenar(modal, { excepcion: 'Solo hay dos personas en la oficina' });
+  await limpiarAviso();
   await aceptar();
   await pagina.click('#nuevoUsuario');
   await llenar(modal, { nombre: 'Carlos Ruiz', usuario: 'carlos', clave: 'Temporal2026', rol_aprobador: true });
@@ -227,7 +234,9 @@ try {
 
   paso('Control interno: Ana no puede reversar; Carlos (aprobador) sí, y no registra pagos');
   await ir('recaudos');
-  assert.equal(await pagina.locator('[data-reversar]').count(), 0);
+  await pagina.click('#tRecaudos tbody tr');
+  assert.equal(await pagina.locator('[data-a=reversar]').count(), 0);
+  await pagina.keyboard.press('Escape');
   await pagina.click('#btnSalir');
   await ingresar('carlos', 'Temporal2026');
   await pagina.waitForSelector(`${modal} [name=c1]`);
@@ -235,7 +244,8 @@ try {
   await aceptar();
   await ir('recaudos');
   assert.equal(await pagina.locator('#nuevoRecaudo').count(), 0);
-  await pagina.click('[data-reversar]');
+  await pagina.click('#tRecaudos tbody tr');
+  await pagina.click(`${modal} [data-a=reversar]`);
   await llenar(modal, { motivo: 'Consignación devuelta por el banco' });
   await aceptar();
   assert.match(await pagina.textContent('#stage'), /Reversado/);
@@ -249,7 +259,7 @@ try {
   await pagina.waitForSelector('#recMsg .aviso.bad');
   await llenar(modal, { usuario: 'ana', codigo });
   await pagina.click('#recuperar');
-  await pagina.waitForFunction(() => document.querySelector('#recMsg').textContent.includes('no es un administrador'));
+  await pagina.waitForFunction(() => document.querySelector('#recMsg').textContent.includes('no es un administrador o'));
   await llenar(modal, { usuario: 'adolfo', codigo: codigo.toLowerCase().replace(/-/g, ' ') });
   await pagina.click('#recuperar');
   const codigo2 = await guardarCodigo();

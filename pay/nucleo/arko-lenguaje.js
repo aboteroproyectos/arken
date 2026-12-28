@@ -188,8 +188,18 @@
     return null;
   }
 
+  /** Una fecha bien escrita que no existe («31 de febrero», «45/13/2026»), o null. */
+  function fechaInvalida(texto, hoy) {
+    const t = norma(texto);
+    let m;
+    if ((m = /\b(20\d{2})-(\d{1,2})-(\d{1,2})\b/.exec(t))) return iso(+m[1], +m[2], +m[3]) ? null : m[0];
+    if ((m = /\b(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})\b/.exec(t) || /\b(\d{1,2})-(\d{1,2})-(20\d{2})\b/.exec(t))) return iso(+m[3] < 100 ? 2000 + +m[3] : +m[3], +m[2], +m[1]) ? null : m[0];
+    if ((m = new RegExp(`\\b(\\d{1,2})\\s*(?:de\\s+)?${RE_MES}(?:\\s+(?:de |del )?(\\d{4}))?\\b`).exec(t))) return iso(m[3] ? +m[3] : nMes(m[2]) === 2 && +m[1] === 29 ? 2028 : +hoy.slice(0, 4), nMes(m[2]), +m[1]) ? null : m[0];
+    return null;
+  }
+
   /** Busca un período: {desde, hasta, nombre, txt} o null. */
-  function periodo(texto, hoy) {
+  function periodo(texto, hoy, adelante) {
     const t = norma(texto);
     const [A, M] = hoy.split('-').map(Number);
     const mes = (a, m, txt) => ({ desde: iso(a, m, 1), hasta: finMes(a, m), nombre: `${MESES[m - 1]} de ${a}`, txt });
@@ -245,7 +255,7 @@
     if ((m = /\b(?:el )?(?:ano pasado|ano anterior)\b/.exec(t))) return anio(A - 1, m[0]);
     if ((m = new RegExp(`(?:^|\\b(?:de|en|durante|a|mes de|y|para)\\s+)${RE_MES}(?:\\s+(?:de |del )?(\\d{4}))?\\b`).exec(t)) && !/\d\s*(?:de\s+)?$/.test(t.slice(0, m.index + m[0].indexOf(m[1])))) {
       const k = nMes(m[1]);
-      return mes(m[2] ? +m[2] : k > M ? A - 1 : A, k, m[0]);
+      return mes(m[2] ? +m[2] : adelante ? (k < M ? A + 1 : A) : k > M ? A - 1 : A, k, m[0]);
     }
     if ((m = /\b(?:este ano|ano actual|del ano|en lo (?:que va|corrido) del ano|ano corrido)\b/.exec(t))) return { ...anio(A, m[0]), nombre: `este año (${A})` };
     if ((m = /\b(?:en|de|del|durante|ano|y) (20\d{2})\b/.exec(t))) return anio(+m[1], m[0]);
@@ -340,5 +350,5 @@
     return null;
   }
 
-  return { norma, cifra, numerosATexto, aCent, fecha, periodo, bonita, distancia, parecido, palabras, compacta, entidades, claro, MESES, RE_MES, nMes, finMes, VACIAS };
+  return { norma, cifra, numerosATexto, aCent, fecha, fechaInvalida, periodo, bonita, distancia, parecido, palabras, compacta, entidades, claro, MESES, RE_MES, nMes, finMes, VACIAS };
 });

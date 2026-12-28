@@ -1,14 +1,3 @@
-
-
-  const estadoRecaudo = (r) => (r.reversado ? '<span class="tag bad">Reversado</span>' : r.conciliado ? '<span class="tag ok">Conciliado</span>' : r.valor > 0 ? '<span class="tag warn">Por conciliar</span>' : '<span class="tag info">Solo retenciones</span>');
-
-  const totalRet = (r) => r.retenciones.filter((x) => !x.porNota).reduce((s, x) => s + x.valor, 0);
-
-  const itemNuevo = () => ({ descripcion: '', cantidadMil: 1000, valorUnitario: 0, descuento: 0, ivaPpm: 190000, ivaTipo: 'gravado' });
-
-  const clientesActivos = () => ordenados(E.clientes, 'razonSocial').filter((c) => c.activo).map((c) => [c.id, c.razonSocial]);
-
-  const conceptosLista = (fecha) => N.conceptosVigentes(E, fecha || hoy()).map((c) => [c.codigo, `${c.nombre} · ${N.formatoTarifa(c.ppm)}`]);
 /* ARKEN PAY · interfaz.
  * Pide los registros al guardián (nucleo/arken-pay-guardian.js), arma el estado con el núcleo y presenta
  * las pantallas. Cada acción es un registro nuevo que el guardián valida y firma con la sesión abierta.
@@ -976,6 +965,16 @@
 
   /* ═══════════ Pantallas ═══════════ */
   const PANTALLAS = {};
+
+  const estadoRecaudo = (r) => (r.reversado ? '<span class="tag bad">Reversado</span>' : r.conciliado ? '<span class="tag ok">Conciliado</span>' : r.valor > 0 ? '<span class="tag warn">Por conciliar</span>' : '<span class="tag info">Solo retenciones</span>');
+
+  const totalRet = (r) => r.retenciones.filter((x) => !x.porNota).reduce((s, x) => s + x.valor, 0);
+
+  const itemNuevo = () => ({ descripcion: '', cantidadMil: 1000, valorUnitario: 0, descuento: 0, ivaPpm: 190000, ivaTipo: 'gravado' });
+
+  const clientesActivos = () => ordenados(E.clientes, 'razonSocial').filter((c) => c.activo).map((c) => [c.id, c.razonSocial]);
+
+  const conceptosLista = (fecha) => N.conceptosVigentes(E, fecha || hoy()).map((c) => [c.codigo, `${c.nombre} · ${N.formatoTarifa(c.ppm)}`]);
 
   PANTALLAS.tablero = (st) => {
     const h = hoy();
