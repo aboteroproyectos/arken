@@ -28,7 +28,7 @@ const RETS = (base) => [
 /** Libro con tres clientes, cuatro proyectos y siete facturas a 15 de diciembre de 2026. */
 export async function libro({ vacio = false } = {}) {
   const estado = N.crearEstado();
-  let reloj = Date.parse('2026-12-01T15:00:00Z');
+  let reloj = Date.parse('2026-12-15T13:00:00Z');
   const emitir = async (tipo, datos, usuario = 'u_admin') => {
     const ev = await N.sellarEvento(estado, { tipo, datos, usuario, fecha: new Date((reloj += 60000)).toISOString() });
     N.aplicar(estado, ev);
@@ -37,7 +37,7 @@ export async function libro({ vacio = false } = {}) {
   const clave = await N.derivarClave('ClaveSegura2026', null, 1000);
   await emitir('sistema.iniciado', { nombre: 'Prueba' }, '');
   await emitir('usuario.creado', { id: 'u_admin', usuario: 'admin', nombre: 'Adriana Admin', roles: ['administrador'], claveHash: clave }, '');
-  await emitir('usuario.creado', { id: 'u_op', usuario: 'olga', nombre: 'Olga Operadora', roles: ['facturacion', 'tesoreria'], claveHash: clave });
+  await emitir('usuario.creado', { id: 'u_op', usuario: 'olga', nombre: 'Olga Operadora', roles: ['facturacion', 'tesoreria'], excepcion: 'Prueba: una sola persona', claveHash: clave });
   await emitir('usuario.creado', { id: 'u_apr', usuario: 'pedro', nombre: 'Pedro Contador', roles: ['aprobador'], claveHash: clave });
   await emitir('usuario.creado', { id: 'u_con', usuario: 'carla', nombre: 'Carla Consulta', roles: ['consulta'], claveHash: clave });
   if (vacio) return { estado, emitir };
@@ -68,7 +68,8 @@ export async function charla(usuario = 'u_op', opciones = {}) {
   const L = opciones.libro || (await libro(opciones));
   const visto = { ir: [], abrir: [], exportar: [], emitidos: [] };
   const mem = {};
-  const arko = Arko.crear({
+  const dep = {
+    empresa: () => opciones.empresa || '',
     estado: () => L.estado,
     usuario: () => L.estado.usuarios[usuario],
     hoy: () => HOY,
@@ -87,11 +88,12 @@ export async function charla(usuario = 'u_op', opciones = {}) {
       abrir: (k, id) => visto.abrir.push([k, id]),
       adjuntar: () => visto.abrir.push(['adjuntar']),
       exportar: async (n, c) => visto.exportar.push([n, c]),
-      reporte: async (k) => visto.exportar.push([k]),
+      reporte: async (...k) => visto.exportar.push(k),
       verificar: async () => ({ ok: true, eventos: L.estado.seq }),
     },
-  });
-  const c = { L, E: L.estado, arko, visto, bloques: [] };
+  };
+  const arko = Arko.crear(dep);
+  const c = { L, E: L.estado, dep, arko, visto, bloques: [] };
   const anotar = (r) => ((c.bloques = r), texto(r));
   c.di = async (s) => anotar(await arko.recibir(s));
   c.toca = async (n) => {

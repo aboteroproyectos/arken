@@ -182,20 +182,120 @@ test('factura desde el XML: crea cliente, resolución y proyecto, y no la repite
   assert.match(await c.adjunta(doc('<a/>', 'malo.xml')), /No pude leer/);
 });
 
-test('anular con nota crédito, y distinguir «cancelar la factura»', async () => {
-  const c = await charla();
-  assert.match(await c.di('cancela la factura 13'), /ya se pagó, o que hay que anularla/);
-  await c.toca('Hay que anularla');
+test('anular con nota crédito: la registra otro aprobador; y distinguir «cancelar la factura»', async () => {
+  const L = await libro();
+  const op = await charla('u_op', { libro: L });
+  assert.match(await op.di('cancela la factura 13'), /ya se pagó, o que hay que anularla/);
+  assert.match(await op.toca('Hay que anularla'), /la registra un aprobador[\s\S]*Pedro Contador/, 'dice quién puede antes de pedir datos');
+  const c = await charla('u_apr', { libro: L });
+  await c.di('anula la factura 13');
   await c.di('NC-1');
   assert.match(await c.di(CUFE(500)), /ANULA la factura/);
   await c.toca('Confirmar');
   assert.equal(fac(c, 13).anulada, true);
-  await c.di('nota crédito a la fe-12 por 500 mil descuento');
-  await c.di('NC 2');
-  assert.match(await c.di('¿qué es el CUDE?'), /equivalente del CUFE[\s\S]*Seguimos con/);
-  await c.di(CUFE(501));
-  await c.di('confirmar');
-  assert.equal(saldo(c, 12), 35_200_000_00);
+  await op.di('nota crédito a la fe-12 por 500 mil descuento');
+  await op.di('NC 2');
+  assert.match(await op.di('¿qué es el CUDE?'), /equivalente del CUFE[\s\S]*Seguimos con/);
+  await op.di(CUFE(501));
+  await op.di('confirmar');
+  assert.equal(saldo(op, 12), 35_200_000_00);
+  // La nota sobre una factura pagada deja el pago como saldo a favor
+  await op.di('nota crédito a la fe-15 por 190 mil descuento');
+  await op.di('NC 3');
+  assert.match(await op.di(CUFE(502)), /saldo a favor del cliente/);
+  await op.di('confirmar');
+  assert.equal(op.E.saldosFavor.c3.total, 190_000_00);
+});
+
+test('un registro mal digitado se anula, no se edita', async () => {
+  const L = await libro();
+  const op = await charla('u_op', { libro: L });
+  assert.match(await op.di('corrige el valor de la factura 13'), /no se edita[\s\S]*anula el registro[\s\S]*Pedro Contador/);
+  assert.match(await op.di('la fe-13 quedó mal digitada'), /no se edita/);
+  assert.match(await op.di('edita el pago del roble'), /no se edita[\s\S]*reversa/);
+  const c = await charla('u_apr', { libro: L });
+  assert.match(await c.di('anula el registro de la fe-13 porque el valor quedó mal'), /NO la anula ante la DIAN/);
+  assert.match(await c.di('si'), /quedaron libres/);
+  assert.equal(c.E.facturas.f13, undefined);
+  assert.ok(c.E.facturasDescartadas.f13.descartada);
+});
+
+test('ante la duda pregunta, no contesta otra cosa', async () => {
+  const c = await charla();
+  assert.match(await c.di('facturas de repuestos'), /No sé qué quiere decir «repuestos»/);
+  assert.match(await c.toca('Mostrarme las facturas'), /Hay 5 facturas/);
+  assert.match(await c.di('¿cuánto debe Acme?'), /No encontré a «Acme»/);
+  assert.match(await c.toca('total general'), /77\.350\.000/);
+  assert.match(await c.di('roble pagó 2 millones de 3 millones'), /varias opciones para «Valor recibido»[\s\S]*2\.000\.000 · \$ 3\.000\.000/);
+  await c.di('cancelar');
+  await c.di('andina pagó la factura 10 el 31 de febrero');
+  assert.match(c.bloques.map((b) => b.texto || '').join(' '), /«31 de febrero» no existe/);
+  assert.match(await c.di('45/13/2026'), /no existe/);
+  assert.match(await c.di('el 3 de diciembre'), /3 dic 2026/);
+  assert.match(await c.di('la fecha es el 30 de febrero'), /no existe/);
+  await c.di('cancelar');
+  assert.match(await c.di('registra un pago de Acme por 3 millones'), /No encontré a «Acme»/);
+  await c.di('cancelar');
+  assert.equal(c.visto.emitidos.length, 0);
+});
+
+test('lo que antes entendía mal', async () => {
+  const c = await charla();
+  const casos = [['¿cuál es el mejor cliente?', 'facturado'], ['clientes que más facturan', 'facturado'], ['no me han pagado en 60 días', 'lista'], ['promedio mensual de facturación', 'promedio'], ['¿cuánto IVA generamos en noviembre?', 'iva'], ['informe para el gerente', 'gerente'], ['¿cuánto es el 10 % de 5 millones?', 'porcentaje'], ['compara octubre con noviembre', 'comparar'], ['¿quién paga más tarde?', 'pagadores'], ['¿cuánto nos va a entrar en enero?', 'vencen'], ['proyección de recaudo de enero', 'vencen'], ['¿cuánto IVA debo pagar?', 'iva']];
+  for (const [f, k] of casos) assert.equal((c.arko._detectar(f) || {}).consulta, k, f);
+  assert.equal(c.arko._detectar('factura de hoy a roble por 3 millones más iva').accion, 'factura');
+  assert.equal(c.arko._detectar('la 10 y la 11 ya las pagaron').accion, 'recaudo');
+  assert.match(await c.di('compara octubre con noviembre'), /59\.500\.000 \| \$ 11\.900\.000/);
+  assert.match(await c.di('¿qué vence en enero?'), /En enero de 2027 vence 1 factura/);
+  assert.match(await c.di('proyección de recaudo de enero'), /enero de 2027/);
+  assert.match(await c.di('facturas con más de 30 días de vencidas'), /FE10/);
+  assert.match(await c.di('qué clientes no me han pagado en 60 días'), /desde la emisión/);
+  assert.match(await c.di('¿cuánto IVA generamos en noviembre?'), /9\.500\.000/);
+  assert.match(await c.di('pagaron la 11'), /FE11 \| \$ 23\.206\.800/);
+  await c.di('cancelar');
+  assert.match(await c.di('la garantía de la fe-12 se cobra desde el 1 de marzo'), /1 mar 2027/);
+  await c.di('si');
+  assert.equal(fac(c, 12).fechaLiberacionGarantia, '2027-03-01');
+  assert.match(await c.di('la fe-12 fue aceptada'), /Primero registre/);
+});
+
+test('pago repetido: lo pregunta y solo lo registra si son dos', async () => {
+  const c = await charla();
+  assert.match(await c.di('el roble pagó 1.190.000 el 9 de diciembre'), /Ya hay un pago[\s\S]*Sí, es otro pago/);
+  await c.di('si');
+  assert.equal(c.visto.emitidos.length, 1);
+});
+
+test('dos empresas: pregunta cuál, y no mezcla sus cuentas', async () => {
+  const L = await libro();
+  await L.emitir('empresa.registrada', { id: 'e2', nit: '901555777', dv: N.digitoVerificacion('901555777'), razonSocial: 'BETA OBRAS SAS', icaPpm: 5000, conceptoRetencion: 'CONSTR' });
+  await L.emitir('resolucion.registrada', { id: 'r2', empresaId: 'e2', numero: '18764000000002', fecha: '2025-12-01', prefijo: 'BO', desde: 1, hasta: 1000, vigenciaDesde: '2025-12-01', vigenciaHasta: '2027-12-01' }, 'u_op');
+  const c = await charla('u_op', { libro: L });
+  await c.di('registra la factura BO-1 al roble por 1 millón más iva, concepto visita ' + CUFE(900));
+  assert.match(c.bloques[0].filas.join('\n'), /BETA OBRAS SAS/, 'la empresa sale de la resolución');
+  await c.di('si');
+  assert.match(await c.di('el roble pagó 1 millón'), /cuál de sus empresas/);
+  assert.match(await c.di('beta'), /BETA OBRAS SAS[\s\S]*BO1 \| \$ 1\.000\.000/);
+  await c.di('si');
+  assert.equal(ultimo(c).datos.empresaId, 'e2');
+  assert.match(await c.di('facturado por empresa'), /ARKEN SAS[\s\S]*BETA OBRAS SAS/);
+  assert.match(await c.di('¿cuánto facturamos este año a nombre de beta?'), /1\.190\.000[\s\S]*solo BETA/);
+  const v = await charla('u_op', { libro: L, empresa: 'e2' });
+  assert.match(await v.di('¿cuánto nos deben?'), /190\.000/, 'respeta la empresa elegida en pantalla');
+});
+
+test('factura en dólares: pide la TRM; y no acepta el ambiente de pruebas', async () => {
+  const c = await charla();
+  const usd = { clase: 'factura', id: 'FE20', prefijo: 'FE', numero: '20', cufe: CUFE(777), fechaEmision: '2026-12-14', fechaVencimiento: '', horaEmision: '', formaPago: 'credito', medioPago: '', moneda: 'USD', trm: null, ordenCompra: '', notas: [], avisos: [], retenciones: [], ambiente: 'produccion', emisor: { documento: '900123456', razonSocial: 'ARKEN SAS' }, cliente: { tipoDocumento: 'NIT', documento: '800197268', razonSocial: 'Inversiones El Roble Ltda' }, items: [{ descripcion: 'Diseño', cantidadMil: 1000, valorUnitario: 100000, descuento: 0, ivaPpm: 0, ivaTipo: 'excluido', neto: 100000 }], totales: { total: 100000, iva: 0 } };
+  c.dep.leerXml = () => usd;
+  assert.match(await c.adjunta(doc('x')), /USD 1\.000[\s\S]*TRM/);
+  assert.match(await c.di('4.012,55'), /Total: \$ 4\.012\.550/);
+  await c.di('si');
+  const f = Object.values(c.E.facturas).find((x) => x.numero === 20);
+  assert.equal(f.total, 401_255_000);
+  assert.equal(f.valorMoneda.total, 100000);
+  c.dep.leerXml = () => ({ ...usd, ambiente: 'pruebas' });
+  assert.match(await c.adjunta(doc('x')), /PRUEBAS/);
 });
 
 test('cliente y proyecto nuevos encadenados; «ese cliente»', async () => {

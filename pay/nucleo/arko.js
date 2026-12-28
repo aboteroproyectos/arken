@@ -42,12 +42,19 @@
       enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre lunes martes miercoles jueves viernes sabado domingo manana mismo misma quiero necesito puedes puede tiene tienen total totales
       millones millon pesos dinero banco bancos bancolombia davivienda extracto extractos movimiento movimientos datos municipio fuente dian radian cufe cude concepto conceptos registrar hacer hicimos hizo estado estados
       emitida emitidas emitimos emitio emitir incluido excluido exento menos sobre desde hasta entre durante porque para significa sirve funciona funcionan grande grandes empezar nuevos nuevas buenos buenas tardes noches gracias
+      empresa registro registros digitada digitado equivocada equivocado error gerente gerencia ejecutivo mejor mejores mensual liberar libera promedios porcentaje generado generamos rapido tarde pagador pagadores entrar entrara compara comparativo simple regimen trm dolares
       medio medios precio codigo codigos nombre numero numeros faltan falta faltante faltantes promedio dias tarda tardan demora vieja viejas antigua antiguas nunca siempre todos todas ninguna ninguno solo solamente ahora mejor`
         .split(/\s+/)
         .filter(Boolean),
     ),
   ];
   const EN_VOCAB = new Set(VOCAB);
+  // Palabras corrientes que no cambian lo que se pide. Lo que no está aquí ni en el vocabulario ni en los
+  // nombres registrados es algo que ARKO no conoce: entonces pregunta, en vez de contestar otra cosa.
+  const CONOCIDAS = new Set(
+    `a al algo algun alguna algunas alguno algunos alla ahi ahora ano anos antes aparte aqui arko asi aun aunque ayer antier anteayer bien bueno cada casi caso casos como completo completa con contra corrido corte cosa cosas creo cual cualquier dame dar das dan de debia debo decir deje del demas dentro despues detalle detalles dia dias dice dicen digame digo dime dio donde dos el ella ellas ellos en entonces entregar era eran eres es esa esas ese eso esos esta estaba estaban estabamos estamos estan estar estas este esto estos favor falta fecha fin final fue fueron fuera grandes gran ha haber habia hace hacen haga hago han has hasta hay haya he hecho hoy igual importe incluye informacion ir junto la las le les lo los llego llegaron luego mas mayoria me mejorar menos mes meses mi mia mio mira mire mis momento mucha muchas mucho muchos muy nada ni no nos nosotros nuestra nuestras nuestro nuestros o oiga ojala otra otras otro otros oye para parte pasa pasada pero persona personas poca pocas poco pocos podria por pues puedo que queda quedan quedo quede quiera quisiera quiero saben saber sabe se sea sean segun ser seria si sido siguen sin sino sobre somos son soy su sus tal tambien tampoco tan tanta tantas tanto te tener tenia tengo tenga toca toda todavia todo tu tus ultimamente un una unas uno unos usted ustedes va vale valen valor valores vamos van varias varios veces ver vez vieron vista voy y ya yo
+    corriente actual actuales adeuda adeudan atraso atrasos atrasada atrasadas atrasado atrasados mora moroso morosos moras abierta abiertas cerrada cerradas cerrado cerrados hacen habiles practicado practicadas practicaron retenido retenidos retenidas retuvo retuvieron retienen retiene descontaron descontado disponible disponibles facturaron facture vendimos vendido compran compra compraron comprado mayoritario principales principal peores peor situacion rango ranking orden ordenadas ordenados alto altas altos altas bajo bajas grande monto montos suma suman sumar general global detallado detallada completos completas cifras cifra numero resultado resultados balance panorama novedades alertas consolidado gestion historial historico quedaron quedado pagando pagaran pagara deuden mirar revisar revisa revise consultar consulta conocer cobradas cobrarlas cobrarles incluido incluida incluyendo ejemplo favor porfa porfavor gracias rapido urgente reciente recientes recientemente vigente vigentes activos activas inactivos inactivas garantias retegarantia mensuales anual anuales semanal semanales diario trimestral semestral bimestre primer tercer`.split(/\s+/),
+  );
   const cacheCorr = new Map();
   function corregirPalabra(w) {
     if (w.length < 5 || /[^a-zñ]/.test(w) || EN_VOCAB.has(w)) return w;
@@ -113,12 +120,20 @@
     const cli = (id) => E().clientes[id];
     const pro = (id) => E().proyectos[id];
     const fac = (id) => E().facturas[id];
+    const facX = (id) => N.facturaDe(E(), id) || { consecutivo: '—' };
     const nCli = (id) => (cli(id) ? cli(id).razonSocial : '—');
     const nPro = (id) => (pro(id) ? `${pro(id).codigo} · ${pro(id).nombre}` : '—');
     const tot = (f) => N.totalesFactura(f);
     const est = (f) => N.estadoFactura(f, hoy());
+    const vencidoDe = (f) => N.vencidoDe(f, hoy());
     const facturas = () => Object.values(E().facturas);
     const puede = (tipo) => N.puede(yo(), tipo);
+    const empresasActivas = () => Object.values(E().empresas).filter((x) => x.activa !== false);
+    const varias = () => empresasActivas().length > 1;
+    const nEmp = (id) => (E().empresas[id] ? E().empresas[id].razonSocial : '—');
+    /** La empresa elegida arriba en la pantalla: las consultas se limitan a ella, igual que las pantallas. */
+    const empVista = () => { const x = dep.empresa ? dep.empresa() : ''; return x && E().empresas[x] ? x : undefined; };
+    const fE = (q) => ({ clienteId: q.cliente, proyectoId: q.proyecto, empresaId: q.empresa || empVista() });
     const rol = (...r) => yo().roles.some((x) => r.includes(x));
     const alias = () => memoria.get('alias', {}) || {};
 
@@ -158,7 +173,10 @@
         quitar(new RegExp(`\\b(ref(erencia)?|comprobante|soporte)\\.?\\s*(bancaria\\s*)?(es|no\\.?|numero|#|:)?\\s*${m[1].toLowerCase()}`));
       }
       // Fechas y plazos
-      p.periodo = L.periodo(t, hoy());
+      // Lo que vence mira hacia adelante: «qué vence en enero» en diciembre es el enero que viene
+      const adelante = /\b(vence|vencen|venceran|vencera|vencimientos?|por vencer|vencerse|van? a entrar|van? a pagar|proyecci\w*|pronostico|entrara|entraran|esperamos)\b/.test(t) || (!!ultimaConsulta && ultimaConsulta.k === 'vencen' && !sinContexto && t.split(' ').length <= 5);
+      p.periodo = L.periodo(t, hoy(), adelante);
+      p.fechaMala = L.fechaInvalida(libre, hoy());
       if ((m = /\b(?:plazo|a|credito a|credito de|pago a|vence a|vence en)\s*(?:de pago\s*)?(?:de|es|a|:)?\s*(\d{1,3}) dias?\b/.exec(t))) {
         p.plazo = Number(m[1]);
         quitar(m[0]);
@@ -221,6 +239,17 @@
 
       // Proyectos y clientes
       const e = E();
+      if (varias()) {
+        const x = L.claro(L.entidades(base, empresasActivas(), (y) => y.razonSocial, (y) => [y.nit], DE_ORDEN).filter((y) => y.s >= 0.5));
+        if (x) p.empresaId = x.id;
+        else {
+          // «a nombre de Beta»: basta la palabra que solo tiene esa empresa
+          const dichas = new Set(L.palabras(t));
+          const ajenas = new Set(Object.values(e.clientes).flatMap((c) => L.palabras(c.razonSocial)));
+          const suyas = empresasActivas().filter((y) => L.palabras(y.razonSocial).some((w) => w.length >= 4 && dichas.has(w) && !EN_VOCAB.has(w) && !CONOCIDAS.has(w) && !ajenas.has(w) && !empresasActivas().some((z) => z.id !== y.id && L.palabras(z.razonSocial).includes(w))));
+          if (suyas.length === 1) p.empresaId = suyas[0].id;
+        }
+      }
       const quitarAlias = ' ' + L.palabras(t).join(' ') + ' ';
       for (const [k, v] of Object.entries(alias())) {
         if (!quitarAlias.includes(` ${k} `)) continue;
@@ -272,6 +301,14 @@
           for (const y of x[3].match(/\d+/g) || []) nums.push([x[1] ? x[1].toUpperCase() : null, Number(y)]);
           quitar(x[0]);
         }
+      // «pagaron la 11», «la 10 y la 11»: solo si esa factura existe
+      if (!nums.length)
+        for (const x of t.matchAll(/(?<!\ba )\blas? (\d{1,6})((?:\s*(?:,|y)\s*\d{1,6}(?![\d.,/]*\d|\s*(?:mil|millon|pesos|dias|de )))*)(?![\d.,]*\d|\s*(?:%|mil|millon|pesos|dias|semanas|meses|cuotas?|facturas|de la))/g)) {
+          const ns = [x[1], ...(x[2].match(/\d+/g) || [])].map(Number);
+          if (!ns.every((n) => facturas().some((f) => f.numero === n))) continue;
+          nums.push(...ns.map((n) => [null, n]));
+          quitar(x[0]);
+        }
       p.numeros = nums;
       p.facturas = [];
       p.sinRegistrar = [];
@@ -302,8 +339,15 @@
         montos.push({ v: L.aCent(v), antes, peso: (x[1] || x[3] ? 2 : 0) + (/\b(por|de|valor|total|pago|abono|son|fueron|a)\s*(de|por|:|es)?\s*\$?$/.test(antes) ? 1 : 0) });
       }
       p.montos = montos;
-      if (montos.length) p.monto = [...montos].sort((a, b) => b.peso - a.peso)[0].v;
+      if (montos.length) {
+        const o = [...montos].sort((a, b) => b.peso - a.peso);
+        p.monto = o[0].v;
+        // Dos valores igual de probables: no se escoge uno, se pregunta
+        const iguales = [...new Set(o.filter((x) => x.peso === o[0].peso).map((x) => x.v))];
+        if (iguales.length > 1) p.dudaMonto = iguales.slice(0, 4);
+      }
       p.libre = libre;
+      p.meses = [...t.matchAll(new RegExp(`\\b${L.RE_MES}(?:\\s+(?:de |del )?(\\d{4}))?\\b`, 'g'))].map((x) => x[0]);
       if ((m = /\b(\d{1,3}) (?:facturas|clientes|proyectos|mayores|mas|ultim\w+|primer\w+|peores)/.exec(t)) || (m = /\b(?:top|los|las|ultimos|ultimas|primeros|primeras) (\d{1,3})\b(?! (?:dias|semanas|meses))/.exec(t))) p.n = Number(m[1]);
 
       // Texto corregido para reconocer la intención
@@ -399,6 +443,21 @@
           .map((f) => opFactura(f.id)),
       ...extra,
     });
+    /** Con una sola empresa no se pregunta; con varias se toma la elegida en pantalla o se pregunta. */
+    const unaEmpresa = () => (varias() ? empVista() : (empresasActivas()[0] || {}).id);
+    const campoEmpresa = (extra) => ({
+      k: 'empresa',
+      n: 'Empresa',
+      alias: 'empresa',
+      req: () => varias(),
+      preg: '¿De cuál de sus empresas?',
+      ver: nEmp,
+      ops: () => empresasActivas().map((x) => ({ n: x.razonSocial, det: 'NIT ' + x.nit, valor: x.id })),
+      leer: (s) => { const x = L.claro(L.entidades(s, empresasActivas(), (y) => y.razonSocial, (y) => [y.nit])); return x ? x.id : undefined; },
+      def: unaEmpresa,
+      oculto: () => !varias(),
+      ...extra,
+    });
     const campoCliente = (extra) => ({
       k: 'cliente',
       n: 'Cliente',
@@ -439,7 +498,7 @@
     /* ─────────── Pago, abono o anticipo ─────────── */
     const esperadas = (f) => (f.aplicaciones.length || f.retenciones.length ? [] : f.retencionesEsperadas.filter((r) => r.valor > 0));
     function calcularPago(d) {
-      const lista = d.esAnticipo ? [] : (d.facturas && d.facturas.length ? d.facturas.map(fac) : facturas().filter((f) => f.clienteId === d.cliente)).filter((f) => f && !f.anulada && tot(f).saldo > 0);
+      const lista = d.esAnticipo ? [] : (d.facturas && d.facturas.length ? d.facturas.map(fac) : facturas().filter((f) => f.clienteId === d.cliente && (!d.empresa || f.empresaId === d.empresa) && (!d.fecha || f.fechaEmision <= d.fecha))).filter((f) => f && !f.anulada && tot(f).saldo > 0);
       lista.sort((a, b) => (a.fechaVencimiento < b.fechaVencimiento ? -1 : a.fechaVencimiento > b.fechaVencimiento ? 1 : a.numero - b.numero));
       const propias = Object.entries(d.ret || {}).filter(([, v]) => v > 0);
       let modo = d.modoRet;
@@ -486,9 +545,10 @@
       ej: ['Constructora Andina pagó 10 millones por transferencia', 'Pagaron la factura FE-12 ayer', 'Anticipo de 20 millones para el proyecto PRY-01'],
       iniciar(p) {
         const f = p.facturas.map(fac);
-        const d = { facturas: p.facturas.length ? p.facturas : undefined, valor: p.monto, fecha: p.fecha, cuenta: p.cuenta, medio: p.medio, referencia: p.referencia, proyecto: p.proyectoId };
+        const d = { facturas: p.facturas.length ? p.facturas : undefined, empresa: p.empresaId, valor: p.dudaMonto ? undefined : p.monto, fecha: p.fecha, cuenta: p.cuenta, medio: p.medio, referencia: p.referencia, proyecto: p.proyectoId };
         d.cliente = f.length ? f[0].clienteId : p.clienteId || (p.proyectoId ? pro(p.proyectoId).clienteId : undefined);
         if (!d.cliente && p.dudaCliente && p.dudaCliente.length > 1) d._duda = { cliente: p.dudaCliente.map(opCliente) };
+        if (p.dudaMonto) d._duda = { ...d._duda, valor: p.dudaMonto.map((v) => ({ n: $p(v), valor: v })) };
         if (!d.facturas && p.dudaFactura.length) d._duda = { ...d._duda, facturas: p.dudaFactura.map((id) => ({ ...opFactura(id), valor: [id] })) };
         if (p.sinRegistrar.length && !f.length && !p.dudaFactura.length) d._nota = `La factura ${p.sinRegistrar.join(', ')} no está registrada en ARKEN PAY.`;
         if (/\banticipo\b/.test(p.c) && !/\b(aplic|cruz|amortiz)/.test(p.c)) d.esAnticipo = true;
@@ -500,12 +560,26 @@
       },
       ajustar(d, cambio) {
         if (cambio.cliente && d.facturas && d.facturas.some((id) => fac(id).clienteId !== d.cliente)) delete d.facturas;
-        if (cambio.facturas && d.facturas) d.cliente = fac(d.facturas[0]).clienteId;
+        if (cambio.facturas && d.facturas) {
+          d.cliente = fac(d.facturas[0]).clienteId;
+          d.empresa = fac(d.facturas[0]).empresaId;
+        }
+        if (cambio.cliente && !cambio.empresa) delete d.empresa;
+        if (cambio.empresa && d.facturas && d.facturas.some((id) => fac(id).empresaId !== d.empresa)) delete d.facturas;
         if (d.proyecto && pro(d.proyecto).clienteId !== d.cliente) delete d.proyecto;
         if (cambio.ret && Object.keys(d.ret || {}).length) d.modoRet = 'propias';
       },
       campos: [
         campoCliente({ preg: '¿Qué cliente pagó?' }),
+        campoEmpresa({
+          preg: '¿A cuál de sus empresas le pagaron?',
+          def: (d) => {
+            if (d.facturas && d.facturas.length) return fac(d.facturas[0]).empresaId;
+            if (d.proyecto && pro(d.proyecto).empresaId) return pro(d.proyecto).empresaId;
+            const es = [...new Set(facturas().filter((f) => f.clienteId === d.cliente && !f.anulada && tot(f).saldo > 0).map((f) => f.empresaId))];
+            return es.length === 1 && !d.esAnticipo ? es[0] : unaEmpresa();
+          },
+        }),
         {
           k: 'facturas',
           n: 'Facturas',
@@ -516,9 +590,9 @@
             if (p.dudaFactura.length) return DUDA(p.dudaFactura.map((id) => ({ ...opFactura(id), valor: [id] })));
             return p.facturas.length ? p.facturas : undefined;
           },
-          req: (d) => !d.esAnticipo && d.valor === undefined && d.facturas === undefined,
+          req: (d) => !d.esAnticipo && d.valor === undefined && d.facturas === undefined && !(d._duda && d._duda.valor),
           preg: '¿Qué factura pagó? También puede decirme el valor y lo aplico a las más antiguas.',
-          ops: (d) => facturas().filter((f) => f.clienteId === d.cliente && !f.anulada && tot(f).saldo > 0).sort((a, b) => (a.fechaVencimiento < b.fechaVencimiento ? -1 : 1)).slice(0, 8).map((f) => ({ ...opFactura(f.id), valor: [f.id] })),
+          ops: (d) => facturas().filter((f) => f.clienteId === d.cliente && (!d.empresa || f.empresaId === d.empresa) && !f.anulada && tot(f).saldo > 0).sort((a, b) => (a.fechaVencimiento < b.fechaVencimiento ? -1 : 1)).slice(0, 8).map((f) => ({ ...opFactura(f.id), valor: [f.id] })),
           vacio: (d) => (d.valor === undefined ? { k: 'valor' } : null),
         },
         { k: 'valor', n: 'Valor recibido', alias: 'valor|monto|total|pago', leer: leerMonto, ver: $p, req: (d) => !!d.esAnticipo || !d.facturas, preg: '¿Cuánto recibió en el banco?' },
@@ -587,15 +661,15 @@
         const aplicaciones = c.lineas.filter((l) => l.aplicar > 0).map((l) => ({ facturaId: l.f.id, valor: l.aplicar }));
         const retenciones = c.lineas.flatMap((l) => l.ret.map((x) => ({ facturaId: l.f.id, tipo: x.tipo, base: x.base || 0, ppm: x.ppm || 0, valor: x.valor })));
         const destino = d.esAnticipo ? 'anticipo' : d.destino;
-        const gemelo = Object.values(E().recaudos).find((r) => !r.reversado && r.clienteId === d.cliente && r.valor === c.valor && Math.abs(N.diasEntre(r.fecha, d.fecha)) <= 5);
+        const gemelo = Object.values(E().recaudos).find((r) => !r.reversado && r.clienteId === d.cliente && r.valor === c.valor && r.fecha !== d.fecha && Math.abs(N.diasEntre(r.fecha, d.fecha)) <= 5);
         if (gemelo) avisos.push(`Ojo: ya hay un recaudo de ${$p(gemelo.valor)} de este cliente con fecha ${bonita(gemelo.fecha)}${gemelo.referencia ? `, referencia ${gemelo.referencia}` : ''}. Verifique que no sea el mismo.`);
-        if (d.fecha > hoy()) avisos.push('La fecha del pago es futura.');
         if (d.valor === undefined) avisos.push('Calculé el valor como el neto esperado de la factura. Si el banco muestra otro, dígamelo: «el valor es…».');
         if (destino === 'anticipo' && !d.proyecto) avisos.push('El cliente no tiene proyectos activos: el anticipo queda general del cliente.');
         return {
-          eventos: [{ tipo: 'recaudo.registrado', datos: { id: N.nuevoId('rec'), clienteId: d.cliente, fecha: d.fecha, valor: c.valor, cuenta: d.cuenta, medio: d.medio, referencia: d.referencia || '', proyectoId: d.proyecto || '', observaciones: '', aplicaciones, retenciones, destinoExcedente: c.excedente ? destino : undefined } }],
+          eventos: [{ tipo: 'recaudo.registrado', datos: { id: N.nuevoId('rec'), clienteId: d.cliente, empresaId: d.empresa || '', fecha: d.fecha, valor: c.valor, cuenta: d.cuenta, medio: d.medio, referencia: d.referencia || '', proyectoId: d.proyecto || '', observaciones: '', aplicaciones, retenciones, destinoExcedente: c.excedente ? destino : undefined } }],
           filas: [
             ['Cliente', nCli(d.cliente)],
+            ...(varias() ? [['Lo recibe', nEmp(d.empresa)]] : []),
             ['Recibido', $p(c.valor)],
             ['Fecha', bonita(d.fecha)],
             ['Cuenta', d.cuenta],
@@ -616,10 +690,12 @@
     };
 
     /* ─────────── Factura: desde el XML de la DIAN o digitada ─────────── */
-    const resolucionPara = (prefijo, numero, empresaId) => {
-      const rs = Object.values(E().resoluciones).filter((r) => (!empresaId || r.empresaId === empresaId) && (prefijo === null || r.prefijo === prefijo) && numero >= r.desde && numero <= r.hasta);
-      return rs.find((r) => r.vigenciaHasta >= hoy()) || rs[0];
+    const resolucionesPara = (prefijo, numero, empresaId) => Object.values(E().resoluciones).filter((r) => (!empresaId || r.empresaId === empresaId) && (prefijo === null || prefijo === undefined || r.prefijo === prefijo) && numero >= r.desde && numero <= r.hasta);
+    const resolucionPara = (prefijo, numero, empresaId, fecha) => {
+      const rs = resolucionesPara(prefijo, numero, empresaId);
+      return rs.find((r) => r.vigenciaDesde <= fecha && r.vigenciaHasta >= fecha) || rs[0];
     };
+    const empresaDelXml = (x) => Object.values(E().empresas).find((y) => y.nit === N.limpiarNit(x.emisor && x.emisor.documento));
     const itemsManual = (d) => {
       const iva = d.iva;
       const base = iva.modo === 'incluido' ? Math.round((d.valor * 1e6) / (1e6 + iva.ppm)) : d.valor;
@@ -638,11 +714,12 @@
       },
       iniciar(p) {
         const [pre, num] = p.numeros[0] || [];
-        const d = { cliente: p.clienteId || (p.proyectoId ? pro(p.proyectoId).clienteId : undefined), proyecto: p.proyectoId, valor: p.monto, iva: p.iva, cufe: p.cufe, fecha: p.fecha, vence: p.vence };
+        const d = { cliente: p.clienteId || (p.proyectoId ? pro(p.proyectoId).clienteId : undefined), proyecto: p.proyectoId, empresa: p.empresaId, valor: p.dudaMonto ? undefined : p.monto, iva: p.iva, cufe: p.cufe, fecha: p.fecha, vence: p.vence };
         if (num) d.numero = { prefijo: pre, numero: num };
         if (p.plazo !== undefined) d.plazo = p.plazo;
+        if (p.dudaMonto) Object.assign(d, { via: 'manual', _duda: { valor: p.dudaMonto.map((v) => ({ n: $p(v), valor: v })) } });
         d.descripcion = tras(p.raw.replace(/\s*\b(?:cufe\s*(?:es|:)?\s*)?[0-9a-f]{40,}\b/gi, ''), 'concepto(?: de)?|descripci[oó]n|por concepto de');
-        if (!d.cliente && p.dudaCliente && p.dudaCliente.length > 1) d._duda = { cliente: p.dudaCliente.map(opCliente) };
+        if (!d.cliente && p.dudaCliente && p.dudaCliente.length > 1) d._duda = { ...d._duda, cliente: p.dudaCliente.map(opCliente) };
         return d;
       },
       ajustar(d, cambio) {
@@ -693,6 +770,17 @@
             return m ? { prefijo: m[1] ? m[1].toUpperCase() : null, numero: Number(m[2]) } : undefined;
           },
         },
+        campoEmpresa({
+          preg: '¿Cuál de sus empresas emitió la factura?',
+          fijo: (d) => !!d.xml,
+          def: (d) => {
+            if (d.xml) return (empresaDelXml(d.xml) || {}).id;
+            const es = [...new Set(resolucionesPara(d.numero && d.numero.prefijo, d.numero ? d.numero.numero : 0).map((r) => r.empresaId))];
+            if (es.length === 1) return es[0];
+            return (pro(d.proyecto) && pro(d.proyecto).empresaId) || (es.includes(empVista()) ? empVista() : undefined) || (varias() ? undefined : unaEmpresa());
+          },
+        }),
+        { k: 'trm', n: 'TRM', alias: 'trm|tasa', req: (d) => !!d.xml && !!N.documentoDesdeXml(d.xml).faltaTrm, preg: (d) => `La factura está en ${d.xml.moneda} y el XML no trae la tasa de cambio. ¿Cuál es la TRM del ${bonita(d.xml.fechaEmision)}? Está en la página del Banco de la República.`, pista: 'En pesos por unidad, por ejemplo 4.012,55.', leer: (s) => { const m = /(\d[\d.,]*)/.exec(s); const v = m ? L.cifra(m[1]) : null; return v > 0 ? v : undefined; }, ver: (v) => String(v).replace('.', ',') },
         { k: 'valor', n: 'Valor', alias: 'valor|monto|total|base', req: (d) => !d.xml, fijo: (d) => !!d.xml, preg: '¿Por qué valor?', leer: leerMonto, ver: $p },
         {
           k: 'iva',
@@ -716,10 +804,11 @@
         const e = E();
         const eventos = [];
         const avisos = [];
-        const empresa = x ? Object.values(e.empresas).find((y) => y.nit === N.limpiarNit(x.emisor && x.emisor.documento)) : null;
+        const doc = x ? N.documentoDesdeXml(x, d.trm) : null;
+        const empresa = x ? empresaDelXml(x) : e.empresas[d.empresa];
         const prefijo = x ? x.prefijo : d.numero.prefijo;
         const numero = Number(x ? x.numero : d.numero.numero);
-        let res = resolucionPara(prefijo, numero, empresa && empresa.id);
+        let res = resolucionPara(prefijo, numero, empresa && empresa.id, d.fecha);
         let resId = res && res.id;
         if (!res && x && x.resolucion && x.resolucion.numero) {
           resId = N.nuevoId('res');
@@ -738,28 +827,28 @@
         }
         let proyectoId = d.proyecto;
         let conceptoRet = emp.conceptoRetencion;
+        if (pro(proyectoId) && pro(proyectoId).empresaId && pro(proyectoId).empresaId !== emp.id) avisos.push(`El proyecto ${codPro(proyectoId)} está asignado a ${nEmp(pro(proyectoId).empresaId)}, pero esta factura es de ${emp.razonSocial}. Verifique que sea el proyecto correcto.`);
         if (d.proyecto === 'nuevo') {
           proyectoId = N.nuevoId('pro');
           eventos.push({ tipo: 'proyecto.registrado', datos: { id: proyectoId, codigo: d.pnCodigo, nombre: d.pnNombre, clienteId, empresaId: '', contrato: (x && x.ordenCompra) || '', valorContratado: 0 } });
         } else if (pro(proyectoId).conceptoRetencion) conceptoRet = pro(proyectoId).conceptoRetencion;
-        const items = x ? x.items.map(({ neto, ...it }) => it) : itemsManual(d);
+        const items = x ? doc.items : itemsManual(d);
         const c = N.calcularFactura(items);
-        const total = x ? x.totales.total : c.total;
-        const iva = x ? x.totales.iva : c.iva;
+        const base = N.totalesConAjustes(c, x ? doc.ajustes : undefined).baseRetencion;
+        const total = x ? doc.total : c.total;
+        const iva = x ? doc.iva : c.iva;
         let retenciones = [];
-        if (x && x.retenciones.length) retenciones = x.retenciones.filter((r) => RET[r.tipo]).map((r) => ({ tipo: r.tipo, base: r.base || 0, ppm: r.ppm, valor: r.valor || 0 }));
+        if (x && x.retenciones.length && doc.moneda === 'COP') retenciones = x.retenciones.filter((r) => RET[r.tipo]).map((r) => ({ tipo: r.tipo, base: r.base || 0, ppm: r.ppm, valor: r.valor || 0 }));
         else if (cli(clienteId)) {
-          const s = N.sugerirRetenciones(e, { clienteId, fecha: d.fecha, baseAntesIva: c.baseAntesIva, iva, conceptoRetencion: conceptoRet, icaPpm: emp.icaPpm });
+          const s = N.sugerirRetenciones(e, { clienteId, empresaId: emp.id, proyectoId: d.proyecto === 'nuevo' ? undefined : proyectoId, fecha: d.fecha, baseAntesIva: base, iva, conceptoRetencion: conceptoRet });
           retenciones = s.retenciones;
           avisos.push(...s.avisos);
         }
         const garantia = d.proyecto !== 'nuevo' && pro(proyectoId).garantiaPpm ? N.aplicarTarifa(c.baseAntesIva, pro(proyectoId).garantiaPpm) : 0;
-        const sf = e.saldosFavor[clienteId];
-        const anticipo = sf ? sf.porProyecto[proyectoId] || 0 : 0;
+        const anticipo = N.saldoFavorDisponible(e, clienteId, proyectoId, emp.id);
         if (anticipo && !d.amortiza) avisos.push(`Este proyecto tiene ${$p(anticipo)} de anticipo sin amortizar. Si esta factura lo descuenta, dígame «amortiza ${$p(Math.min(anticipo, total))}».`);
         if (x) {
           avisos.push(...x.avisos);
-          if (x.ambiente === 'pruebas') avisos.push('El XML es del ambiente de PRUEBAS de la DIAN: no tiene validez fiscal.');
           if (x.validacionDian && x.validacionDian.codigo && x.validacionDian.codigo !== '02') avisos.push(`Respuesta de la DIAN: ${x.validacionDian.codigo} ${x.validacionDian.descripcion}`);
         }
         const id = N.nuevoId('fac');
@@ -768,9 +857,9 @@
           datos: {
             id, empresaId: res.empresaId, clienteId, proyectoId, resolucionId: resId, prefijo: res.prefijo, numero,
             cufe: x ? x.cufe : d.cufe, fechaEmision: d.fecha, horaEmision: x ? x.horaEmision : '', fechaVencimiento: d.vence,
-            formaPago: x ? x.formaPago : d.vence === d.fecha ? 'contado' : 'credito', medioPago: x ? x.medioPago : '', moneda: x ? x.moneda : 'COP', trm: x ? x.trm : null,
+            formaPago: x ? x.formaPago : d.vence === d.fecha ? 'contado' : 'credito', medioPago: x ? x.medioPago : '', moneda: x ? doc.moneda : 'COP', trm: x ? doc.trm || null : null, valorMoneda: x ? doc.valorMoneda : undefined, ambiente: x ? x.ambiente || '' : '',
             ordenCompra: (x && x.ordenCompra) || '', observaciones: x ? x.notas.join(' ').slice(0, 1000) : '', items,
-            totalesXml: x ? { total: x.totales.total, iva: x.totales.iva } : undefined, retencionesEsperadas: retenciones,
+            ajustes: x ? doc.ajustes : undefined, totalesXml: x ? doc.totalesXml : undefined, retencionesEsperadas: retenciones,
             amortizacionAnticipo: d.amortiza || 0, retencionGarantia: garantia, fechaLiberacionGarantia: '',
             xmlHash: d.xmlHash || '', adjuntos: d.xmlHash ? [{ hash: d.xmlHash, nombre: d.xmlNombre || 'factura.xml', tipo: 'application/xml' }] : [], origen: x ? 'xml' : 'manual',
           },
@@ -780,11 +869,13 @@
           eventos,
           filas: [
             ['Factura', `${res.prefijo}${numero}${x ? ' · leída del XML' : ''}`],
+            ...(varias() ? [['Emite', emp.razonSocial]] : []),
             ['Cliente', d.clienteNuevo ? `${d.clienteNuevo.razonSocial} (nuevo)` : nCli(clienteId)],
             ['Proyecto', d.proyecto === 'nuevo' ? `${d.pnCodigo.toUpperCase()} · ${d.pnNombre} (nuevo)` : nPro(proyectoId)],
             ['Emisión y vencimiento', `${bonita(d.fecha)} · vence ${bonita(d.vence)}`],
             ...(x ? [] : [['Concepto', d.descripcion]]),
-            ['Base', $p(c.baseAntesIva)],
+            ...(doc && doc.valorMoneda ? [[`Valor en ${doc.moneda}`, `${$p(doc.valorMoneda.total).replace('$ ', '')} a TRM ${String(doc.trm).replace('.', ',')}`]] : []),
+            ['Base', $p(base)],
             ['IVA', $p(iva)],
             ['Total', $p(total)],
             ...retenciones.map((r) => [`${RET[r.tipo]} esperada`, `− ${$p(r.valor)}`]),
@@ -806,10 +897,18 @@
     };
 
     /* ─────────── Nota crédito o débito ─────────── */
+    const topeNota = (f) => f.total + tot(f).notasDebito - tot(f).notasCredito;
     ACC.nota = {
       n: 'Registrar una nota crédito o débito',
       ic: '📝',
       tipo: 'nota.registrada',
+      // La que anula la factura la registra un aprobador; las demás, facturación
+      antes(d) {
+        const anula = d.clase === 'credito' && d.concepto === '2';
+        if (anula && !rol('aprobador')) return [txt(`La nota que anula una factura la registra un aprobador distinto de quien registró la factura. ${quienRol('aprobador')}`, 'aviso'), txt('Si la factura está bien ante la DIAN y solo quedó mal digitada aquí, no se necesita nota: se anula el registro y se vuelve a registrar. Eso también lo hace un aprobador.')];
+        if (!anula && d.concepto && !rol('facturacion')) return [txt(`Las notas las registra facturación; usted, como aprobador, solo registra la que anula la factura. ${quienRol('facturacion')}`, 'aviso')];
+        return null;
+      },
       ej: ['Nota crédito a la FE-12 por 500 mil, descuento', 'Anula la factura FE-13 con nota crédito'],
       iniciar(p) {
         const d = { factura: p.facturas[0], cliente: p.clienteId, valor: p.monto, cude: p.cufe, fecha: p.fecha };
@@ -833,7 +932,7 @@
       },
       campos: [
         { k: 'clase', n: 'Clase', alias: 'clase', req: true, preg: '¿Es una nota crédito (baja el saldo) o débito (lo sube)?', ver: (v) => (v === 'credito' ? 'Nota crédito' : 'Nota débito'), ops: () => [{ n: 'Nota crédito', valor: 'credito' }, { n: 'Nota débito', valor: 'debito' }], leer: (s) => (/debito|sube/.test(norma(s)) ? 'debito' : /credito|baja/.test(norma(s)) ? 'credito' : undefined) },
-        campoFactura((f, d) => d.clase === 'debito' || tot(f).saldo > 0, { preg: '¿A qué factura corrige?' }),
+        campoFactura(null, { preg: '¿A qué factura corrige?' }),
         {
           k: 'concepto', n: 'Concepto', alias: 'concepto|motivo', req: true, preg: '¿Cuál es el concepto de la nota?',
           ver: (v, d) => (CONCEPTOS_NOTA[d.clase].find((c) => c[0] === v) || [])[1],
@@ -846,7 +945,7 @@
             return c ? c.x[0] : undefined;
           },
         },
-        { k: 'valor', n: 'Valor con IVA', alias: 'valor|monto|total', req: true, preg: '¿Por qué valor total, con IVA?', leer: leerMonto, ver: $p, def: (d) => (d.clase === 'credito' && d.concepto === '2' ? tot(fac(d.factura)).saldo : undefined) },
+        { k: 'valor', n: 'Valor con IVA', alias: 'valor|monto|total', req: true, preg: '¿Por qué valor total, con IVA?', leer: leerMonto, ver: $p, def: (d) => (d.clase === 'credito' && d.concepto === '2' ? topeNota(fac(d.factura)) : undefined) },
         { k: 'numero', n: 'Número de la nota', alias: 'numero', req: true, preg: '¿Qué número tiene la nota?', pista: 'Con su prefijo, por ejemplo NC-4.', ver: (v) => v.prefijo + v.numero, leer: (s) => { const m = /([a-z]{0,6})[\s-]?(\d{1,10})\s*$/.exec(norma(s)); return m ? { prefijo: m[1].toUpperCase(), numero: m[2] } : undefined; } },
         { k: 'cude', n: 'CUDE', alias: 'cude', req: true, preg: 'Pegue el CUDE de la nota (96 caracteres). Si tiene el XML, adjúntelo con 📎 y lo leo de ahí.', pista: pistaHex, leer: leerHex, ver: (v) => v.slice(0, 12) + '…' },
         campoFecha('Fecha de la nota'),
@@ -855,10 +954,15 @@
       armar(d) {
         const f = fac(d.factura);
         const anula = d.clase === 'credito' && d.concepto === '2';
+        const t = tot(f);
+        const queda = t.saldo + (d.clase === 'credito' ? -d.valor : d.valor);
+        const avisos = [];
+        if (anula) avisos.push('Esta nota ANULA la factura. Solo otro aprobador puede deshacer su registro.');
+        if (d.clase === 'credito' && queda < 0) avisos.push(anula && t.retenido ? `La factura ya tenía ${$p(-queda)} cubiertos: las retenciones se reversan, los anticipos vuelven al cliente y lo pagado queda como saldo a favor.` : `La factura ya tenía más pagado de lo que queda: ${$p(-queda)} vuelven al anticipo o quedan como saldo a favor del cliente.`);
         return {
           eventos: [{ tipo: 'nota.registrada', datos: { id: N.nuevoId('nota'), clase: d.clase, facturaId: f.id, prefijo: d.numero.prefijo, numero: d.numero.numero, cude: d.cude, fecha: d.fecha, concepto: d.concepto, valor: d.valor, iva: d.iva, descripcion: d.descripcion || CONCEPTOS_NOTA[d.clase].find((c) => c[0] === d.concepto)[1], xmlHash: d.xmlHash || '' } }],
-          filas: [['Nota', `${d.clase === 'credito' ? 'Crédito' : 'Débito'} ${d.numero.prefijo}${d.numero.numero}${d.xmlHash ? ' · leída del XML' : ''}`], ['Factura', `${f.consecutivo} · ${nCli(f.clienteId)}`], ['Concepto', CONCEPTOS_NOTA[d.clase].find((c) => c[0] === d.concepto)[1]], ['Fecha', bonita(d.fecha)], ['Valor', `${$p(d.valor)} (IVA ${$p(d.iva)})`], ['Saldo de la factura', `${$p(tot(f).saldo)} → ${$p(tot(f).saldo + (d.clase === 'credito' ? -d.valor : d.valor))}`]],
-          avisos: anula ? ['Esta nota ANULA la factura y no se puede deshacer.'] : [],
+          filas: [['Nota', `${d.clase === 'credito' ? 'Crédito' : 'Débito'} ${d.numero.prefijo}${d.numero.numero}${d.xmlHash ? ' · leída del XML' : ''}`], ['Factura', `${f.consecutivo} · ${nCli(f.clienteId)}`], ['Concepto', CONCEPTOS_NOTA[d.clase].find((c) => c[0] === d.concepto)[1]], ['Fecha', bonita(d.fecha)], ['Valor', `${$p(d.valor)} (IVA ${$p(d.iva)})`], ['Saldo de la factura', `${$p(t.saldo)} → ${$p(Math.max(0, queda))}`]],
+          avisos,
           recordar: { facturaId: f.id, clienteId: f.clienteId },
         };
       },
@@ -878,7 +982,7 @@
         return d;
       },
       campos: [
-        campoFactura((f) => tot(f).saldo > 0),
+        campoFactura(),
         { k: 'codigo', n: 'Evento', alias: 'evento', req: true, preg: '¿Qué evento es?', ver: (v) => EVENTOS_RADIAN.find((x) => x[0] === v)[1], ops: () => EVENTOS_RADIAN.map(([v, n]) => ({ n, valor: v })), leer: (s) => { const c = L.entidades(norma(s), EVENTOS_RADIAN, (y) => y[1], (y) => [y[0]])[0]; return c ? c.x[0] : undefined; } },
         campoFecha('Fecha del evento'),
       ],
@@ -886,10 +990,7 @@
     };
 
     /* ─────────── Aplicar anticipo o saldo a favor ─────────── */
-    const disponible = (f, desde) => {
-      const sf = E().saldosFavor[f.clienteId];
-      return sf ? sf.porProyecto[desde === 'anticipo' ? f.proyectoId : ''] || 0 : 0;
-    };
+    const disponible = (f, desde) => N.saldoFavorDisponible(E(), f.clienteId, desde === 'anticipo' ? f.proyectoId : '', f.empresaId);
     ACC.favor = {
       n: 'Aplicar un anticipo o saldo a favor',
       ic: '🔁',
@@ -940,20 +1041,7 @@
     };
 
     /* ─────────── Conciliación bancaria ─────────── */
-    function parejasBanco() {
-      const recs = Object.values(E().recaudos).filter((r) => !r.reversado && !r.conciliado && r.valor > 0);
-      const movs = Object.values(E().movimientosBanco).filter((m) => !m.recaudoId && m.valor > 0);
-      const cand = (r) => {
-        const c = movs.filter((m) => m.valor === r.valor && m.cuenta === r.cuenta && Math.abs(N.diasEntre(m.fecha, r.fecha)) <= 5);
-        const ref = r.referencia ? c.filter((m) => m.referencia === r.referencia) : [];
-        return ref.length === 1 ? ref : c;
-      };
-      const todos = recs.map((r) => ({ r, c: cand(r) }));
-      const usos = {};
-      todos.forEach((x) => x.c.forEach((m) => (usos[m.id] = (usos[m.id] || 0) + 1)));
-      const seguras = todos.filter((x) => x.c.length === 1 && usos[x.c[0].id] === 1);
-      return { recs, movs, seguras, dudosas: todos.filter((x) => x.c.length && !seguras.includes(x)), sin: todos.filter((x) => !x.c.length) };
-    }
+    const parejasBanco = () => N.parejasBanco(E());
     ACC.conciliar = {
       n: 'Conciliar con el banco',
       ic: '🏦',
@@ -965,12 +1053,14 @@
         const x = parejasBanco();
         if (!x.recs.length) return 'No hay recaudos por conciliar.';
         if (!x.movs.length) return `Hay ${plural(x.recs.length, 'recaudo', 'recaudos')} por conciliar, pero no hay movimientos del banco sin cruzar. Adjunte el extracto en CSV con 📎 y los cruzo.`;
+        if (!x.seguras.length && x.grupos.length) return `Encontré ${plural(x.grupos.length, 'caso', 'casos')} de varios pagos en una sola consignación, o de un pago que llegó en partes. Confírmelos en Conciliación.`;
         if (!x.seguras.length) return `No encontré parejas seguras (misma cuenta, mismo valor y hasta 5 días de diferencia). ${x.dudosas.length ? `Hay ${plural(x.dudosas.length, 'recaudo', 'recaudos')} con más de una coincidencia: revíselos en Conciliación.` : 'Revise en Conciliación si la cuenta se escribió igual en el extracto y en el recaudo.'}`;
         return null;
       },
       armar() {
         const x = parejasBanco();
         const avisos = [];
+        if (x.grupos.length) avisos.push(`${plural(x.grupos.length, 'caso es', 'casos son')} de varios pagos en una consignación, o de un pago en partes: revíselos en Conciliación.`);
         if (x.dudosas.length) avisos.push(`${plural(x.dudosas.length, 'recaudo tiene', 'recaudos tienen')} más de una coincidencia: esos los decide usted en Conciliación.`);
         if (x.sin.length) avisos.push(`${plural(x.sin.length, 'recaudo no aparece', 'recaudos no aparecen')} en el extracto.`);
         return { eventos: x.seguras.map(({ r, c }) => ({ tipo: 'banco.conciliado', datos: { movimientoId: c[0].id, recaudoId: r.id } })), filas: [['Parejas seguras', String(x.seguras.length)], ['Total', $p(suma(x.seguras, (y) => y.r.valor))]], tabla: { cols: ['Recaudo', 'Cliente', 'En el banco', { n: 'Valor', der: 1 }], filas: x.seguras.map(({ r, c }) => [bonita(r.fecha), nCli(r.clienteId), `${bonita(c[0].fecha)} ${c[0].descripcion.slice(0, 28)}`, $p(r.valor)]) }, avisos };
@@ -990,7 +1080,8 @@
         if (!d.movimientos.length) throw sinRemedio('No encontré créditos en el archivo. Debe tener las columnas fecha; descripción; referencia; valor.');
         if (!nuevos.length) throw sinRemedio('Todos los movimientos de este extracto ya estaban importados.');
         const fs = nuevos.map((m) => m.fecha).sort();
-        return { eventos: [{ tipo: 'banco.movimientos_importados', datos: { cuenta: d.cuenta, movimientos: d.movimientos } }], filas: [['Archivo', d.nombre], ['Cuenta', d.cuenta], ['Créditos nuevos', `${nuevos.length} por ${$p(suma(nuevos, (m) => m.valor))}`], ['Fechas', `${bonita(fs[0])} a ${bonita(fs[fs.length - 1])}`]], avisos: [] };
+        const om = d.movimientos.omitidas;
+        return { eventos: [{ tipo: 'banco.movimientos_importados', datos: { cuenta: d.cuenta, movimientos: d.movimientos } }], filas: [['Archivo', d.nombre], ['Cuenta', d.cuenta], ['Créditos nuevos', `${nuevos.length} por ${$p(suma(nuevos, (m) => m.valor))}`], ['Fechas', `${bonita(fs[0])} a ${bonita(fs[fs.length - 1])}`]], avisos: om ? [`${plural(om, 'renglón no se entendió y queda', 'renglones no se entendieron y quedan')} por fuera: revíselos en el archivo.`] : [] };
       },
       fin: () => (parejasBanco().seguras.length ? [txt(`Encontré ${plural(parejasBanco().seguras.length, 'recaudo que coincide', 'recaudos que coinciden')} con el extracto.`), ops([{ n: '🏦 Conciliarlos', v: 'concilia los recaudos', primaria: true }])] : []),
     };
@@ -1018,7 +1109,40 @@
       ],
       armar(d) {
         const r = E().recaudos[d.recaudo];
-        return { eventos: [{ tipo: 'recaudo.reversado', datos: { recaudoId: r.id, motivo: d.motivo, fecha: d.fecha } }], filas: [['Pago', `${$p(r.valor)} del ${bonita(r.fecha)}`], ['Cliente', nCli(r.clienteId)], ['Facturas', r.aplicaciones.map((a) => `${fac(a.facturaId).consecutivo} (${$p(a.valor)})`).join(', ') || 'ninguna'], ['Motivo', d.motivo], ['Fecha', bonita(d.fecha)]], avisos: ['El saldo vuelve a las facturas. El pago original queda visible como reversado y esto no se puede deshacer.'], recordar: { clienteId: r.clienteId } };
+        return { eventos: [{ tipo: 'recaudo.reversado', datos: { recaudoId: r.id, motivo: d.motivo, fecha: d.fecha } }], filas: [['Pago', `${$p(r.valor)} del ${bonita(r.fecha)}`], ['Cliente', nCli(r.clienteId)], ['Facturas', r.aplicaciones.map((a) => `${facX(a.facturaId).consecutivo} (${$p(a.valor)})`).join(', ') || 'ninguna'], ['Motivo', d.motivo], ['Fecha', bonita(d.fecha)]], avisos: ['El saldo vuelve a las facturas. El pago original queda visible como reversado y esto no se puede deshacer.'], recordar: { clienteId: r.clienteId } };
+      },
+    };
+    /* ─────────── Anular un registro mal digitado (no es un documento ante la DIAN) ─────────── */
+    ACC.anularRegistro = {
+      n: 'Anular un registro mal digitado',
+      ic: '🧹',
+      tipo: 'factura.registro_anulado',
+      ej: ['Anula el registro de la factura FE-12 porque el valor quedó mal digitado'],
+      iniciar(p) {
+        const m = /\bnota(?: credito| debito)?\s+(?:numero |no\.? ?|#)?([a-z]{1,6})?[\s-]?(\d{1,9})\b/.exec(p.t);
+        const n = m && Object.values(E().notas).filter((x) => x.numero === m[2] && (!m[1] || norma(x.prefijo) === m[1]));
+        const nota = n && n.length === 1 ? n[0].id : undefined;
+        return { nota, factura: nota ? E().notas[nota].facturaId : p.facturas[0], motivo: motivoDe(p.raw), _duda: !nota && !p.facturas.length && p.dudaFactura.length ? { factura: p.dudaFactura.map(opFactura) } : undefined };
+      },
+      campos: [campoFactura(null, { preg: '¿El registro de qué factura anulo?' }), { k: 'motivo', n: 'Motivo', alias: 'motivo|razon', libre: true, req: true, preg: '¿Cuál es el motivo? Queda en la bitácora.', leer: leerTexto(300) }],
+      armar(d) {
+        const f = fac(d.factura);
+        const n = d.nota && E().notas[d.nota];
+        if (n) return { eventos: [{ tipo: 'nota.registro_anulado', datos: { notaId: n.id, motivo: d.motivo } }], filas: [['Anular el registro', `Nota ${n.clase === 'credito' ? 'crédito' : 'débito'} ${n.prefijo}${n.numero} por ${$p(n.valor)}`], ['De la factura', `${f.consecutivo} · ${nCli(f.clienteId)}`], ['Motivo', d.motivo]], avisos: ['El saldo de la factura vuelve a como estaba antes de la nota.'], recordar: { facturaId: f.id, clienteId: f.clienteId } };
+        return { eventos: [{ tipo: 'factura.registro_anulado', datos: { facturaId: f.id, motivo: d.motivo } }], filas: [['Anular el registro', `Factura ${f.consecutivo}`], ['Cliente', nCli(f.clienteId)], ['Total', $p(f.total)], ['Motivo', d.motivo]], avisos: ['La factura sale de las cuentas y queda visible como «Registro anulado». Esto NO la anula ante la DIAN: es para volverla a registrar bien. Si la venta no va, lo que corresponde es una nota crédito.'], recordar: { clienteId: f.clienteId } };
+      },
+      fin: () => [txt('El número y el CUFE quedaron libres: facturación ya puede registrarla de nuevo.')],
+    };
+    ACC.garantia = {
+      n: 'Poner la fecha de cobro de una garantía',
+      ic: '🛡',
+      tipo: 'factura.garantia_liberada',
+      ej: ['La garantía de la FE-12 se cobra desde hoy'],
+      iniciar: (p) => ({ factura: p.facturas[0], cliente: p.clienteId, fecha: (L.fecha(p.t, hoy(), true) || {}).iso }),
+      campos: [campoFactura((f) => tot(f).garantiaPendiente > 0, { preg: '¿La garantía de qué factura?' }), { ...campoFecha('Se cobra desde'), leer: leerFecha(true), def: undefined, req: true, preg: '¿Desde qué fecha se puede cobrar?' }],
+      armar(d) {
+        const f = fac(d.factura);
+        return { eventos: [{ tipo: 'factura.garantia_liberada', datos: { facturaId: f.id, fecha: d.fecha } }], filas: [['Factura', `${f.consecutivo} · ${nCli(f.clienteId)}`], ['Garantía por cobrar', $p(tot(f).garantiaPendiente)], ['Se cobra desde', bonita(d.fecha)]], avisos: d.fecha <= hoy() ? ['Desde esa fecha la garantía cuenta como cartera por cobrar.'] : [], recordar: { facturaId: f.id, clienteId: f.clienteId } };
       },
     };
     ACC.reclasificar = {
@@ -1208,7 +1332,7 @@
       armar(d) {
         const x = pro(d.proyecto);
         const R = { estado: ['Estado', (v) => v], valorContratado: ['Valor contratado', $p], garantiaPpm: ['Garantía', N.formatoTarifa], contrato: ['Contrato', (v) => v || '—'] };
-        const cobrar = N.resumenProyectos(E()).find((r) => r.proyectoId === x.id).porCobrar;
+        const cobrar = N.resumenProyectos(E(), { clienteId: x.clienteId }).find((r) => r.proyectoId === x.id).porCobrar;
         return { eventos: [{ tipo: 'proyecto.actualizado', datos: { id: x.id, ...d.cambios } }], filas: [['Proyecto', nPro(x.id)], ...Object.keys(d.cambios).map((k) => [R[k][0], `${R[k][1](x[k])} → ${R[k][1](d.cambios[k])}`])], avisos: /terminado|liquidado/.test(d.cambios.estado || '') && cobrar ? [`Este proyecto todavía tiene ${$p(cobrar)} por cobrar.`] : [], recordar: { proyectoId: x.id, clienteId: x.clienteId } };
       },
     };
@@ -1219,15 +1343,16 @@
       ic: '🏛️',
       tipo: 'empresa.registrada',
       ej: ['Registra la empresa Arken Proyectos S.A.S. con NIT 900123456, ICA 9,66 por mil'],
-      iniciar: (p) => ({ nombre: tras(p.raw, 'empresa(?: emisora| nueva)?'), doc: p.doc, ica: p.porMil }),
+      iniciar: (p) => ({ nombre: tras(p.raw, 'empresa(?: emisora| nueva)?'), doc: p.doc, ica: p.porMil, regimen: /regimen simple/.test(p.c) ? 'Régimen simple' : undefined }),
       campos: [
         { ...ACC.cliente.campos[0], preg: '¿Cuál es la razón social de la empresa que factura?' },
         { ...ACC.cliente.campos[1], preg: '¿Cuál es su NIT?' },
         { k: 'ica', n: 'Tarifa de ICA', alias: 'ica|tarifa', req: true, preg: '¿Cuál es su tarifa de ICA, en por mil? Por ejemplo 9,66.', ver: (v) => (v ? `${String(v / 1000).replace('.', ',')} por mil` : 'sin definir'), leer: (s) => { const m = /\d+(?:[.,]\d+)?/.exec(s); return m ? N.aPpm(m[0].replace('.', ','), 'pormil') : undefined; }, ops: () => [{ n: 'No la sé todavía', valor: 0 }] },
-        { k: 'concepto', n: 'Retención en la fuente usual', alias: 'retencion|concepto', req: true, preg: '¿Qué concepto de retención en la fuente le aplican normalmente?', ver: (v) => v, ops: () => E().parametros.conceptosRetencion.map((c) => ({ n: c.nombre, det: N.formatoTarifa(c.ppm), valor: c.codigo })), leer: (s) => { const c = L.entidades(s, E().parametros.conceptosRetencion, (y) => y.nombre, (y) => [y.codigo])[0]; return c ? c.x.codigo : undefined; } },
+        { k: 'concepto', n: 'Retención en la fuente usual', alias: 'retencion|concepto', req: true, preg: '¿Qué concepto de retención en la fuente le aplican normalmente?', ver: (v) => v, ops: () => N.conceptosVigentes(E(), hoy()).map((c) => ({ n: c.nombre, det: N.formatoTarifa(c.ppm), valor: c.codigo })), leer: (s) => { const c = L.entidades(s, N.conceptosVigentes(E(), hoy()), (y) => y.nombre, (y) => [y.codigo])[0]; return c ? c.x.codigo : undefined; } },
         { k: 'municipio', n: 'Municipio', alias: 'municipio|ciudad', leer: leerTexto(80), def: () => 'Bogotá D.C.' },
+        { k: 'regimen', n: 'Régimen', alias: 'regimen', leer: (s) => (/simple/.test(norma(s)) ? 'Régimen simple' : /responsable|comun|ordinario/.test(norma(s)) ? 'Responsable de IVA' : undefined), def: () => 'Responsable de IVA', ver: (v) => v },
       ],
-      armar: (d) => ({ eventos: [{ tipo: 'empresa.registrada', datos: { id: N.nuevoId('emp'), nit: d.doc.numero, dv: d.doc.dv ?? N.digitoVerificacion(d.doc.numero), razonSocial: d.nombre, regimen: 'Responsable de IVA', responsabilidades: '', ciiu: '', municipio: d.municipio, icaPpm: d.ica, conceptoRetencion: d.concepto, declarante: true } }], filas: [['Empresa', d.nombre], ['NIT', `${d.doc.numero}-${N.digitoVerificacion(d.doc.numero)}`], ['Municipio', d.municipio], ['Tarifa ICA', d.ica ? `${String(d.ica / 1000).replace('.', ',')} por mil` : 'sin definir'], ['Retención usual', d.concepto], ['Régimen', 'Responsable de IVA, declarante de renta']], avisos: ['Si el régimen es otro, corríjalo después en Configuración.'] }),
+      armar: (d) => ({ eventos: [{ tipo: 'empresa.registrada', datos: { id: N.nuevoId('emp'), nit: d.doc.numero, dv: d.doc.dv ?? N.digitoVerificacion(d.doc.numero), razonSocial: d.nombre, regimen: d.regimen, responsabilidades: '', ciiu: '', municipio: d.municipio, icaPpm: d.ica, conceptoRetencion: d.concepto, declarante: true } }], filas: [['Empresa', d.nombre], ['NIT', `${d.doc.numero}-${N.digitoVerificacion(d.doc.numero)}`], ['Municipio', d.municipio], ['Tarifa ICA', d.ica ? `${String(d.ica / 1000).replace('.', ',')} por mil` : 'sin definir'], ['Retención usual', d.concepto], ['Régimen', d.regimen]], avisos: d.regimen === 'Régimen simple' ? ['A una empresa del régimen simple no se le retiene renta ni ICA.'] : ['Si es del régimen simple, dígame «el régimen es simple»: cambia las retenciones.'] }),
     };
     ACC.resolucion = {
       n: 'Registrar una resolución de facturación',
@@ -1281,14 +1406,29 @@
       return `Eso lo hace el rol ${roles.join(' o ')}. ${l.length ? `Aquí lo tiene ${l.slice(0, 4).map((u) => u.nombre).join(', ')}.` : 'Todavía no hay un usuario con ese rol: lo crea el administrador en Configuración › Usuarios.'}`;
     }
 
+    const quienRol = (r) => {
+      const l = Object.values(E().usuarios).filter((u) => u.activo && u.roles.includes(r) && u.id !== yo().id);
+      return l.length ? `Puede hacerlo ${l.slice(0, 4).map((u) => u.nombre).join(' o ')}.` : `Todavía no hay otro usuario con el rol ${N.ROLES[r]}.`;
+    };
+    /** Un nombre propio que se escribió y no existe: «un pago de Acme». */
+    function desconocido(p) {
+      if (p.clienteId || p.proyectoId || (p.dudaCliente || []).length || p.dudaProyecto || p.empresaId) return null;
+      const m = /\b(?:cliente|debe|a|de|del|al|para)\s+([A-ZÁÉÍÓÚÑ][\wáéíóúñ&.]+(?:\s+(?:(?:de|del|la|y)\s+)?[A-ZÁÉÍÓÚÑ][\wáéíóúñ&.]+)*)/.exec(p.raw);
+      return m && !L.palabras(m[1]).every((w) => CONOCIDAS.has(w) || EN_VOCAB.has(corregirPalabra(w)) || L.VACIAS.has(w) || /\d/.test(w)) && !new RegExp(BANCOS).test(norma(m[1])) ? m[1] : null;
+    }
     async function empezar(k, p, dato) {
       const a = ACC[k];
       if (!puede(a.tipo)) return [txt(`Con su usuario no puedo ${a.n.charAt(0).toLowerCase() + a.n.slice(1)}. ${quienPuede(a.tipo)}`, 'aviso')];
       const antes = a.previo ? a.previo() : null;
       if (antes) return [txt(antes, 'aviso'), ...(k === 'factura' ? [ops([{ n: 'Abrir Configuración', app: { ir: 'configuracion' } }])] : [])];
       const d = { ...limpio(a.iniciar(p)), ...(dato || {}) };
+      const no = a.antes ? a.antes(d) : null;
+      if (no) return no;
+      if (p.fechaMala && d.fecha === undefined && a.campos.some((c) => c.k === 'fecha')) d._fechaMala = p.fechaMala;
       ctx = { a, k, d, texto: p.raw, saltados: new Set(), pide: null };
       const out = [];
+      const raro = /^(recaudo|factura|proyecto|clienteEditar|certificado)$/.test(k) && !d.cliente && !(d.facturas || []).length ? desconocido(p) : null;
+      if (raro) out.push(txt(`No encontré a «${raro}» entre los clientes.${puede('cliente.registrado') ? ' Si es nuevo, primero dígame «crea un cliente».' : ''}`, 'aviso'));
       if (d._nota) out.push(txt(d._nota, 'aviso'));
       return [...out, ...(await avanzar())];
     }
@@ -1312,7 +1452,17 @@
 
     async function avanzar() {
       const { a, d } = ctx;
+      const no = a.antes ? a.antes(d) : null;
+      if (no) {
+        ctx = null;
+        return no;
+      }
       for (const c of a.campos) {
+        if (c.k === 'fecha' && d._fechaMala && d.fecha === undefined) {
+          const mala = d._fechaMala;
+          delete d._fechaMala;
+          return [txt(`El «${mala}» no existe en el calendario.`, 'aviso'), ...preguntar({ ...c, preg: c.preg || '¿De qué fecha es?' })];
+        }
         if (d._duda && d._duda[c.k] && d[c.k] === undefined) return preguntar(c);
         if (d[c.k] === undefined && c.def && !ctx.saltados.has(c.k)) {
           const v = c.def(d);
@@ -1333,7 +1483,7 @@
     /** Prueba los eventos, en orden, sobre una copia: los errores salen antes de confirmar. */
     function simular(eventos) {
       const copia = N.clonarEstado(E());
-      for (const ev of eventos) N.aplicar(copia, { seq: copia.seq + 1, id: 'prueba', tipo: ev.tipo, fecha: new Date().toISOString(), usuario: yo().id, datos: JSON.parse(JSON.stringify(ev.datos)) });
+      for (const ev of eventos) N.aplicar(copia, { seq: copia.seq + 1, id: 'prueba', tipo: ev.tipo, fecha: hoy() + 'T23:00:00.000Z', usuario: yo().id, datos: { ...JSON.parse(JSON.stringify(ev.datos)), esquema: N.VERSION_ESQUEMA } });
     }
 
     async function resumir() {
@@ -1342,7 +1492,16 @@
       try {
         if (a.preparar) await a.preparar(d);
         r = a.armar(d);
-        simular(r.eventos);
+        try {
+          simular(r.eventos);
+        } catch (e) {
+          if (e.codigo !== 'repetido') throw e;
+          // Puede ser el mismo pago dos veces: lo decide el usuario, con el aviso a la vista
+          for (const ev of r.eventos) if (ev.tipo === 'recaudo.registrado') ev.datos.confirmaRepetido = true;
+          r.repetido = true;
+          r.avisos = [e.message.replace(/ Si es otro pago distinto.*$/, '') + ' Confirme solo si de verdad son dos pagos distintos.', ...(r.avisos || [])];
+          simular(r.eventos);
+        }
       } catch (e) {
         ctx.pide = 'modificar';
         if (!(e instanceof N.ErrorNegocio) && e.name !== 'ErrorNegocio') throw e;
@@ -1350,15 +1509,25 @@
           ctx = null;
           return [txt(e.message, 'aviso'), ...(await siguiente())];
         }
+        if (e.codigo === 'permiso' && /aprobador|facturación/.test(e.message)) {
+          ctx = null;
+          return [txt(`${e.message} ${quienRol(/registra facturación|las registra fact/.test(e.message) ? 'facturacion' : 'aprobador')}`, 'aviso'), ...(await siguiente())];
+        }
+        const previo = e.codigo === 'orden_radian' && EVENTOS_RADIAN.find((x) => e.message.includes(`«${x[1]}»`));
+        if (previo) {
+          const f = fac(d.factura).consecutivo;
+          ctx = null;
+          return [txt(`${e.message}`, 'aviso'), ops([{ n: `📬 Registrar «${previo[1]}»`, v: `registra ${previo[1].toLowerCase()} de la factura ${f}` }])];
+        }
         const eds = editables();
         return [txt(`No se puede registrar así: ${e.message}`, 'malo'), ...(eds.length ? [txt('Dígame qué corregimos, o elija:'), ops([...eds, { n: 'Cancelar', v: 'cancelar', tenue: true }])] : ((ctx = null), []))];
       }
       ctx.pide = 'confirmar';
       ctx.listo = r;
       const b = { ...kv(a.n, r.filas), tabla: r.tabla ? tabla(r.tabla) : null, avisos: r.avisos || [] };
-      return [b, ops([{ n: '✓ Confirmar y registrar', v: 'confirmar', primaria: true }, ...(editables().length ? [{ n: 'Cambiar algo', v: 'cambiar algo' }] : []), { n: 'Cancelar', v: 'cancelar', tenue: true }])];
+      return [b, ops([{ n: r.repetido ? 'Sí, es otro pago: registrar' : '✓ Confirmar y registrar', v: 'confirmar', primaria: true }, ...(editables().length ? [{ n: 'Cambiar algo', v: 'cambiar algo' }] : []), { n: 'Cancelar', v: 'cancelar', tenue: true }])];
     }
-    const editables = () => ctx.a.campos.filter((c) => c.k !== 'via' && !(c.fijo && c.fijo(ctx.d)) && (c.alias || ctx.d[c.k] !== undefined) && !(/^pn/.test(c.k) && ctx.d.proyecto !== 'nuevo') && !(c.k === 'proyecto' && ctx.k === 'recaudo' && !ctx.d.proyecto)).map((c) => ({ n: c.n, det: ctx.d[c.k] !== undefined && ctx.d[c.k] !== null && c.ver ? String(c.ver(ctx.d[c.k], ctx.d)) : typeof ctx.d[c.k] === 'string' || typeof ctx.d[c.k] === 'number' ? String(ctx.d[c.k]) : '', editar: c.k }));
+    const editables = () => ctx.a.campos.filter((c) => c.k !== 'via' && !(c.oculto && c.oculto(ctx.d)) && !(c.k === 'trm' && ctx.d.trm === undefined) && !(c.fijo && c.fijo(ctx.d)) && (c.alias || ctx.d[c.k] !== undefined) && !(/^pn/.test(c.k) && ctx.d.proyecto !== 'nuevo') && !(c.k === 'proyecto' && ctx.k === 'recaudo' && !ctx.d.proyecto)).map((c) => ({ n: c.n, det: ctx.d[c.k] !== undefined && ctx.d[c.k] !== null && c.ver ? String(c.ver(ctx.d[c.k], ctx.d)) : typeof ctx.d[c.k] === 'string' || typeof ctx.d[c.k] === 'number' ? String(ctx.d[c.k]) : '', editar: c.k }));
 
     async function ejecutar() {
       const { a, d, listo: r } = ctx;
@@ -1371,6 +1540,7 @@
         }
       } catch (e) {
         if (app.refrescar) app.refrescar();
+        if (e.cancelado) return [txt('No registré nada.'), ...(await siguiente())];
         const parte = hechos ? ` Alcancé a registrar ${hechos} de ${r.eventos.length}: revíselo en la Bitácora.` : e.name === 'ErrorNegocio' ? ' No se guardó nada.' : ' Antes de repetirlo, revise en la Bitácora si quedó registrado.';
         return [txt(`${e.message}${parte}`, 'malo'), ...(await siguiente())];
       }
@@ -1379,7 +1549,7 @@
       const ultimos = E().bitacora.slice(-hechos).map((b) => b.resumen.replace(/ · vía ARKO$/, '').replace(/ Antes: \{.*$/, ''));
       const out = [txt(hechos > 3 ? `Listo: ${hechos} registros guardados.` : `Listo. ${ultimos.join(' ')}`, 'bien')];
       if (a.fin) out.push(...a.fin(d));
-      if (r.recordar && r.recordar.facturaId) out.push(ops([{ n: `Ver la factura ${fac(r.recordar.facturaId).consecutivo}`, app: { abrir: 'factura', id: r.recordar.facturaId } }]));
+      if (r.recordar && r.recordar.facturaId && fac(r.recordar.facturaId)) out.push(ops([{ n: `Ver la factura ${fac(r.recordar.facturaId).consecutivo}`, app: { abrir: 'factura', id: r.recordar.facturaId } }]));
       return [...out, ...(await siguiente())];
     }
 
@@ -1413,6 +1583,10 @@
       const { a, d } = ctx;
       if (RE_CANCELA.test(t)) return cancelar();
       const campo = a.campos.find((c) => c.k === ctx.pide);
+      if (!(campo && (campo.libre || /cufe|cude|doc|numero|referencia|telefono/.test(campo.k)))) {
+        const mala = analizar(texto, true).fechaMala;
+        if (mala) return [txt(`El «${mala}» no existe en el calendario. Dígame otra fecha.`, 'aviso'), ...(campo ? preguntar(campo) : [ops(editables())])];
+      }
       // Una pregunta en medio de la solicitud se contesta y se retoma
       if (!(campo && campo.libre) || /[¿?]/.test(texto)) {
         const p = analizar(texto);
@@ -1527,11 +1701,14 @@
       } catch (e) {
         return [txt(`No pude leer «${doc.nombre}»: ${e.message}`, 'malo')];
       }
+      if (x.ambiente === 'pruebas') return [txt(`«${doc.nombre}» es del ambiente de PRUEBAS de la DIAN: no es un documento válido y no se registra. Pídale a su proveedor el XML de producción.`, 'malo')];
       if (x.clase !== 'factura') {
         const f = x.referencia && facturas().find((y) => y.cufe === String(x.referencia.cufe || '').toLowerCase() || y.consecutivo === x.referencia.id);
         if (!f) return [txt(`La nota ${x.id} se refiere a la factura ${x.referencia ? x.referencia.id : '(sin referencia)'}, que no está registrada. Registre primero la factura.`, 'malo')];
         if (E().idx.cude[x.cufe]) return [txt(`La nota ${x.id} ya está registrada.`, 'aviso')];
-        return empezar('nota', p, { clase: x.clase, factura: f.id, concepto: x.concepto, valor: x.totales.total, iva: x.totales.iva, numero: { prefijo: x.prefijo, numero: x.numero }, cude: x.cufe, fecha: x.fechaEmision, descripcion: x.descripcionConcepto, xmlHash: await guardarSi('nota.registrada', doc) });
+        const n = N.documentoDesdeXml(x, f.trm);
+        if (n.faltaTrm) return [txt(`La nota ${x.id} está en ${x.moneda}, pero la factura ${f.consecutivo} se registró en pesos. Revise cuál de los dos está mal antes de registrarla.`, 'malo')];
+        return empezar('nota', p, { clase: x.clase, factura: f.id, concepto: x.concepto, valor: n.total, iva: n.iva, numero: { prefijo: x.prefijo, numero: x.numero }, cude: x.cufe, fecha: x.fechaEmision, descripcion: x.descripcionConcepto, xmlHash: await guardarSi('nota.registrada', doc) });
       }
       const ya = E().idx.cufe[String(x.cufe || '').toLowerCase()];
       if (ya) {
@@ -1540,7 +1717,7 @@
       }
       const nit = N.limpiarNit(x.emisor && x.emisor.documento);
       if (Object.keys(E().empresas).length && !Object.values(E().empresas).some((y) => y.nit === nit)) return [txt(`La factura ${x.id} la emitió ${x.emisor ? x.emisor.razonSocial : 'otra empresa'} (NIT ${nit}), que no es una empresa configurada en ARKEN PAY. Aquí solo se registran las facturas que ustedes emiten.`, 'malo')];
-      const dato = { xml: x, xmlNombre: doc.nombre };
+      const dato = { xml: x, xmlNombre: doc.nombre, empresa: (empresaDelXml(x) || {}).id };
       const c = x.cliente;
       if (c) {
         const docu = c.tipoDocumento === 'NIT' ? N.limpiarNit(c.documento) : c.documento;
@@ -1556,7 +1733,7 @@
       if (x.resolucion && Object.keys(E().empresas).length) ACC.factura.previo = null;
       try {
         dato.xmlHash = await guardarSi('factura.registrada', doc);
-        return [txt(`Leí la factura ${x.id} a ${c ? c.razonSocial : '—'} por ${$p(x.totales.total)}.`), ...(await empezar('factura', p, dato))];
+        return [txt(`Leí la factura ${x.id} a ${c ? c.razonSocial : '—'} por ${!x.moneda || x.moneda === 'COP' ? '' : x.moneda + ' '}${$p(x.totales.total).replace(!x.moneda || x.moneda === 'COP' ? '' : '$ ', '')}.`), ...(await empezar('factura', p, dato))];
       } finally {
         ACC.factura.previo = previo;
       }
@@ -1577,32 +1754,18 @@
       return out;
     }
     const enRango = (f, r) => !r || (f >= r.desde && f <= r.hasta);
-    const filtro = (q) => (f) => (!q.cliente || f.clienteId === q.cliente) && (!q.proyecto || f.proyectoId === q.proyecto);
-    const de = (q, prep = 'de') => (q.proyecto ? ` ${prep === 'a' ? 'al' : 'del'} proyecto ${nPro(q.proyecto)}` : q.cliente ? ` ${prep} ${nCli(q.cliente)}` : '');
+    const filtro = (q) => { const emp = q.empresa || empVista(); return (f) => (!q.cliente || f.clienteId === q.cliente) && (!q.proyecto || f.proyectoId === q.proyecto) && (!emp || f.empresaId === emp); };
+    const de = (q, prep = 'de') => (q.proyecto ? ` ${prep === 'a' ? 'al' : 'del'} proyecto ${nPro(q.proyecto)}` : q.cliente ? ` ${prep} ${nCli(q.cliente)}` : '') + (varias() && (q.empresa || empVista()) ? ` (solo ${nEmp(q.empresa || empVista())})` : '');
+    /** Las mismas cuentas del tablero y los reportes: una reversión resta en el mes en que se hizo. */
     function metricas(q, r) {
-      const o = { facturado: 0, facturas: 0, base: 0, iva: 0, recaudado: 0, retenido: 0, notas: 0, pagos: 0 };
-      for (const f of facturas().filter(filtro(q))) {
-        if (enRango(f.fechaEmision, r)) {
-          o.facturado += f.total;
-          o.base += f.baseAntesIva;
-          o.iva += f.iva;
-          o.facturas++;
-        }
-        for (const n of f.notasCredito) if (enRango(n.fecha, r)) o.notas += n.valor;
-        for (const a of f.aplicaciones)
-          if (!a.reversado && enRango(a.fecha, r)) {
-            o.recaudado += a.valor;
-            o.pagos++;
-          }
-        for (const x of f.retenciones) if (!x.reversado && enRango(x.fecha, r)) o.retenido += x.valor;
-      }
-      return o;
+      const x = N.resumenGeneral(E(), { desde: r.desde, hasta: r.hasta, hoy: hoy(), ...fE(q) });
+      return { ...x, notas: x.notasCredito, neto: x.facturadoNeto };
     }
     const esteAnio = () => ({ desde: hoy().slice(0, 4) + '-01-01', hasta: hoy().slice(0, 4) + '-12-31', nombre: `este año (${hoy().slice(0, 4)})` });
     function saldos(q) {
       const l = facturas().filter(filtro(q)).filter((f) => !f.anulada && tot(f).saldo > 0);
-      const v = l.filter((f) => est(f) === 'vencida');
-      return { lista: l, total: suma(l, (f) => tot(f).saldo), vencidas: v, vencido: suma(v, (f) => tot(f).saldoExigible) };
+      const v = l.filter((f) => vencidoDe(f) > 0);
+      return { lista: l, total: suma(l, (f) => tot(f).saldo), vencidas: v, vencido: suma(v, vencidoDe) };
     }
     const filaFactura = (f) => [f.consecutivo, nCli(f.clienteId), codPro(f.proyectoId), bonita(f.fechaEmision), bonita(f.fechaVencimiento), $p(f.total), $p(tot(f).saldo), N.NOMBRE_ESTADO[est(f)]];
     const COLS_F = ['Factura', 'Cliente', 'Proyecto', 'Emisión', 'Vence', { n: 'Total', der: 1 }, { n: 'Saldo', der: 1 }, 'Estado'];
@@ -1626,12 +1789,12 @@
           out.push(`**${plural(s.vencidas.length, 'factura vencida', 'facturas vencidas')}** por ${$p(s.vencido)}.`);
           o.push({ n: 'Ver las vencidas', v: 'facturas vencidas' });
         }
-        const prox = N.vencimientosProximos(e, h, 7);
+        const prox = N.vencimientosProximos(e, h, 7, fE({}));
         if (prox.length) {
           out.push(`${plural(prox.length, 'factura vence', 'facturas vencen')} en los próximos 7 días, por ${$p(suma(prox, (f) => tot(f).saldoExigible))}.`);
           o.push({ n: 'Ver las que vencen', v: 'qué vence en los próximos 7 días' });
         }
-        const cert = N.retencionesPendientesCertificado(e);
+        const cert = N.retencionesPendientesCertificado(e).filter((x) => filtro({})(fac(x.facturaId) || {}));
         if (cert.length) {
           out.push(`${plural(cert.length, 'retención', 'retenciones')} sin certificado, por ${$p(suma(cert, (x) => x.valor))}.`);
           o.push({ n: 'Ver certificados pendientes', v: 'retenciones sin certificado' });
@@ -1641,11 +1804,12 @@
           out.push(`${plural(b.recs.length, 'recaudo', 'recaudos')} por conciliar${b.seguras.length ? `; ${b.seguras.length} ya ${b.seguras.length === 1 ? 'tiene' : 'tienen'} pareja en el extracto` : ''}.`);
           if (b.seguras.length && puede('banco.conciliado')) o.push({ n: '🏦 Conciliar', v: 'concilia los recaudos' });
         }
-        for (const r of N.controlNumeracion(e, h)) {
+        for (const a of N.alertasDatos(e, h)) if (a.clase !== 'roles' || rol('administrador', 'aprobador')) out.push(a.texto);
+        for (const r of N.controlNumeracion(e, h, fE({}))) {
           out.push(...r.alertas);
           if (r.huecos.length) out.push(`${r.huecos.length === 1 ? 'Falta 1 número' : `Faltan ${r.huecos.length} números`} de factura con prefijo ${r.prefijo || '(sin prefijo)'} por registrar.`);
         }
-        const plazo = N.alertasPlazoLegal(e, h);
+        const plazo = N.alertasPlazoLegal(e, h).filter((x) => !fE({}).empresaId || e.facturas[x.facturaId].empresaId === fE({}).empresaId);
         if (plazo.length) out.push(`${plural(plazo.length, 'factura', 'facturas')} a grandes empresas con más de 60 días sin pago total (Ley 2024 de 2020).`);
         if (rol('administrador') && !e.recuperacion) out.push('No hay código de recuperación de la contraseña: genérelo en Configuración.');
         if (!out.length) return [txt('Todo al día: no hay vencidas, certificados ni recaudos pendientes.', 'bien')];
@@ -1669,7 +1833,7 @@
       saldo(q) {
         const s = saldos(q);
         if (!s.lista.length) return [txt(q.cliente ? `${nCli(q.cliente)} no debe nada: está al día.` : q.proyecto ? `El proyecto ${nPro(q.proyecto)} no tiene saldo por cobrar.` : 'No hay cartera por cobrar.', 'bien')];
-        const c = N.carteraPorEdades(E(), hoy(), { clienteId: q.cliente, proyectoId: q.proyecto });
+        const c = N.carteraPorEdades(E(), hoy(), fE(q));
         const sf = q.cliente && E().saldosFavor[q.cliente];
         const quien = q.cliente && !q.proyecto ? `**${nCli(q.cliente)}** debe` : `La cartera por cobrar${de(q)} es de`;
         const filas = s.lista.sort((a, b) => (a.fechaVencimiento < b.fechaVencimiento ? -1 : 1));
@@ -1683,8 +1847,7 @@
       },
       deudores(q) {
         const n = q.n || 5;
-        const c = N.carteraPorEdades(E(), hoy(), { proyectoId: q.proyecto });
-        let l = c.filas.map((f) => ({ ...f, vencido: f.total - f.por_vencer }));
+        let l = [...N.carteraPorEdades(E(), hoy(), { ...fE(q), clienteId: undefined }).filas];
         if (q.vencido) l = l.filter((f) => f.vencido > 0).sort((a, b) => b.vencido - a.vencido);
         if (!l.length) return [txt(q.vencido ? 'Nadie tiene saldo vencido.' : 'Nadie debe nada en este momento.', 'bien')];
         const s = l.slice(0, n);
@@ -1693,15 +1856,17 @@
       lista(q) {
         const E0 = { pendientes: (f) => !f.anulada && tot(f).saldo > 0 };
         const campo = q.porVencimiento ? 'fechaVencimiento' : 'fechaEmision';
-        let l = facturas().filter(filtro(q)).filter((f) => enRango(f[campo], q.periodo)).filter((f) => !q.estado || (E0[q.estado] ? E0[q.estado](f) : est(f) === q.estado)).filter((f) => (q.min === undefined || f.total >= q.min) && (q.max === undefined || f.total <= q.max));
-        l.sort((a, b) => (q.orden === 'mayor' ? b.total - a.total : q.orden === 'menor' ? a.total - b.total : q.estado === 'vencida' || q.estado === 'pendientes' ? (a.fechaVencimiento < b.fechaVencimiento ? -1 : 1) : a.fechaEmision < b.fechaEmision ? 1 : a.fechaEmision > b.fechaEmision ? -1 : b.numero - a.numero));
+        if (q.extranjera && !facturas().some((f) => f.valorMoneda)) return [txt('No hay facturas registradas en dólares ni en otra moneda extranjera.')];
+        let l = facturas().filter(filtro(q)).filter((f) => !q.extranjera || f.valorMoneda).filter((f) => enRango(f[campo], q.periodo)).filter((f) => !q.estado || (E0[q.estado] ? E0[q.estado](f) : est(f) === q.estado)).filter((f) => (q.min === undefined || f.total >= q.min) && (q.max === undefined || f.total <= q.max)).filter((f) => !q.dias || (tot(f).saldo > 0 && !f.anulada && N.diasEntre(q.desdeEmision ? f.fechaEmision : f.fechaVencimiento, hoy()) > q.dias));
+        l.sort((a, b) => (q.orden === 'mayor' ? b.total - a.total : q.orden === 'menor' ? a.total - b.total : q.estado === 'vencida' || q.estado === 'pendientes' ? (a.fechaVencimiento < b.fechaVencimiento ? -1 : 1) : q.orden === 'antiguas' ? (a.fechaVencimiento < b.fechaVencimiento ? -1 : 1) : a.fechaEmision < b.fechaEmision ? 1 : a.fechaEmision > b.fechaEmision ? -1 : b.numero - a.numero));
         if (q.n) l = l.slice(0, q.n);
         const nom = { pendientes: ' por cobrar', vencida: ' vencidas', pagada: ' pagadas', anulada: ' anuladas', con_abonos: ' con abonos', en_reclamo: ' en reclamo', aceptada: ' aceptadas', garantia: ' con solo la garantía pendiente', registrada: ' registradas sin novedad' }[q.estado] || '';
-        const cond = `${l.length === 1 ? nom.replace(/^( \w+[ao])s\b/, '$1') : nom}${de(q)}${q.periodo ? ` ${q.porVencimiento ? 'con vencimiento en' : 'en'} ${q.periodo.nombre}`.replace(/\ben (est|el |la |los |las )/, 'de $1').replace('de el ', 'del ').replace('en del', 'del').replace('en ayer', 'de ayer').replace('en hoy', 'de hoy') : ''}${q.min !== undefined ? ` de más de ${$p(q.min)}` : ''}${q.max !== undefined ? ` de menos de ${$p(q.max)}` : ''}`;
-        if (!l.length) return [txt(`No hay facturas${cond}.`)];
+        const cond = `${q.extranjera ? ' en moneda extranjera' : ''}${l.length === 1 ? nom.replace(/^( \w+[ao])s\b/, '$1') : nom}${de(q)}${q.periodo ? ` ${q.porVencimiento ? 'con vencimiento en' : 'en'} ${q.periodo.nombre}`.replace(/\ben (est|el |la |los |las )/, 'de $1').replace('de el ', 'del ').replace('en del', 'del').replace('en ayer', 'de ayer').replace('en hoy', 'de hoy') : ''}${q.dias ? (q.desdeEmision ? ` emitidas hace más de ${q.dias} días` : ` con más de ${q.dias} días de vencidas`) : ''}${q.min !== undefined ? ` de más de ${$p(q.min)}` : ''}${q.max !== undefined ? ` de menos de ${$p(q.max)}` : ''}`;
+        const otra = q.dias && !q.desdeEmision ? [ops([{ n: 'Contar desde la emisión', consultaFija: { consulta: 'lista', q: { ...q, desdeEmision: true } } }])] : [];
+        if (!l.length) return [txt(`No hay facturas${cond}.`), ...otra];
         if (l.length === 1) rec = { ...rec, facturaId: l[0].id, clienteId: l[0].clienteId };
-        const s = suma(l, (f) => Math.max(0, tot(f).saldo));
-        return [txt(`${l.length === 1 ? 'Hay 1 factura' : `Hay ${l.length} facturas`}${cond}: ${$p(suma(l, (f) => f.total))} en total${s ? `, con ${$p(s)} de saldo` : ''}.`), ...informe({ nombre: 'facturas', cols: COLS_F, filas: l.map(filaFactura), crudas: l.map(crudaFactura), abre: l.map((f) => ({ abrir: 'factura', id: f.id })) })];
+        const s = suma(l, (f) => (f.anulada ? 0 : Math.max(0, tot(f).saldo)));
+        return [txt(`${l.length === 1 ? 'Hay 1 factura' : `Hay ${l.length} facturas`}${cond}: ${$p(suma(l, (f) => f.total))} en total${s ? `, con ${$p(s)} de saldo` : ''}.`), ...informe({ nombre: 'facturas', cols: COLS_F, filas: l.map(filaFactura), crudas: l.map(crudaFactura), abre: l.map((f) => ({ abrir: 'factura', id: f.id })) }), ...otra];
       },
       vencen(q) {
         const dias = q.dias || 15;
@@ -1715,41 +1880,44 @@
         const m = metricas(q, r);
         if (q.grupo) return agrupar(q, r, 'facturado');
         if (!m.facturas) return [txt(`${enPeriodo(r)} no se registraron facturas${de(q, 'a')}.`)];
-        return [txt(`${enPeriodo(r)} se facturaron **${$p(m.facturado)}**${de(q, 'a')} en ${plural(m.facturas, 'factura', 'facturas')}: base ${$p(m.base)} e IVA ${$p(m.iva)}.${m.notas ? ` Las notas crédito restan ${$p(m.notas)}.` : ''}`), ops([{ n: 'Ver las facturas', v: 'lista las facturas' + frasePeriodo(q) }, { n: 'Por cliente', v: 'facturado por cliente' + frasePeriodo(q) }, { n: 'Comparar con el período anterior', v: 'compara con el periodo anterior' }])];
+        return [txt(`${enPeriodo(r)} se facturaron **${$p(m.facturado)}**${de(q, 'a')} en ${plural(m.facturas, 'factura', 'facturas')}: base ${$p(m.base)} e IVA ${$p(m.iva)}.${m.notas || m.notasDebito ? ` Con las notas (− ${$p(m.notas)}${m.notasDebito ? ` y + ${$p(m.notasDebito)}` : ''}) el neto es ${$p(m.neto)}.` : ''}`), ops([{ n: 'Ver las facturas', v: 'lista las facturas' + frasePeriodo(q) }, { n: 'Por cliente', v: 'facturado por cliente' + frasePeriodo(q) }, { n: 'Comparar con el período anterior', v: 'compara con el periodo anterior' }])];
       },
       recaudado(q) {
         const r = q.periodo || esteAnio();
         if (q.grupo) return agrupar(q, r, 'recaudado');
-        const l = Object.values(E().recaudos).filter((x) => !x.reversado && enRango(x.fecha, r) && (!q.cliente || x.clienteId === q.cliente) && (!q.proyecto || x.proyectoId === q.proyecto || x.aplicaciones.some((a) => fac(a.facturaId).proyectoId === q.proyecto))).sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
-        if (q.n === 1 && l.length) return [kv('Último pago', [['Cliente', nCli(l[0].clienteId)], ['Recibido', $p(l[0].valor)], ['Fecha', bonita(l[0].fecha)], ['Cuenta', l[0].cuenta], ['Referencia', l[0].referencia || '—'], ['Facturas', l[0].aplicaciones.map((a) => fac(a.facturaId).consecutivo).join(', ') || 'Anticipo'], ['Banco', l[0].conciliado ? 'Conciliado' : 'Por conciliar']])];
+        const l = Object.values(E().recaudos).filter((x) => !x.reversado && enRango(x.fecha, r) && (!q.cliente || x.clienteId === q.cliente) && (!q.proyecto || x.proyectoId === q.proyecto || x.aplicaciones.some((a) => facX(a.facturaId).proyectoId === q.proyecto)) && (!fE(q).empresaId || x.empresaId === fE(q).empresaId)).sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
+        if (q.n === 1 && l.length) return [kv('Último pago', [['Cliente', nCli(l[0].clienteId)], ['Recibido', $p(l[0].valor)], ['Fecha', bonita(l[0].fecha)], ['Cuenta', l[0].cuenta], ['Referencia', l[0].referencia || '—'], ['Facturas', l[0].aplicaciones.map((a) => facX(a.facturaId).consecutivo).join(', ') || 'Anticipo'], ['Banco', l[0].conciliado ? 'Conciliado' : 'Por conciliar']])];
         const m = metricas(q, r);
         const ant = suma(l, (x) => x.excedente);
         const out = [txt(`${enPeriodo(r)} se recaudaron **${$p(m.recaudado)}**${de(q)} aplicados a facturas, más ${$p(m.retenido)} que descontaron en retenciones.${ant && !q.proyecto ? ` Aparte entraron ${$p(ant)} como anticipos o saldos a favor.` : ''}`)];
-        if (l.length) out.push(...informe({ nombre: 'recaudos', cols: ['Fecha', 'Cliente', 'Facturas', { n: 'Recibido', der: 1 }, 'Banco'], filas: l.map((x) => [bonita(x.fecha), nCli(x.clienteId), x.aplicaciones.map((a) => fac(a.facturaId).consecutivo).join(', ') || 'Anticipo', $p(x.valor), x.conciliado ? 'Conciliado' : 'Por conciliar']), crudas: l.map((x) => [x.fecha, nCli(x.clienteId), x.aplicaciones.map((a) => fac(a.facturaId).consecutivo).join(' '), N.numExcel(x.valor), x.conciliado ? 'Conciliado' : 'Por conciliar']) }));
+        if (l.length) out.push(...informe({ nombre: 'recaudos', cols: ['Fecha', 'Cliente', 'Facturas', { n: 'Recibido', der: 1 }, 'Banco'], filas: l.map((x) => [bonita(x.fecha), nCli(x.clienteId), x.aplicaciones.map((a) => facX(a.facturaId).consecutivo).join(', ') || 'Anticipo', $p(x.valor), x.conciliado ? 'Conciliado' : 'Por conciliar']), crudas: l.map((x) => [x.fecha, nCli(x.clienteId), x.aplicaciones.map((a) => facX(a.facturaId).consecutivo).join(' '), N.numExcel(x.valor), x.conciliado ? 'Conciliado' : 'Por conciliar']) }));
         return out;
       },
       retenido(q) {
         const r = q.periodo || esteAnio();
         const t = { renta: 0, iva: 0, ica: 0 };
-        for (const f of facturas().filter(filtro(q))) for (const x of f.retenciones) if (!x.reversado && enRango(x.fecha, r)) t[x.tipo] += x.valor;
+        for (const f of facturas().filter(filtro(q))) for (const x of f.retenciones) {
+          if (enRango(x.fecha, r)) t[x.tipo] += x.valor;
+          if (x.reversado && x.reversadoEl && enRango(x.reversadoEl, r)) t[x.tipo] -= x.valor;
+        }
         const total = t.renta + t.iva + t.ica;
         return [txt(`${enPeriodo(r)} los clientes retuvieron **${$p(q.tipoRet ? t[q.tipoRet] : total)}**${q.tipoRet ? ` de ${RET[q.tipoRet]}` : ''}${de(q)}.`), kv('', Object.entries(t).map(([k, v]) => [RET[k], $p(v)])), ops([{ n: 'Pendientes de certificado', v: 'retenciones sin certificado' }])];
       },
       certificados(q) {
-        const l = N.retencionesPendientesCertificado(E()).filter((x) => (!q.cliente || x.clienteId === q.cliente) && (!q.tipoRet || x.tipo === q.tipoRet) && enRango(x.fecha, q.periodo));
+        const l = N.retencionesPendientesCertificado(E()).filter((x) => filtro(q)(fac(x.facturaId) || {}) && (!q.tipoRet || x.tipo === q.tipoRet) && enRango(x.fecha, q.periodo));
         if (!l.length) return [txt(`No hay retenciones pendientes de certificado${de(q)}.`, 'bien')];
         return [txt(`${l.length === 1 ? 'Falta 1 certificado' : `Faltan ${l.length} certificados`}${de(q)} por ${$p(suma(l, (x) => x.valor))}. Sin el certificado no se pueden descontar en la declaración.`), ...informe({ nombre: 'certificados_pendientes', cols: ['Fecha', 'Cliente', 'Factura', 'Tipo', { n: 'Valor', der: 1 }], filas: l.map((x) => [bonita(x.fecha), nCli(x.clienteId), fac(x.facturaId).consecutivo, RET[x.tipo], $p(x.valor)]), crudas: l.map((x) => [x.fecha, nCli(x.clienteId), fac(x.facturaId).consecutivo, RET[x.tipo], N.numExcel(x.valor)]) })];
       },
       proyecto(q) {
-        const x = N.resumenProyectos(E()).find((r) => r.proyectoId === q.proyecto);
+        const x = N.resumenProyectos(E(), { empresaId: empVista() }).find((r) => r.proyectoId === q.proyecto);
         rec = { ...rec, proyectoId: x.proyectoId, clienteId: x.clienteId };
         return [
-          kv(`${x.codigo} · ${x.nombre}`, [['Cliente', nCli(x.clienteId)], ['Estado', pro(x.proyectoId).estado], ['Contratado', x.valorContratado ? $p(x.valorContratado) : 'sin definir'], ['Facturado', $p(x.facturadoNeto) + (x.pctFacturado !== null ? ` (${(x.pctFacturado * 100).toFixed(1).replace('.', ',')} %)` : '')], ['Recaudado', $p(x.recaudado)], ['Retenciones', $p(x.retenido)], ['Por cobrar', $p(x.porCobrar)], ...(x.garantiaRetenida ? [['Garantía retenida', $p(x.garantiaRetenida)]] : []), ...(x.anticipoDisponible ? [['Anticipo sin amortizar', $p(x.anticipoDisponible)]] : []), ...(x.porFacturar !== null ? [['Falta por facturar', $p(x.porFacturar)]] : [])]),
+          kv(`${x.codigo} · ${x.nombre}`, [['Cliente', nCli(x.clienteId)], ['Estado', pro(x.proyectoId).estado], ['Contratado', x.valorContratado ? `${$p(x.valorContratado)} ${x.valorIncluyeIva ? 'con IVA' : 'antes de IVA'}` : 'sin definir'], ['Facturado con IVA', $p(x.facturadoNeto)], ...(x.pctFacturado !== null ? [['Avance del contrato', `${$p(x.avance)} (${(x.pctFacturado * 100).toFixed(1).replace('.', ',')} %)`]] : []), ['Recaudado', $p(x.recaudado)], ['Retenciones', $p(x.retenido)], ['Por cobrar', $p(x.porCobrar)], ...(x.garantiaRetenida ? [['Garantía retenida', $p(x.garantiaRetenida)]] : []), ...(x.anticipoDisponible ? [['Anticipo sin amortizar', $p(x.anticipoDisponible)]] : []), ...(x.porFacturar !== null ? [['Falta por facturar', $p(x.porFacturar)]] : [])]),
           ops([{ n: 'Ver sus facturas', v: 'facturas del proyecto ' + x.codigo }, { n: 'Abrir el proyecto', app: { abrir: 'proyecto', id: x.proyectoId } }]),
         ];
       },
       proyectos(q) {
-        const l = N.resumenProyectos(E()).filter((x) => !q.cliente || x.clienteId === q.cliente).sort((a, b) => (q.porFacturar ? (b.porFacturar || 0) - (a.porFacturar || 0) : b.porCobrar - a.porCobrar));
+        const l = N.resumenProyectos(E(), { empresaId: fE(q).empresaId, clienteId: q.cliente }).sort((a, b) => (q.porFacturar ? (b.porFacturar || 0) - (a.porFacturar || 0) : b.porCobrar - a.porCobrar));
         if (!l.length) return [txt(`No hay proyectos${de(q)}.`), ...(puede('proyecto.registrado') ? [ops([{ n: '📁 Crear uno', v: 'crea un proyecto' }])] : [])];
         return [txt(`${plural(l.length, 'proyecto', 'proyectos')}${de(q)}: ${$p(suma(l, (x) => x.facturadoNeto))} facturados y ${$p(suma(l, (x) => x.porCobrar))} por cobrar.`), ...informe({ nombre: 'proyectos', cols: ['Proyecto', 'Cliente', { n: 'Contratado', der: 1 }, { n: 'Facturado', der: 1 }, { n: 'Por cobrar', der: 1 }, { n: 'Por facturar', der: 1 }], filas: l.map((x) => [`${x.codigo} ${x.nombre}`, nCli(x.clienteId), x.valorContratado ? $p(x.valorContratado) : '—', $p(x.facturadoNeto), $p(x.porCobrar), x.porFacturar === null ? '—' : $p(x.porFacturar)]), crudas: l.map((x) => [`${x.codigo} ${x.nombre}`, nCli(x.clienteId), N.numExcel(x.valorContratado), N.numExcel(x.facturadoNeto), N.numExcel(x.porCobrar), x.porFacturar === null ? '' : N.numExcel(x.porFacturar)]), abre: l.map((x) => ({ abrir: 'proyecto', id: x.proyectoId })) })];
       },
@@ -1784,28 +1952,80 @@
         return [txt(`Hay ${$p(suma(l, (f) => tot(f).garantiaPendiente))} en garantías retenidas${de(q)}.`), ...informe({ nombre: 'garantias', cols: ['Factura', 'Cliente', 'Proyecto', 'Liberación', { n: 'Garantía', der: 1 }], filas: l.map((f) => [f.consecutivo, nCli(f.clienteId), codPro(f.proyectoId), f.fechaLiberacionGarantia ? bonita(f.fechaLiberacionGarantia) : 'sin fecha', $p(tot(f).garantiaPendiente)]), crudas: l.map((f) => [f.consecutivo, nCli(f.clienteId), codPro(f.proyectoId), f.fechaLiberacionGarantia, N.numExcel(tot(f).garantiaPendiente)]), abre: l.map((f) => ({ abrir: 'factura', id: f.id })) })];
       },
       dso() {
-        const r = N.resumenGeneral(E(), { ...esteAnio(), hoy: hoy() });
+        const r = N.resumenGeneral(E(), { ...esteAnio(), hoy: hoy(), ...fE({}) });
         return [txt(r.dso === null ? 'No hay facturas en los últimos 90 días para calcular los días de cobro.' : `La cartera equivale a **${plural(r.dso, 'día', 'días')}** de facturación (DSO de los últimos 90 días). Mientras más bajo, más rápido se cobra.`)];
       },
       numeracion() {
-        const l = N.controlNumeracion(E(), hoy());
+        const l = N.controlNumeracion(E(), hoy(), fE({}));
         if (!l.length) return [txt('Aún no hay resoluciones de facturación registradas.')];
         return [txt(l.map((r) => `Resolución ${r.numero}, prefijo ${r.prefijo || '(sin prefijo)'}: último registrado ${r.ultimo || 'ninguno'}, quedan ${r.disponibles} números.${r.huecos.length ? ` Faltan por registrar: ${r.huecos.slice(0, 20).join(', ')}${r.huecos.length > 20 ? '…' : ''}.` : r.registradas ? ' Sin saltos.' : ''}${r.alertas.length ? ' ⚠ ' + r.alertas.join(' ') : ''}`).join('\n')), ops([{ n: 'Abrir Reportes', app: { ir: 'reportes' } }])];
       },
       calcular(q) {
         const base = q.monto;
         const e = E();
-        const emp = Object.values(e.empresas)[0];
+        const x = pro(q.proyecto);
+        const emp = e.empresas[(x && x.empresaId) || q.empresa || unaEmpresa()] || (q.cliente && !q.soloIva && varias() ? null : Object.values(e.empresas)[0]);
+        if (!emp && varias()) return [txt('¿A nombre de cuál de sus empresas? Cambia el ICA y el régimen.'), ops(empresasActivas().map((y) => ({ n: y.razonSocial, consultaFija: { consulta: 'calcular', q: { ...q, empresa: y.id } } })))];
         const iva = q.iva || { modo: 'mas', ppm: 190000 };
         const b = iva.modo === 'incluido' ? Math.round((base * 1e6) / (1e6 + iva.ppm)) : base;
         const vIva = N.aplicarTarifa(b, iva.ppm);
         const filas = [['Base', $p(b)], [`IVA ${iva.ppm ? N.formatoTarifa(iva.ppm) : iva.modo}`, $p(vIva)], ['Total', $p(b + vIva)]];
         if (q.soloIva) return [kv('Cálculo del IVA', filas)];
         if (!q.cliente) return [kv('Cálculo', filas), txt('Para calcular las retenciones dígame el cliente: «¿cuánto me retiene Constructora X por 10 millones?».')];
-        const x = pro(q.proyecto);
-        const r = N.sugerirRetenciones(e, { clienteId: q.cliente, fecha: hoy(), baseAntesIva: b, iva: vIva, conceptoRetencion: (x && x.conceptoRetencion) || (emp && emp.conceptoRetencion) || '', icaPpm: emp ? emp.icaPpm : 0 });
+        const r = N.sugerirRetenciones(e, { clienteId: q.cliente, empresaId: emp && emp.id, proyectoId: q.proyecto, fecha: hoy(), baseAntesIva: b, iva: vIva, conceptoRetencion: (x && x.conceptoRetencion) || (emp && emp.conceptoRetencion) || '' });
         const tr = suma(r.retenciones, (y) => y.valor);
         return [kv(`Si le factura a ${nCli(q.cliente)}`, [...filas, ...r.retenciones.map((y) => [`${RET[y.tipo]} (${N.formatoTarifa(y.ppm)})`, `− ${$p(y.valor)}`]), ['Neto por recibir', $p(b + vIva - tr)]]), txt((r.retenciones.length ? 'Es un estimado: lo definitivo es lo que el cliente practique.' : 'Según su ficha, este cliente no practica retenciones para esa base.') + (r.avisos.length ? ' ' + r.avisos.join(' ') : ''), 'tenue')];
+      },
+      porcentaje(q) {
+        const v = N.aplicarTarifa(q.monto, q.ppm);
+        return [kv('Cálculo', [['Valor', $p(q.monto)], [`El ${N.formatoTarifa(q.ppm)}`, $p(v)], ['Sumado', $p(q.monto + v)], ['Restado', $p(q.monto - v)]])];
+      },
+      iva(q) {
+        const r = q.periodo || L.periodo('este mes', hoy());
+        const m = metricas(q, r);
+        return [txt(`${enPeriodo(r)} el IVA generado${de(q)} es de **${$p(m.iva + m.ivaNotas)}**.`), kv('', [['Base facturada', $p(m.base)], ['IVA de las facturas', $p(m.iva)], ['IVA de las notas', $p(m.ivaNotas)], ['IVA generado', $p(m.iva + m.ivaNotas)]]), txt('Es solo el IVA de lo facturado. Para la declaración falta restar el IVA descontable y el ReteIVA, que calcula su contador.', 'tenue')];
+      },
+      promedio(q) {
+        const que = q.que;
+        let r = q.periodo;
+        if (!r || r.hasta.slice(0, 7) === r.desde.slice(0, 7)) {
+          // Los meses completos que haya, hasta 12: el mes en curso bajaría el promedio
+          const fin = N.sumarDias(hoy().slice(0, 8) + '01', -1);
+          const primera = facturas().filter(filtro(q)).map((f) => f.fechaEmision).sort()[0];
+          if (!primera || primera > fin) return [txt('Todavía no hay un mes completo de facturas para sacar un promedio.')];
+          const hace12 = new Date(Date.UTC(+fin.slice(0, 4), +fin.slice(5, 7) - 12, 1)).toISOString().slice(0, 10);
+          const desde = primera.slice(0, 8) + '01' > hace12 ? primera.slice(0, 8) + '01' : hace12;
+          r = { desde, hasta: fin, nombre: `${campoMes.ver(desde.slice(0, 7))} a ${campoMes.ver(fin.slice(0, 7))}` };
+        }
+        const hasta = r.hasta > hoy() ? hoy() : r.hasta;
+        const n = (+hasta.slice(0, 4) - +r.desde.slice(0, 4)) * 12 + +hasta.slice(5, 7) - +r.desde.slice(5, 7) + 1;
+        const m = metricas(q, r);
+        const v = que === 'recaudado' ? m.recibido : m.neto;
+        return [txt(`En promedio se ${que === 'recaudado' ? 'reciben' : 'facturan'} **${$p(Math.round(v / n))}** al mes${de(q)}: ${$p(v)} en ${plural(n, 'mes', 'meses')} (${r.nombre})${que === 'recaudado' ? '' : ', con IVA y descontadas las notas'}.`)];
+      },
+      pagadores(q) {
+        const g = {};
+        for (const f of facturas().filter(filtro(q))) {
+          if (f.anulada || tot(f).saldoExigible > 0) continue;
+          const u = f.aplicaciones.filter((a) => !a.reversado).map((a) => a.fecha).sort().pop();
+          if (u) (g[f.clienteId] = g[f.clienteId] || []).push([N.diasEntre(f.fechaEmision, u), N.diasEntre(f.fechaVencimiento, u)]);
+        }
+        const l = Object.entries(g).map(([id, x]) => ({ id, n: x.length, dias: Math.round(suma(x, (y) => y[0]) / x.length), tarde: Math.round(suma(x, (y) => y[1]) / x.length) })).sort((a, b) => (q.rapidos ? a.dias - b.dias : b.dias - a.dias));
+        if (!l.length) return [txt('Todavía no hay facturas pagadas para medir los días de pago.')];
+        const v = (x) => (x.tarde > 0 ? `${plural(x.tarde, 'día', 'días')} tarde` : x.tarde < 0 ? `${plural(-x.tarde, 'día', 'días')} antes` : 'a tiempo');
+        return [txt(`El que ${q.rapidos ? 'más rápido' : 'más tarde'} paga es **${nCli(l[0].id)}**: a los ${l[0].dias} días de facturado.`), ...informe({ nombre: 'dias_de_pago', cols: ['Cliente', { n: 'Facturas pagadas', der: 1 }, { n: 'Días en pagar', der: 1 }, 'Frente al plazo'], filas: l.map((x) => [nCli(x.id), String(x.n), String(x.dias), v(x)]), abre: l.map((x) => ({ abrir: 'estadoCuenta', id: x.id })) })];
+      },
+      gerente(q) {
+        const r = q.periodo || L.periodo('este mes', hoy());
+        const m = metricas(q, r);
+        const s = saldos(q);
+        const top = N.carteraPorEdades(E(), hoy(), fE(q)).filas.filter((f) => f.vencido > 0).sort((a, b) => b.vencido - a.vencido).slice(0, 3);
+        const prox = N.vencimientosProximos(E(), hoy(), 30, fE(q));
+        const pr = N.resumenProyectos(E(), { empresaId: fE(q).empresaId, clienteId: q.cliente }).filter((x) => x.porFacturar > 0);
+        const filas = [['Facturado neto', $p(m.neto)], ['Recibido en bancos', $p(m.recibido)], ['Retenciones practicadas', $p(m.retenido)], ['Cartera por cobrar hoy', $p(s.total)], ['De ella, vencida', `${$p(s.vencido)}${s.total ? ` (${Math.round((s.vencido / s.total) * 100)} %)` : ''}`], ['Vence en 30 días', $p(suma(prox, (f) => tot(f).saldoExigible))], ['Días promedio de cobro', m.dso === null ? '—' : String(m.dso)], ['Falta por facturar en contratos', $p(suma(pr, (x) => x.porFacturar))]];
+        const cuerpo = [`Informe de facturación y cartera · ${r.nombre}${varias() ? ` · ${fE(q).empresaId ? nEmp(fE(q).empresaId) : 'todas las empresas'}` : ` · ${empresasActivas().map((x) => x.razonSocial).join('')}`}`, `Corte: ${bonita(hoy())}`, '', ...filas.map(([a, b]) => `• ${a}: ${b}`), ...(top.length ? ['', 'Mayores saldos vencidos:', ...top.map((f) => `• ${nCli(f.clienteId)}: ${$p(f.vencido)}`)] : [])].join('\n');
+        ultimaTabla = { nombre: 'informe_gerencia', cols: ['Concepto', 'Valor'], filas };
+        return [txt(`Informe para la gerencia, ${r.nombre}${de(q)}. Puede copiarlo o llevarlo a Excel.`), { t: 'copiar', texto: cuerpo }, ops([{ n: '⬇ Llevar a Excel', v: 'en excel' }, { n: 'Cartera en PDF', app: { reporte: 'cartera', formato: 'pdf' } }, { n: 'Libro de facturación en PDF', app: { reporte: 'libro', desde: r.desde, hasta: r.hasta, formato: 'pdf' } }])];
       },
       dv: (q) => [txt(`El NIT ${q.nit} lleva dígito de verificación **${N.digitoVerificacion(q.nit)}**: ${q.nit}-${N.digitoVerificacion(q.nit)}.`)],
       uvt(q) {
@@ -1835,29 +2055,31 @@
       conciliacion() {
         const x = parejasBanco();
         if (!x.recs.length) return [txt('Todos los recaudos están conciliados con el banco.', 'bien')];
-        return [txt(`Hay ${plural(x.recs.length, 'recaudo', 'recaudos')} por conciliar, por ${$p(suma(x.recs, (r) => r.valor))}: ${x.seguras.length} con pareja segura en el extracto, ${x.dudosas.length} con varias y ${x.sin.length} sin coincidencia.`), ops([...(x.seguras.length && puede('banco.conciliado') ? [{ n: '🏦 Conciliar las seguras', v: 'concilia los recaudos', primaria: true }] : []), { n: 'Abrir Conciliación', app: { ir: 'conciliacion' } }])];
+        return [txt(`Hay ${plural(x.recs.length, 'recaudo', 'recaudos')} por conciliar, por ${$p(suma(x.recs, (r) => r.valor))}: ${x.seguras.length} con pareja segura en el extracto, ${x.dudosas.length} con varias, ${plural(x.grupos.length, 'caso', 'casos')} de pagos agrupados y ${x.sin.length} sin coincidencia.`), ops([...(x.seguras.length && puede('banco.conciliado') ? [{ n: '🏦 Conciliar las seguras', v: 'concilia los recaudos', primaria: true }] : []), { n: 'Abrir Conciliación', app: { ir: 'conciliacion' } }])];
       },
       comparar(q) {
         const r = q.periodo || L.periodo('este mes', hoy());
         const dias = N.diasEntre(r.desde, r.hasta) + 1;
         const mesCompleto = r.desde.endsWith('-01') && r.hasta === L.finMes(+r.hasta.slice(0, 4), +r.hasta.slice(5, 7));
         let ant;
-        if (mesCompleto) {
+        if (q.contra) ant = q.contra;
+        else if (mesCompleto) {
           const meses = (+r.hasta.slice(0, 4) - +r.desde.slice(0, 4)) * 12 + +r.hasta.slice(5, 7) - +r.desde.slice(5, 7) + 1;
           const d = new Date(Date.UTC(+r.desde.slice(0, 4), +r.desde.slice(5, 7) - 1 - meses, 1)).toISOString().slice(0, 10);
           ant = { desde: d, hasta: N.sumarDias(r.desde, -1) };
         } else ant = { desde: N.sumarDias(r.desde, -dias), hasta: N.sumarDias(r.desde, -1) };
         const [a, b] = [metricas(q, r), metricas(q, ant)];
         const pct = (x, y) => (y ? `${x >= y ? '▲' : '▼'} ${Math.abs(((x - y) / y) * 100).toFixed(1).replace('.', ',')} %` : '—');
-        const F = [['Facturado', 'facturado'], ['Recaudado', 'recaudado'], ['Retenciones', 'retenido']];
-        return [txt(`${mayus(r.nombre)} frente al período anterior (${bonita(ant.desde)} a ${bonita(ant.hasta)})${de(q)}:`), ...(r.hasta > hoy() ? [txt('Tenga en cuenta que este período aún no termina.', 'tenue')] : []), ...informe({ nombre: 'comparacion', cols: ['', { n: mayus(r.nombre), der: 1 }, { n: 'Anterior', der: 1 }, { n: 'Cambio', der: 1 }], filas: F.map(([n, k]) => [n, $p(a[k]), $p(b[k]), pct(a[k], b[k])]), crudas: F.map(([n, k]) => [n, N.numExcel(a[k]), N.numExcel(b[k]), pct(a[k], b[k])]) })];
+        const F = [['Facturado neto', 'neto'], ['Recibido en bancos', 'recibido'], ['Retenciones', 'retenido']].filter((x) => !(q.proyecto && x[1] === 'recibido')).concat(q.proyecto ? [['Recaudado', 'recaudado']] : []);
+        const nAnt = q.contra ? mayus(q.contra.nombre) : 'Anterior';
+        return [txt(`${mayus(r.nombre)} frente a ${q.contra ? q.contra.nombre : `el período anterior (${bonita(ant.desde)} a ${bonita(ant.hasta)})`}${de(q)}:`.replace('frente a el ', 'frente al ')), ...(r.hasta > hoy() ? [txt('Tenga en cuenta que este período aún no termina.', 'tenue')] : []), ...informe({ nombre: 'comparacion', cols: ['', { n: mayus(r.nombre), der: 1 }, { n: nAnt, der: 1 }, { n: 'Cambio', der: 1 }], filas: F.map(([n, k]) => [n, $p(a[k]), $p(b[k]), pct(a[k], b[k])]), crudas: F.map(([n, k]) => [n, N.numExcel(a[k]), N.numExcel(b[k]), pct(a[k], b[k])]) })];
       },
       cobro(q) {
         let l = q.facturas && q.facturas.length ? q.facturas.map(fac).filter((f) => !f.anulada && tot(f).saldoExigible > 0) : saldos(q).vencidas;
         const clienteId = q.facturas && q.facturas.length ? fac(q.facturas[0]).clienteId : q.cliente;
         if (!clienteId) {
-          const v = N.carteraPorEdades(E(), hoy()).filas.filter((f) => f.total > f.por_vencer).slice(0, 6);
-          return v.length ? [txt('¿A qué cliente le cobramos? Estos tienen saldo vencido:'), ops(v.map((f) => ({ n: nCli(f.clienteId), det: `${$p(f.total - f.por_vencer)} vencido`, v: 'redacta un cobro para ' + nCli(f.clienteId) })))] : [txt('Nadie tiene saldo vencido.', 'bien')];
+          const v = N.carteraPorEdades(E(), hoy(), fE({})).filas.filter((f) => f.vencido > 0).slice(0, 6);
+          return v.length ? [txt('¿A qué cliente le cobramos? Estos tienen saldo vencido:'), ops(v.map((f) => ({ n: nCli(f.clienteId), det: `${$p(f.vencido)} vencido`, v: 'redacta un cobro para ' + nCli(f.clienteId) })))] : [txt('Nadie tiene saldo vencido.', 'bien')];
         }
         const vencidas = l.length && l.every((f) => est(f) === 'vencida');
         if (!l.length) l = saldos({ cliente: clienteId }).lista.filter((f) => tot(f).saldoExigible > 0);
@@ -1880,22 +2102,45 @@
     const frasePeriodo = (q) => (q.periodo ? ' ' + q.periodo.txt : '') + (q.cliente ? ' de ' + nCli(q.cliente) : '') + (q.proyecto ? ' del proyecto ' + codPro(q.proyecto) : '');
     function agrupar(q, r, que) {
       const g = {};
-      const clave = { cliente: (f) => nCli(f.clienteId), proyecto: (f) => nPro(f.proyectoId), mes: (f, d) => d.slice(0, 7) }[q.grupo];
+      const clave = { cliente: (f) => nCli(f.clienteId), proyecto: (f) => nPro(f.proyectoId), empresa: (f) => nEmp(f.empresaId), mes: (f, d) => d.slice(0, 7) }[q.grupo];
       for (const f of facturas().filter(filtro(q))) {
-        if (que === 'facturado' && enRango(f.fechaEmision, r)) g[clave(f, f.fechaEmision)] = (g[clave(f, f.fechaEmision)] || 0) + f.total;
-        if (que === 'recaudado') for (const a of f.aplicaciones) if (!a.reversado && enRango(a.fecha, r)) g[clave(f, a.fecha)] = (g[clave(f, a.fecha)] || 0) + a.valor;
+        const poner = (d, v) => { if (v && enRango(d, r)) g[clave(f, d)] = (g[clave(f, d)] || 0) + v; };
+        if (que === 'facturado') {
+          poner(f.fechaEmision, f.total);
+          for (const n of f.notasCredito) poner(n.fecha, -n.valor);
+          for (const n of f.notasDebito) poner(n.fecha, n.valor);
+        } else for (const a of f.aplicaciones) {
+          poner(a.fecha, a.valor);
+          if (a.reversado && a.reversadoEl) poner(a.reversadoEl, -a.valor);
+        }
       }
-      const l = Object.entries(g).sort((a, b) => (q.grupo === 'mes' ? (a[0] < b[0] ? -1 : 1) : b[1] - a[1]));
+      let l = Object.entries(g).sort((a, b) => (q.grupo === 'mes' ? (a[0] < b[0] ? -1 : 1) : b[1] - a[1]));
       if (!l.length) return [txt(`No hay nada ${que} en ${r.nombre}.`)];
       const total = suma(l, (x) => x[1]);
       const ver = (k) => (q.grupo === 'mes' ? campoMes.ver(k) : k);
-      return [txt(`${mayus(que)} por ${q.grupo}, ${r.nombre}${de(q)}: ${$p(total)}.`), ...informe({ nombre: `${que}_por_${q.grupo}`, cols: [mayus(q.grupo), { n: mayus(que), der: 1 }, { n: '%', der: 1 }], filas: l.map(([k, v]) => [ver(k), $p(v), ((v / total) * 100).toFixed(1).replace('.', ',') + ' %']), crudas: l.map(([k, v]) => [ver(k), N.numExcel(v), ((v / total) * 100).toFixed(1).replace('.', ',')]) })];
+      const primero = q.ranking ? [txt(l[1] && l[1][1] === l[0][1] ? `Van iguales **${l[0][0]}** y **${l[1][0]}**, con ${$p(l[0][1])} cada uno.` : `El primero es **${l[0][0]}**, con ${$p(l[0][1])} ${que === 'facturado' ? 'facturados' : 'pagados'}.`)] : [];
+      if (q.ranking && q.n) l = l.slice(0, q.n);
+      return [...primero, txt(`${mayus(que)}${que === 'facturado' ? ' neto' : ''} por ${q.grupo}, ${r.nombre}${de(q)}: ${$p(total)}.`), ...informe({ nombre: `${que}_por_${q.grupo}`, cols: [mayus(q.grupo), { n: mayus(que), der: 1 }, { n: '%', der: 1 }], filas: l.map(([k, v]) => [ver(k), $p(v), ((v / total) * 100).toFixed(1).replace('.', ',') + ' %']), crudas: l.map(([k, v]) => [ver(k), N.numExcel(v), ((v / total) * 100).toFixed(1).replace('.', ',')]) })];
     }
 
     /* ═══════════ Reconocer qué se pide ═══════════ */
     const RE_REG = /\b(registr\w*|crea\w*|cree\w*|agreg\w*|anad\w*|ingres[ae]\w*|mete\w*|anot\w*|nuev[oa]|carg(a|ar|ue)\w*|subir?|sube|incluye|apunt\w*|quiero hacer|vamos a hacer|hacer un|hagamos)\b/;
     const RE_EDITA = /\b(cambi\w*|actualiz\w*|modific\w*|corrig\w*|corregir|pon(er|le|ga)?|ajusta\w*|edita\w*|marca\w*|ahora|ya no|deja de|dejo de|pasa\w* a|activa\w*|inactiva\w*|desactiva\w*|reactiva\w*|suspend\w*|termin[ao]\w*|liquid\w*|finaliz\w*|reanuda\w*)\b/;
     const RE_VER = /\b(muestra\w*|mostrar\w*|lista\w*|listado|ver|dame|dime|relacion|cuales|que|consulta\w*|busca\w*|trae\w*|informe|reporte|cuant[oa]s?|hay|quien)\b/;
+
+    /** Palabras de la frase que ARKO no conoce y que podrían cambiar lo que se está pidiendo. */
+    function extranas(p) {
+      const nombres = [...Object.values(E().clientes).map((x) => x.razonSocial), ...Object.values(E().proyectos).map((x) => `${x.codigo} ${x.nombre} ${x.contrato}`), ...Object.values(E().usuarios).map((x) => `${x.nombre} ${x.usuario}`), ...Object.values(E().empresas).map((x) => x.razonSocial), ...cuentasUsadas(), ...Object.keys(alias())].flatMap(L.palabras);
+      const propias = new Set(nombres);
+      return L.palabras(p.t).filter((w) => {
+        if (w.length < 4 || /\d/.test(w) || CONOCIDAS.has(w) || EN_VOCAB.has(w) || L.VACIAS.has(w) || propias.has(w)) return false;
+        if (EN_VOCAB.has(corregirPalabra(w)) || EN_VOCAB.has(w.replace(/e?s$/, ''))) return false;
+        if ((p.clienteId || p.proyectoId || (p.dudaCliente || []).length || p.dudaProyecto) && nombres.some((n) => L.parecido(w, n) >= 0.74)) return false;
+        return !DETECTADAS.test(w);
+      });
+    }
+    // Verbos y términos que las reglas de abajo reconocen por su raíz
+    const DETECTADAS = /^(factur|registr|rejistr|regsitr|pag|cobr|recaud|abon|consign|transf|gir|deposit|deb|deud|adeud|venc|vence|vend|venta|client|proyect|reten|reteni|retien|rete|certific|concili|anticip|garant|not|anul|revers|clasific|reclasific|cierr|cerr|reabr|abr|compar|calcul|simul|export|descarg|muestr|mostr|list|busc|trae|resum|inform|report|numerac|consecut|salto|hueco|resoluc|audit|integr|alter|bitac|moviment|promedi|demor|tard|rotac|deposit|entr|recib|ingres|pend|agend|acept|reclam|acus|radian|cruz|amortiz|aplic|redact|escrib|prepar|cart|mensaj|recordator|contrat|dso|usuari|permis|contrasen|gener|declar|emit|liber|empres|gerenc|ejecutiv|junt|socio|pagador|mejor|flujo|esper|proyecc)/;
 
     /** Devuelve {accion}|{consulta,q}|{ir}|{saber}|{fijo} o null. El orden importa: va de lo específico a lo general. */
     function detectar(p) {
@@ -1918,6 +2163,8 @@
         return otro && otro.consulta ? { ...otro, excel: true } : { fijo: 'excel' };
       }
 
+      if (/\b(deshac\w*|deshaz|quit\w*|anul\w*|suelt\w*|revers\w*)\b.*\bconcilia/.test(c)) return { fijo: 'desconciliar' };
+      if (!p.pregunta && /\b(anul\w*|quit\w*|elimin\w*|borr\w*|deshac\w*)\b.*\bregistro\b/.test(c) && (tieneF || /\b(facturas?|notas?)\b/.test(c))) return acc('anularRegistro');
       // Lo que ARKO no hace
       if (/\b(contrasena|clave|password)\b/.test(c) && !/certificad|cufe/.test(c)) return p.pregunta && /olvid|recuper/.test(c) ? { saber: true } : { fijo: 'usuarios' };
       if (/\busuarios?\b|\b(rol|roles|permisos?)\b/.test(c)) return /\b(que|cual|para que|explica|significa|como)\b/.test(c) && !RE_REG.test(c) ? { saber: true } : { fijo: 'usuarios' };
@@ -1927,12 +2174,19 @@
       if (/^(?:arko |oye |y )?(como|que es|que son|que significa|para que|por que|explica\w*|cual es la diferencia|que pasa si|cada cuanto|donde (veo|encuentro|esta|se|registro|puedo))\b/.test(c) && !/^(?:y )?como (va|vamos|esta|estan|van|estamos|quedo|sigue)\b/.test(c) && !/^por que (se )?(valor|cuanto)/.test(c)) return { saber: true };
 
       const verbo = !p.pregunta;
+      if (p.monto && p.porciento !== undefined && /\d ?% (de|sobre|del|a)\b/.test(c) && !/\b(iva|garantia|reten\w*|rete\w*|descuento|nota|factur\w*|contrat\w*|proyecto|anticipo|pag\w*)\b/.test(c)) return con('porcentaje', { monto: p.monto, ppm: p.porciento });
       // Acciones
       if (/\breabr\w*|\bvuelv\w* a abrir\b.*\b(mes|periodo)/.test(c)) return acc('reabrir');
       if (verbo && /\b(cierr\w*|cerrar|cierre)\b/.test(c) && (/\b(mes|periodo)\b/.test(c) || (p.periodo && p.periodo.desde.slice(0, 7) === p.periodo.hasta.slice(0, 7)))) return acc('cerrar');
       if (/\b(meses|periodos?|mes)\b.*\bcerrad/.test(c)) return con('cierres');
       if (verbo && /\brevers\w*|\bdeshac\w*|\bdeshaz\b|\brebot\w*|\bdevuelve el (pago|recaudo)\b/.test(c)) return acc('reversar');
       if (verbo && (/\breclasific\w*/.test(c) || (tieneF && /\b(pas[ae]\w*|mueve\w*|mover|cambia\w*)\b/.test(c) && (p.proyectoId || /\b(proyecto|obra)\b/.test(c))))) return acc('reclasificar');
+      const malHecho = /\b(mal (registrad|digitad|hech|escrit|cargad|ingresad)\w*|(quedo|esta|quedaron|estan) mal|equivocad\w*|me equivoque|por error|errad[oa])\b/.test(c);
+      if (verbo && /\bgarantias?\b/.test(c) && tieneF && /\b(liber\w*|cobr\w*|desde|devuelv\w*|entreg\w*)\b/.test(c)) return acc('garantia');
+      if (verbo && !/\bnotas?\b|\bclientes?\b|\bplazo\b/.test(c) && (malHecho || /\b(corrig\w*|corregir|edit\w*|modific\w*|cambi\w*|actualiz\w*)\b/.test(c))) {
+        if (/\b(pagos?|recaudos?|abonos?|consignacion)\b/.test(c)) return { fijo: 'corregirPago' };
+        if (tieneF || /\bfacturas?\b/.test(c)) return { fijo: 'corregirFactura' };
+      }
       if (/\bcertificad/.test(c)) return verbo && !RE_VER.test(c) && !/\b(sin|falta\w*|pendientes?)\b/.test(c) ? acc('certificado') : con('certificados');
       if (/\bconcili\w*/.test(c)) return verbo && /\b(concilia\w*|cruza\w*)\b/.test(c) && !/\b(sin|por|pendientes?|falta\w*)\b conciliar|\bpendientes?\b/.test(c) && !RE_VER.test(c) ? acc('conciliar') : con('conciliacion');
       if (verbo && /\bextracto\b/.test(c)) return { fijo: 'adjuntar' };
@@ -1953,6 +2207,8 @@
       if (verbo && /\b(resolucion)\b/.test(c) && (RE_REG.test(c) || /\bprefijo\b/.test(c))) return acc('resolucion');
       if (verbo && /\buvt\b/.test(c) && (RE_REG.test(c) || /\bqued/.test(c))) return acc('uvt');
       if (verbo && /\bconceptos? de retencion\b/.test(c) && (RE_REG.test(c) || RE_EDITA.test(c))) return { fijo: 'concepto' };
+      // «factura de hoy al roble por 3 millones más iva»: con cliente, valor e IVA es una factura nueva
+      if (verbo && !tieneF && p.monto && /^(una |la )?(nueva )?factura (de|a|al|para|por)\b/.test(c) && (p.iva || p.clienteId) && q.min === undefined && q.max === undefined && !q.estado) return acc('factura');
       const obj = objeto(c);
       if (verbo && RE_REG.test(c) && obj) return acc(obj);
       if (verbo && /\b(le )?(factur(e|amos|o)|emit(i|imos|io)|hicimos una factura)\b/.test(c) && (p.monto || tieneF) && !RE_VER.test(c)) return acc('factura');
@@ -1969,6 +2225,7 @@
 
       // Consultas
       if (/\b(pendientes?|agenda|resumen) (de |para |del )?(hoy|dia|el dia)\b|\bque (tengo|hay|tenemos|me falta|debo|toca) (pendiente|para hoy|hacer|por hacer)\b|^(pendientes|mis pendientes|resumen|novedades|alertas|que hay de nuevo|como vamos|como estamos)[ .]*$/.test(c)) return con('pendientes');
+      if (/\b(informe|resumen|reporte|panorama|balance)\b.*\b(gerente|gerencia|junta|socios|ejecutivo|general|del mes|mensual|(este|el) mes)\b/.test(c) || (/\b(informe|resumen|reporte)\b/.test(c) && p.periodo && !/\b(factur\w*|pagos?|recaud\w*|reten\w*|cartera|iva|clientes?|proyectos?|hoy|dia)\b/.test(c))) return con('gerente');
       if (/\bdigito de verificacion\b|\bdv\b/.test(c)) {
         const n = p.doc ? p.doc.numero : (/(\d[\d.]{4,14}\d)/.exec(p.t) || [])[1];
         return n ? con('dv', { nit: N.limpiarNit(n) }) : { fijo: 'pideNit' };
@@ -1977,15 +2234,26 @@
       if (p.monto && /\b(cuanto|calcul\w*|simul\w*|si (le )?factur\w*|neto)\b/.test(c) && /\b(reten\w*|retien\w*|neto|rete\w*|iva|factur\w*)\b/.test(c)) return con('calcular', { monto: p.monto, iva: p.iva, soloIva: /\biva\b/.test(c) && !/\b(reten|retien|neto)/.test(c) && !p.clienteId });
       if (/\b(integridad|alterad|integra)\w*/.test(c)) return con('integridad');
       if (/\b(bitacora|auditoria|quien (registro|hizo|creo|reverso|anulo|cambio)|que (hizo|registro|hicieron|se registro|se hizo)|ultim[oa]s (movimientos|registros|acciones|cambios))\b/.test(c)) return con('bitacora', { usuario: usuarioEn(c), tipo: (/\bfactur/.test(c) && 'factura.registrada') || (/\b(pagos?|recaudos?)\b/.test(c) && 'recaudo.') || (/\bnotas?\b/.test(c) && 'nota.') || (/\bclientes?\b/.test(c) && 'cliente.') || (/\bproyectos?\b/.test(c) && 'proyecto.') || undefined, n: q.n || (/\bla ultima\b|\bel ultimo\b/.test(c) ? 1 : undefined) });
+      if (/\bpromedios?\b/.test(c) && !/\bdias\b|\bcobro\b|\bcartera\b/.test(c)) return con('promedio', { que: /\b(recaud\w*|recib\w*|entr\w*|cobr\w*|pag\w*|ingres\w*)\b/.test(c) ? 'recaudado' : 'facturado' });
+      if (/\biva\b/.test(c) && !p.monto && !/\brete\w*|\bretuv\w*|\bcertific\w*/.test(c)) return con('iva');
+      if (p.meses.length === 2 && /\bcompar\w*|\bfrente\b|\bversus\b|\bvs\b|\bcontra\b|\bdiferencia\b/.test(c)) {
+        const [a, b] = p.meses.map((m) => L.periodo('de ' + m, hoy()));
+        return con('comparar', a.desde < b.desde ? { periodo: b, contra: a } : { periodo: a, contra: b });
+      }
       if (/\bcompar\w*|\bfrente al\b|\brespecto (al|del)\b|\bversus\b/.test(c)) return con('comparar', q.periodo && /anterior|pasado/.test(q.periodo.txt || '') && ultimaConsulta ? { periodo: ultimaConsulta.q.periodo } : ultimaConsulta && !q.periodo ? { periodo: ultimaConsulta.q.periodo, cliente: q.cliente || ultimaConsulta.q.cliente, proyecto: q.proyecto || ultimaConsulta.q.proyecto } : {});
       if (/\b(numeracion|consecutivos?|numeros? (de facturas? )?(que )?(faltan?|disponibles)|saltos|huecos|resolucion(es)?|faltan? (numeros|facturas))\b/.test(c)) return con('numeracion');
       if (/\bgarantias?\b/.test(c)) return con('garantias');
+      if (/\b(paga|pagan|pagador(es)?|pagado)\b.*\b(mas )?(tarde|rapido|demorad\w*|puntual\w*)\b|\b(mejor(es)?|peor(es)?) pagador(es)?\b|\bmas (se )?demora\w* (en|para) pagar\b/.test(c)) return con('pagadores', { rapidos: /\b(rapido|mejor|mejores|puntual\w*)\b/.test(c) });
+      const m60 = /\b(\d{1,3}) (dias|meses)\b/.exec(c);
+      if (m60 && /\bno (me |nos )?(ha|han|haya|hayan) (pagado|cancelado)|\bsin pagar|\b(vencid|mora|atras|retras)\w*|\bdeb(e|en|iendo)\b/.test(c) && !/\b(ultim|proxim)/.test(c)) return con('lista', { dias: Number(m60[1]) * (m60[2] === 'meses' ? 30 : 1), estado: undefined, periodo: undefined, porVencimiento: undefined, orden: 'antiguas', n: undefined });
+      if (/\b(mejor(es)?|principal(es)?|top|ranking)\b.*\bclientes?\b|\bclientes?\b.*\b(que )?(mas|mayor)\b.*\b(compr\w*|factur\w*|vend\w*|ventas)|\bclientes? (mas )?(grandes?|importantes?)\b|\ba (quien|que cliente|cual cliente)\b.*\bfactur\w*|\bquien(es)? (nos )?(ha |han )?(compr\w*) mas\b/.test(c) && !/\b(deb\w*|vencid\w*|mora|deud\w*)\b/.test(c)) return con('facturado', { grupo: 'cliente', ranking: true });
+      if (/\b(quien|que cliente|cual cliente|cliente que)\b.*\bmas (nos )?(ha |han )?pag\w*|\bquien (nos )?(paga|ha pagado) mas\b/.test(c)) return con('recaudado', { grupo: 'cliente', ranking: true });
       if (/\b(dso|dias (promedio )?de (cobro|cartera)|cuanto (se |nos )?(demor|tard)\w*|rotacion)\b/.test(c)) return p.clienteId ? con('cliente') : con('dso');
       if (/\b(quien(es)?|cuales? clientes?|que clientes?|top|mayores|principales|peores)\b.*\b(deb\w*|deudor\w*|deuda\w*|mora|atrasad\w*|vencid\w*)\b|\bquien(es)? (nos )?(no (nos )?(ha|han) (pagado|cancelado)|esta\w* (en mora|atrasad\w*))\b|\bdeudores\b|\bmorosos\b|\bmas (nos )?deben?\b/.test(c)) return con('deudores', { vencido: /\b(vencid|mora|atrasad|moros)|no (nos )?(ha|han) pagado/.test(c) });
       if (tieneF && !p.sinRegistrar.length && p.facturas.length) return con('factura');
       if (tieneF && p.dudaFactura.length) return { fijo: 'dudaFactura' };
       if (tieneF) return { fijo: 'sinFactura' };
-      if (/\bque (facturas )?(se )?venc\w*|\bvencimientos?\b|\bvencen\b|\bpor vencer\b|\bpor vencerse\b/.test(c)) {
+      if (/\bque (facturas )?(se )?venc\w*|\bvencimientos?\b|\bvencen\b|\bpor vencer\b|\bpor vencerse\b|\b(va|van) a (entrar|pagar)\b|\bflujo\b|\besperamos recibir\b|\b(proyecci\w*|pronostico|estimado) (de |del )?(recaudos?|ingresos?|cobros?|pagos?|caja)\b/.test(c)) {
         const m = /\b(\d{1,3}) dias\b/.exec(c);
         return con('vencen', { dias: m ? Number(m[1]) : undefined });
       }
@@ -1994,7 +2262,7 @@
         if (p.clienteId && /\bretiene\b/.test(c)) return con('cliente');
         return con('retenido', { tipoRet: tipoRet(c) });
       }
-      const grupo = /\bpor (cada )?clientes?\b/.test(c) ? 'cliente' : /\bpor (cada )?(proyectos?|obras?)\b/.test(c) ? 'proyecto' : /\bpor mes(es)?\b|\bmes a mes\b|\bmensual/.test(c) ? 'mes' : undefined;
+      const grupo = /\bpor (cada )?clientes?\b/.test(c) ? 'cliente' : /\bpor (cada )?(proyectos?|obras?)\b/.test(c) ? 'proyecto' : /\bpor (cada )?empresas?\b/.test(c) ? 'empresa' : /\bpor mes(es)?\b|\bmes a mes\b|\bmensual/.test(c) ? 'mes' : undefined;
       if (/\bfactur(ado|amos|e|ada|aron|acion|o|ar)\b|\bventas?\b|\bvendi\w*/.test(c) && !/\bpor facturar\b|\bfalta\w* (por )?facturar\b/.test(c)) return con('facturado', { grupo });
       if (/\b(recaud\w*|cobramos|cobrado|entro|entraron|ingresos?|recibimos|pagaron|pagos?|pagado|abonos?)\b/.test(c) && !/\bfacturas\b/.test(c)) return con('recaudado', { grupo });
       if (/\bproyectos\b|\bobras\b|\b(por|falta\w*) (por )?facturar\b/.test(c) && !p.proyectoId) return con('proyectos', { porFacturar: /facturar/.test(c) });
@@ -2019,7 +2287,8 @@
     };
     function consultaBase(p) {
       const c = p.c;
-      const q = { cliente: p.clienteId, proyecto: p.proyectoId, facturas: p.facturas, periodo: p.periodo || undefined, n: p.n };
+      const q = { cliente: p.clienteId, empresa: p.empresaId, proyecto: p.proyectoId, facturas: p.facturas, periodo: p.periodo || undefined, n: p.n };
+      if (/\b(dolares|usd|euros|eur|moneda extranjera|otra moneda)\b/.test(p.c || p.t)) q.extranjera = true;
       if (/\b(vencidas?|en mora|atrasadas?)\b/.test(c)) q.estado = 'vencida';
       else if (/\b(anuladas?)\b/.test(c)) q.estado = 'anulada';
       else if (/\b(sin pagar|por cobrar|pendientes?|no pagadas|sin cobrar|con saldo|abiertas|no (?:nos |me )?(?:ha|han) (?:pagado|cancelado)|nos deben|debe|deben)\b/.test(c)) q.estado = 'pendientes';
@@ -2082,9 +2351,20 @@
       usuarios: () => [txt('Los usuarios, roles y contraseñas los maneja el administrador directamente en Configuración. Por seguridad yo no los toco, y no me escriba contraseñas aquí.', 'aviso'), ops([{ n: 'Abrir Configuración', app: { ir: 'configuracion' } }])],
       borrar: (i, p) => {
         const f = p.facturas[0] || (/factura/.test(p.c) ? rec.facturaId : null);
-        return [txt('En ARKEN PAY nada se borra, porque los soportes contables se conservan. Se corrige así:\n• Una factura, con una nota crédito (concepto 2 si se anula).\n• Un pago, con una reversión que aprueba otra persona.\n• Un cliente o un proyecto que ya no se usa se deja inactivo o terminado.'), ops([{ n: '📝 Anular una factura', v: `anula la factura ${f && fac(f) ? fac(f).consecutivo : ''}`.trim() }, { n: '↩️ Reversar un pago', v: 'reversa un pago' }])];
+        return [txt('En ARKEN PAY nada se borra, porque los soportes contables se conservan. Se corrige así:\n• Una factura mal digitada: un aprobador anula el registro y se registra bien.\n• Una factura que no va: con una nota crédito (concepto 2 si se anula).\n• Un pago, con una reversión que aprueba otra persona.\n• Un cliente o un proyecto que ya no se usa se deja inactivo o terminado.'), ops([{ n: '🧹 Quedó mal digitada', v: `corrige la factura ${f && fac(f) ? fac(f).consecutivo : ''}`.trim() }, { n: '📝 Anular una factura', v: `anula la factura ${f && fac(f) ? fac(f).consecutivo : ''}`.trim() }, { n: '↩️ Reversar un pago', v: 'reversa un pago' }])];
       },
-      adjuntar: () => [txt('Adjunte el extracto en CSV, con las columnas fecha; descripción; referencia; valor. También puede arrastrarlo a esta ventana.'), ops([{ n: '📎 Adjuntar', app: { adjuntar: true } }])],
+      desconciliar: () => [txt('La conciliación se deshace en el detalle del pago: abra Recaudos, escoja el pago y use «Deshacer conciliación». Queda el motivo en la bitácora.'), ops([{ n: 'Abrir Recaudos', app: { ir: 'recaudos' } }])],
+      corregirPago: () => [txt(`Un pago registrado no se edita: un aprobador distinto de quien lo registró lo reversa, con su motivo, y se registra de nuevo bien. ${rol('aprobador') ? '' : quienRol('aprobador')}`.trim()), ops([...(puede('recaudo.reversado') ? [{ n: '↩️ Reversar el pago', v: 'reversa un pago' }] : []), { n: 'Abrir Recaudos', app: { ir: 'recaudos' } }])],
+      corregirFactura: (i, p) => {
+        const f = p.facturas.length ? fac(p.facturas[0]) : null;
+        const n = f ? f.consecutivo : '';
+        return [
+          txt(`Una factura registrada no se edita, para que nadie cambie lo ya contado. Según lo que esté mal${n ? ` en la ${n}` : ''}:\n• Quedó mal digitada aquí (número, valor, fecha, cliente): un aprobador anula el registro y se registra de nuevo.\n• La factura misma salió mal ante la DIAN: su proveedor emite una nota crédito y se registra aquí.\n• Solo quedó en otro proyecto: un aprobador la pasa al correcto.`),
+          ops([...(puede('factura.registro_anulado') ? [{ n: '🧹 Anular el registro', v: `anula el registro de la factura ${n}`.trim() }, { n: '🔀 Cambiar de proyecto', v: `reclasifica la factura ${n}`.trim() }] : []), ...(rol('facturacion') ? [{ n: '📝 Registrar una nota crédito', v: `registra una nota crédito${n ? ` a la factura ${n}` : ''}` }] : []), ...(f ? [{ n: `Abrir la ${n}`, app: { abrir: 'factura', id: f.id } }] : [])]),
+          ...(rol('aprobador') ? [] : [txt(quienRol('aprobador'), 'tenue')]),
+        ];
+      },
+      adjuntar: () => [txt('Adjunte el extracto en CSV, con las columnas fecha, descripción, referencia y valor (con sus títulos sirven en cualquier orden). También puede arrastrarlo a esta ventana.'), ops([{ n: '📎 Adjuntar', app: { adjuntar: true } }])],
       cancelaFactura: (i, p) => {
         const n = p.facturas[0] ? fac(p.facturas[0]).consecutivo : p.sinRegistrar[0] || '';
         return [txt(`¿Quiere decir que la factura ${n} ya se pagó, o que hay que anularla?`), ops([{ n: '💵 Se pagó', v: `registra el pago de la factura ${n}` }, { n: '📝 Hay que anularla', v: `anula la factura ${n}` }])];
@@ -2123,17 +2403,29 @@
         pendienteCliente = i;
         return [txt('¿De cuál cliente?'), ops(p.dudaCliente.map((id) => ({ n: nCli(id), det: cli(id).documento, consulta: id })))];
       }
-      const nombro = /\b(?:cliente|debe|a|de|del)\s+([A-ZÁÉÍÓÚÑ][\wáéíóúñ&.]+(?:\s+[A-ZÁÉÍÓÚÑ][\wáéíóúñ&.]+)*)/.exec(p.raw);
+      if (p.fechaMala) return [txt(`El «${p.fechaMala}» no existe en el calendario. Dígame la fecha de nuevo.`, 'aviso')];
+      // Si hay algo que no conoce, pregunta antes de contestar otra cosa
+      const general = !i.q.cliente && !i.q.proyecto && !(i.q.facturas || []).length;
+      const nombro = general && /^(saldo|lista|facturado|recaudado|retenido|certificados|vencen|proyectos|cobro|deudores|iva|promedio|gerente|comparar)$/.test(i.consulta) ? desconocido(p) : null;
+      const raras = i.seguro || nombro || i.consulta === 'bitacora' ? [] : extranas(p);
+      if (!i.seguro && (nombro || raras.length)) {
+        const que = nombro || raras.slice(0, 3).join(' ');
+        const otras = opcionesParecidas(p).filter((o) => !o.n.includes('Ver ')).slice(0, 3);
+        return [
+          txt(nombro ? `No encontré a «${que}» entre los clientes ni los proyectos.` : `No sé qué quiere decir «${que}» aquí, y prefiero preguntarle antes que contestar otra cosa.`, 'aviso'),
+          ops([{ n: `${nombro ? 'Ver el total general' : `Mostrarme ${NOMBRE_CON[i.consulta] || 'esa consulta'}${de(i.q)}${i.q.periodo ? `, ${i.q.periodo.nombre}` : ''}`}`, consultaFija: { ...i, seguro: true } }, ...otras]),
+        ];
+      }
       ultimaConsulta = { k: i.consulta, q: i.q };
       if (i.q.cliente) rec.clienteId = i.q.cliente;
       if (i.q.proyecto) rec.proyectoId = i.q.proyecto;
       ultimaTabla = null;
       const r = await CON[i.consulta](i.q);
-      if (nombro && !i.q.cliente && !i.q.proyecto && !(i.q.facturas || []).length && /^(saldo|lista|facturado|recaudado|retenido|certificados|vencen|proyectos|cobro)$/.test(i.consulta) && !L.palabras(nombro[1]).every((w) => EN_VOCAB.has(w) || L.VACIAS.has(w))) r.unshift(txt(`No encontré a «${nombro[1]}» entre los clientes ni los proyectos; esto es el total general.`, 'aviso'));
       if (i.excel && ultimaTabla) r.push(...(await FIJOS.excel()));
       return r;
     }
     let pendienteCliente = null;
+    const NOMBRE_CON = { pendientes: 'lo pendiente', saldo: 'lo que nos deben', deudores: 'quién debe más', lista: 'las facturas', vencen: 'lo que vence', facturado: 'lo facturado', recaudado: 'lo recaudado', retenido: 'las retenciones', certificados: 'los certificados pendientes', proyecto: 'el proyecto', proyectos: 'los proyectos', cliente: 'la ficha del cliente', clientes: 'los clientes', anticipos: 'los anticipos', garantias: 'las garantías', numeracion: 'la numeración', comparar: 'la comparación', iva: 'el IVA generado', promedio: 'el promedio mensual', gerente: 'el informe para la gerencia', conciliacion: 'lo que falta por conciliar', cobro: 'el mensaje de cobro' };
 
     /** «¿y el mes pasado?», «solo las vencidas», «¿y de Andina?»: repite la consulta con el cambio. */
     function seguimiento(p) {
@@ -2155,11 +2447,12 @@
       const q = { ...ultimaConsulta.q, ...nuevo };
       if (nuevo.cliente && !nuevo.proyecto) delete q.proyecto;
       if (nuevo.proyecto && !nuevo.cliente) delete q.cliente;
+      if (nuevo.periodo) delete q.contra;
       return { consulta: k, q };
     }
 
     /** Cuando no entiende, ofrece lo más parecido en vez de inventar. */
-    function noEntendi(p) {
+    function opcionesParecidas(p) {
       const frases = [
         ...Object.values(ACC).filter((a) => !a.oculta && puede(a.tipo)).flatMap((a) => a.ej.map((x) => ({ n: `${a.ic} ${a.n}`, accion: a.k, texto: a.n + ' ' + x }))),
         ...EJEMPLOS.flatMap((g) => g.ej.map((x) => ({ n: x, v: x, texto: x }))),
@@ -2169,12 +2462,16 @@
       const vistos = new Set();
       const o = r.filter((x) => !vistos.has(x.f.n) && vistos.add(x.f.n)).slice(0, 4).map((x) => ({ n: x.f.n, v: x.f.v, accion: x.f.accion }));
       const quien = p.clienteId ? [{ n: `Ver ${nCli(p.clienteId)}`, v: 'datos de ' + nCli(p.clienteId) }, { n: '¿Cuánto debe?', v: 'cuánto debe ' + nCli(p.clienteId) }] : [];
-      return [txt(o.length || quien.length ? 'No estoy seguro de haber entendido. ¿Es algo de esto?' : 'No entendí. Dígamelo de otra forma, por ejemplo «facturas vencidas» o «registra un pago», o pregúnteme «¿qué sabes hacer?».', 'aviso'), ...(o.length || quien.length ? [ops([...quien, ...o].slice(0, 5))] : [])];
+      return [...quien, ...o].slice(0, 5);
+    }
+    function noEntendi(p) {
+      const o = opcionesParecidas(p);
+      return [txt(o.length ? 'No estoy seguro de haber entendido. ¿Es algo de esto?' : 'No entendí. Dígamelo de otra forma, por ejemplo «facturas vencidas» o «registra un pago», o pregúnteme «¿qué sabes hacer?».', 'aviso'), ...(o.length ? [ops(o)] : [])];
     }
 
     const EJEMPLOS = [
-      { t: '🔎 Consultar', ej: ['¿Qué tengo pendiente hoy?', '¿Cuánto nos deben?', '¿Quién debe más?', 'Facturas vencidas', '¿Qué vence esta semana?', '¿Cuánto facturamos el mes pasado?', '¿Cuánto recaudamos este año por cliente?', 'Compara este mes con el anterior', 'Retenciones sin certificado', '¿Cómo van los proyectos?', '¿Cuánto falta por facturar?', '¿Qué números de factura faltan?', '¿Quién registró la última factura?'] },
-      { t: '🧮 Calcular y redactar', ej: ['¿Cuánto es el IVA de 10 millones?', 'Dígito de verificación de 900123456', '¿Cuánto vale la UVT?', 'Redacta un cobro', 'Facturas de este mes en Excel'] },
+      { t: '🔎 Consultar', ej: ['¿Qué tengo pendiente hoy?', '¿Cuánto nos deben?', '¿Quién debe más?', 'Facturas vencidas', '¿Qué vence esta semana?', '¿Cuánto facturamos el mes pasado?', '¿Cuánto recaudamos este año por cliente?', 'Compara octubre con noviembre', '¿Cuál es el mejor cliente?', '¿Quién paga más tarde?', 'Facturas con más de 30 días de vencidas', 'Promedio mensual de facturación', '¿Cuánto IVA generamos este mes?', 'Informe para el gerente', 'Retenciones sin certificado', '¿Cómo van los proyectos?', '¿Cuánto falta por facturar?', '¿Qué números de factura faltan?', '¿Quién registró la última factura?'] },
+      { t: '🧮 Calcular y redactar', ej: ['¿Cuánto es el IVA de 10 millones?', '¿Cuánto es el 3,5 % de 20 millones?', 'Dígito de verificación de 900123456', '¿Cuánto vale la UVT?', 'Redacta un cobro', 'Facturas de este mes en Excel'] },
       { t: '💡 Aprender', ej: ['¿Qué es el CUFE?', '¿Cómo anulo una factura?', '¿Qué es el ReteICA?', '¿Qué es la aceptación tácita?', '¿Cómo concilio con el banco?'] },
     ];
 
@@ -2211,10 +2508,12 @@
           pendienteCliente = null;
           return await responder({ ...i, q: { ...i.q, cliente: o.consulta } }, { raw: '', dudaCliente: [], clienteId: o.consulta });
         }
+        if (o.consultaFija) return await responder({ seguro: true, ...o.consultaFija }, { raw: '', t: '', c: '', dudaCliente: [], clienteId: o.consultaFija.q.cliente, proyectoId: o.consultaFija.q.proyecto });
         if (o.app) {
           if (o.cierra) ctx = null;
           if (o.app.ir) app.ir(o.app.ir);
           else if (o.app.abrir) app.abrir(o.app.abrir, o.app.id);
+          else if (o.app.reporte) await app.reporte(o.app.reporte, o.app.desde, o.app.hasta, o.app.formato);
           else if (o.app.adjuntar) app.adjuntar();
           return [];
         }

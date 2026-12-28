@@ -19,7 +19,10 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION_ESQUEMA = 1;
+  // Versión de las reglas con que se escribe cada evento (datos.esquema). Los eventos de las versiones
+  // 0.1 y 0.2 no la traen: se leen con las reglas de entonces, para que ningún dato viejo se pierda.
+  const VERSION_ESQUEMA = 2;
+  const estricto = (ev) => Number((ev.datos && ev.datos.esquema) || 1) >= 2;
 
   /* ═══════════════  Errores  ═══════════════ */
   class ErrorNegocio extends Error {
@@ -193,6 +196,36 @@
   }
   const periodoDe = (fecha) => String(fecha).slice(0, 7);
 
+  /** Festivos de Colombia (Ley 51 de 1983 y fiestas móviles según la Pascua) de un año. */
+  const cacheFestivos = {};
+  function festivos(anio) {
+    if (cacheFestivos[anio]) return cacheFestivos[anio];
+    const a = anio % 19, b = Math.floor(anio / 100), c = anio % 100, d = Math.floor(b / 4), g = b % 4;
+    const h = (19 * a + b - d - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30;
+    const l = (32 + 2 * g + 2 * Math.floor(c / 4) - h - (c % 4)) % 7;
+    const m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const mes = Math.floor((h + l - 7 * m + 114) / 31), dia = ((h + l - 7 * m + 114) % 31) + 1;
+    const f = (mm, dd) => `${anio}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+    const pascua = f(mes, dia);
+    const alLunes = (x) => sumarDias(x, (8 - new Date(x + 'T00:00:00Z').getUTCDay()) % 7);
+    const lista = [f(1, 1), f(5, 1), f(7, 20), f(8, 7), f(12, 8), f(12, 25)];
+    for (const [mm, dd] of [[1, 6], [3, 19], [6, 29], [8, 15], [10, 12], [11, 1], [11, 11]]) lista.push(alLunes(f(mm, dd)));
+    for (const n of [-3, -2, 43, 64, 71]) lista.push(sumarDias(pascua, n));
+    return (cacheFestivos[anio] = new Set(lista));
+  }
+  function esHabil(f) {
+    const d = new Date(f + 'T00:00:00Z').getUTCDay();
+    return d !== 0 && d !== 6 && !festivos(Number(f.slice(0, 4))).has(f);
+  }
+  function sumarHabiles(f, n) {
+    let x = f;
+    while (n > 0) {
+      x = sumarDias(x, 1);
+      if (esHabil(x)) n--;
+    }
+    return x;
+  }
+
   /* ═══════════════  Roles y permisos  ═══════════════ */
   const ROLES = {
     administrador: 'Administrador',
@@ -222,13 +255,22 @@
     'factura.registrada': ['facturacion'],
     'factura.reclasificada': ['aprobador'],
     'factura.evento_radian': ['facturacion', 'tesoreria'],
-    'nota.registrada': ['facturacion'],
+    'factura.garantia_liberada': ['facturacion', 'tesoreria'],
+    // Facturación registra las notas; la que ANULA la factura la registra un aprobador (ver la regla)
+    'nota.registrada': ['facturacion', 'aprobador'],
+    'factura.registro_anulado': ['aprobador'],
+    'nota.registro_anulado': ['aprobador'],
+    'resolucion.registro_anulado': ['administrador', 'aprobador'],
+    'cliente.documento_corregido': ['administrador', 'aprobador'],
+    'empresa.nit_corregido': ['administrador'],
+    'soporte.agregado': ['facturacion', 'tesoreria', 'aprobador'],
     'recaudo.registrado': ['tesoreria'],
     'recaudo.reversado': ['aprobador'],
     'saldo_favor.aplicado': ['tesoreria'],
     'retencion.certificada': ['tesoreria', 'facturacion'],
     'banco.movimientos_importados': ['tesoreria'],
     'banco.conciliado': ['tesoreria'],
+    'banco.conciliacion_deshecha': ['tesoreria', 'aprobador'],
     'periodo.cerrado': ['aprobador'],
     'periodo.reabierto': ['aprobador'],
   };
@@ -240,29 +282,54 @@
     return !!usuario && usuario.activo !== false && (usuario.roles || []).some((r) => roles.includes(r));
   }
 
+  /** Parejas de roles que dejan a una sola persona sin control: solo con una excepción escrita. */
+  const ROLES_INCOMPATIBLES = [
+    ['facturacion', 'tesoreria', 'factura y también recibe la plata'],
+    ['aprobador', 'facturacion', 'factura y también aprueba correcciones'],
+    ['aprobador', 'tesoreria', 'recibe la plata y también aprueba reversiones'],
+    ['administrador', 'facturacion', 'administra usuarios y también factura'],
+    ['administrador', 'tesoreria', 'administra usuarios y también recibe la plata'],
+  ];
+  const rolesIncompatibles = (roles) => ROLES_INCOMPATIBLES.filter(([a, b]) => (roles || []).includes(a) && (roles || []).includes(b)).map((x) => x[2]);
+
   /* ═══════════════  Parámetros tributarios de partida  ═══════════════
    * Valores de referencia para iniciar. El contador debe revisarlos: todo es editable con
    * vigencia, y un valor nuevo nunca reescribe el anterior.
    * Fuentes: Resolución DIAN 000238 de 15-12-2025 (UVT 2026); Resolución DIAN 000193 de 2024
    * (UVT 2025); Decreto 572 de 2025 (bases de 2 UVT para servicios y 10 UVT para compras y
-   * construcción); DUR 1625 de 2016; art. 437-1 E.T. (ReteIVA 15 %).
+   * construcción) y su suspensión; DUR 1625 de 2016; art. 437-1 E.T. (ReteIVA 15 %); art. 911 E.T.
+   * (al régimen simple no se le retiene renta ni ICA; ReteIVA sí, art. 437-2 num. 9).
    */
+  const BASES_MINIMAS = [
+    { desde: '2000-01-01', servicios: 4, bienes: 27, fuente: 'bases anteriores al Decreto 572/2025' },
+    { desde: '2025-06-01', servicios: 2, bienes: 10, fuente: 'mod. Decreto 572/2025' },
+    { desde: '2026-05-08', servicios: 4, bienes: 27, fuente: 'Decreto 572/2025 suspendido, auto del Consejo de Estado del 7-may-2026' },
+    { desde: '2026-07-01', servicios: 2, bienes: 10, fuente: 'Decreto 572/2025, de nuevo vigente por el auto del 2-jun-2026' },
+  ];
+  // «grupo» dice qué base usa el concepto; «clase», si para el ReteIVA es un servicio o un bien
+  const conBases = (codigo, nombre, ppm, grupo, fuente, clase = grupo) => BASES_MINIMAS.map((b) => ({ deFabrica: true, codigo, nombre, ppm, baseUvt: b[grupo], clase, desde: b.desde, fuente: `${fuente}, ${b.fuente}` }));
   const PARAMETROS_INICIALES = {
     uvt: [
       { anio: 2025, valor: 4979900, fuente: 'Resolución DIAN 000193 de 2024' },
       { anio: 2026, valor: 5237400, fuente: 'Resolución DIAN 000238 de 15-12-2025' },
     ],
+    // Una fila por concepto y por fecha desde la que rige. Las bases mínimas cambiaron tres veces:
+    // Decreto 572 de 2025 (1-jun-2025), suspensión del Consejo de Estado (auto del 7-may-2026) y
+    // regreso del decreto el 1-jul-2026 (auto del 2-jun-2026; Concepto DIAN 17683 de 2026).
     conceptosRetencion: [
-      { codigo: 'SERV-D', nombre: 'Servicios en general (declarante)', ppm: 40000, baseUvt: 2, fuente: 'Art. 1.2.4.4.14 DUR 1625/2016, mod. Decreto 572/2025' },
-      { codigo: 'SERV-ND', nombre: 'Servicios en general (no declarante)', ppm: 60000, baseUvt: 2, fuente: 'Art. 1.2.4.4.1 DUR 1625/2016, mod. Decreto 572/2025' },
-      { codigo: 'HON-PJ', nombre: 'Honorarios y comisiones (persona jurídica)', ppm: 110000, baseUvt: 0, fuente: 'Art. 392 E.T.; art. 1.2.4.3.1 DUR 1625/2016' },
-      { codigo: 'CONS-ING', nombre: 'Consultoría en ingeniería de infraestructura y edificaciones (declarante)', ppm: 60000, baseUvt: 0, fuente: 'Art. 1.2.4.10.3 DUR 1625/2016' },
-      { codigo: 'CONSTR', nombre: 'Contratos de construcción y urbanización', ppm: 20000, baseUvt: 10, fuente: 'Art. 1.2.4.9.1 DUR 1625/2016, mod. Decreto 572/2025' },
-      { codigo: 'COMP-D', nombre: 'Compras generales (declarante)', ppm: 25000, baseUvt: 10, fuente: 'Art. 1.2.4.9.1 DUR 1625/2016, mod. Decreto 572/2025' },
-      { codigo: 'ARR-MUE', nombre: 'Arrendamiento de bienes muebles', ppm: 40000, baseUvt: 0, fuente: 'Art. 1.2.4.4.10 DUR 1625/2016' },
-      { codigo: 'ARR-INM', nombre: 'Arrendamiento de bienes inmuebles', ppm: 35000, baseUvt: 10, fuente: 'Art. 1.2.4.10.6 DUR 1625/2016' },
+      ...conBases('SERV-D', 'Servicios en general (declarante)', 40000, 'servicios', 'Art. 1.2.4.4.14 DUR 1625/2016'),
+      ...conBases('SERV-ND', 'Servicios en general (no declarante)', 60000, 'servicios', 'Art. 1.2.4.4.1 DUR 1625/2016'),
+      { codigo: 'HON-PJ', nombre: 'Honorarios y comisiones (persona jurídica)', ppm: 110000, baseUvt: 0, clase: 'servicios', desde: '2000-01-01', fuente: 'Art. 392 E.T.; art. 1.2.4.3.1 DUR 1625/2016' },
+      { codigo: 'CONS-ING', nombre: 'Consultoría en ingeniería de infraestructura y edificaciones (declarante)', ppm: 60000, baseUvt: 0, clase: 'servicios', desde: '2000-01-01', fuente: 'Art. 1.2.4.10.3 DUR 1625/2016' },
+      ...conBases('CONSTR', 'Contratos de construcción y urbanización', 20000, 'bienes', 'Art. 1.2.4.9.1 DUR 1625/2016', 'servicios'),
+      ...conBases('COMP-D', 'Compras generales (declarante)', 25000, 'bienes', 'Art. 1.2.4.9.1 DUR 1625/2016'),
+      { codigo: 'ARR-MUE', nombre: 'Arrendamiento de bienes muebles', ppm: 40000, baseUvt: 0, clase: 'servicios', desde: '2000-01-01', fuente: 'Art. 1.2.4.4.10 DUR 1625/2016' },
+      ...conBases('ARR-INM', 'Arrendamiento de bienes inmuebles', 35000, 'bienes', 'Art. 1.2.4.10.6 DUR 1625/2016', 'servicios'),
     ],
-    reteIva: { ppm: 150000, baseUvtServicios: 2, baseUvtBienes: 10, fuente: 'Art. 437-1 E.T.; art. 1.3.2.1.12 DUR 1625/2016' },
+    // Las bases mínimas del ReteIVA siguen las de renta (art. 1.3.2.1.12 DUR 1625/2016)
+    reteIva: BASES_MINIMAS.map((b) => ({ deFabrica: true, desde: b.desde, ppm: 150000, baseUvtServicios: b.servicios, baseUvtBienes: b.bienes, fuente: `Art. 437-1 E.T.; art. 1.3.2.1.12 DUR 1625/2016; ${b.fuente}` })),
+    // ReteICA por empresa y municipio: { empresaId, municipio, ppm, baseUvt, desde, fuente }
+    ica: [],
   };
 
   /* ═══════════════  Cálculo de facturas  ═══════════════ */
@@ -301,40 +368,131 @@
     return { lineas, subtotal, descuentos, baseAntesIva, baseGravada, iva, total: baseAntesIva + iva };
   }
 
-  /** Valor de la UVT vigente para la fecha, desde los parámetros del estado. */
+  /**
+   * Totales con los demás valores del documento: otros impuestos, cargos, descuentos globales y
+   * redondeo del proveedor (cbc:PayableRoundingAmount). Todos en centavos.
+   */
+  function totalesConAjustes(calc, ajustes) {
+    const a = { otrosImpuestos: 0, cargos: 0, descuentos: 0, redondeo: 0, ...(ajustes || {}) };
+    for (const k of ['otrosImpuestos', 'cargos', 'descuentos']) centavos(a[k], { otrosImpuestos: 'Otros impuestos', cargos: 'Cargos', descuentos: 'Descuento global' }[k]);
+    exigir(Number.isSafeInteger(a.redondeo) && Math.abs(a.redondeo) <= 100000, 'Redondeo inválido.');
+    exigir(a.descuentos <= calc.baseAntesIva + a.cargos, 'El descuento global supera el valor de la factura.');
+    return { ajustes: { otrosImpuestos: a.otrosImpuestos, cargos: a.cargos, descuentos: a.descuentos, redondeo: a.redondeo }, baseRetencion: calc.baseAntesIva - a.descuentos + a.cargos, total: calc.total + a.otrosImpuestos + a.cargos - a.descuentos + a.redondeo };
+  }
+
+  /** Convierte centavos de otra moneda a centavos de peso con la TRM (hasta 4 decimales). */
+  function convertirMoneda(cent, trm) {
+    const t = Math.round(Number(trm) * 10000);
+    exigir(Number.isSafeInteger(t) && t > 0, 'La TRM no es válida.');
+    return Number(dividirRedondeando(BigInt(cent) * BigInt(t), 10000n));
+  }
+  /** Factura en otra moneda → ítems y ajustes en pesos. Cada línea queda como un ítem por su neto. */
+  function convertirDocumento({ items, ajustes, moneda, trm, total, iva }) {
+    const c = calcularFactura(items);
+    const enMoneda = (v) => `${moneda} ${formatoPesos(v, true).replace('$ ', '')}`;
+    const nuevos = c.lineas.map((l) => ({ descripcion: `${l.descripcion || ''} (${enMoneda(l.neto)})`.trim().slice(0, 300), cantidadMil: 1000, valorUnitario: convertirMoneda(l.neto, trm), descuento: 0, ivaPpm: l.ivaPpm, ivaTipo: l.ivaTipo, ...(l.ivaTipo === 'gravado' && l.baseIva !== l.neto ? { baseIva: convertirMoneda(l.baseIva, trm) } : {}) }));
+    const aj = ajustes ? Object.fromEntries(Object.entries(ajustes).map(([k, v]) => [k, v < 0 ? -convertirMoneda(-v, trm) : convertirMoneda(v, trm)])) : undefined;
+    const cc = calcularFactura(nuevos);
+    const valorMoneda = { total: total ?? totalesConAjustes(c, ajustes).total, iva: iva ?? c.iva };
+    // El total en pesos es el de la factura por la TRM; los centavos de convertir línea por línea van al redondeo
+    const enPesos = convertirMoneda(valorMoneda.total, trm);
+    const con = { ...aj, redondeo: ((aj && aj.redondeo) || 0) + enPesos - totalesConAjustes(cc, aj).total };
+    return { items: nuevos, ajustes: con, iva: cc.iva, total: enPesos, moneda, trm: Number(trm), valorMoneda };
+  }
+
+  /**
+   * De lo leído en un XML (arken-pay-xml.js) a los datos que se registran, siempre en pesos. Si el
+   * documento está en otra moneda y no trae la TRM, devuelve faltaTrm para que se pida.
+   */
+  function documentoDesdeXml(x, trmDada) {
+    const items = x.items.map(({ neto, ...it }) => it);
+    const ajustes = x.ajustes && Object.values(x.ajustes).some(Boolean) ? x.ajustes : undefined;
+    if (!x.moneda || x.moneda === 'COP') return { items, ajustes, moneda: 'COP', total: x.totales.total, iva: x.totales.iva, totalesXml: { total: x.totales.total, iva: x.totales.iva } };
+    const trm = Number(trmDada || x.trm || 0);
+    if (!(trm > 0)) return { items, ajustes, moneda: x.moneda, faltaTrm: true, total: x.totales.total, iva: x.totales.iva, valorMoneda: { total: x.totales.total, iva: x.totales.iva } };
+    return convertirDocumento({ items, ajustes, moneda: x.moneda, trm, total: x.totales.total, iva: x.totales.iva });
+  }
+
+  /** Valor de la UVT del año de la fecha, desde los parámetros del estado (null si no está). */
   function uvtPara(estado, fecha) {
     const anio = Number(String(fecha).slice(0, 4));
     const fila = estado.parametros.uvt.find((u) => u.anio === anio);
     return fila ? fila.valor : null;
   }
+  /** La UVT del año o, si aún no está registrada, la última anterior marcada como provisional. */
+  function uvtVigente(estado, fecha) {
+    const anio = Number(String(fecha).slice(0, 4));
+    const filas = estado.parametros.uvt.filter((u) => u.anio <= anio).sort((a, b) => b.anio - a.anio);
+    return filas.length ? { valor: filas[0].valor, anio: filas[0].anio, provisional: filas[0].anio !== anio } : null;
+  }
+
+  /** De una lista con «desde», la fila que rige en la fecha (o la más antigua, si es anterior a todas). */
+  function vigenteEn(filas, fecha) {
+    const o = [...filas].sort((a, b) => (a.desde < b.desde ? 1 : a.desde > b.desde ? -1 : 0));
+    return o.find((x) => x.desde <= fecha) || o[o.length - 1] || null;
+  }
+  const conceptoVigente = (estado, codigo, fecha) => vigenteEn(estado.parametros.conceptosRetencion.filter((c) => c.codigo === codigo), fecha);
+  const reteIvaVigente = (estado, fecha) => vigenteEn(estado.parametros.reteIva, fecha);
+  /** Un concepto por código, con lo que rige en la fecha: para listas y desplegables. */
+  function conceptosVigentes(estado, fecha) {
+    return [...new Set(estado.parametros.conceptosRetencion.map((c) => c.codigo))].map((k) => conceptoVigente(estado, k, fecha));
+  }
+  const normalizar = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const mismoMunicipio = (a, b) => {
+    const n = (x) => normalizar(x).replace(/ d ?c$/, '').replace(/^santafe de /, '');
+    return n(a) === n(b);
+  };
+  /** Tarifa de ReteICA de la empresa en el municipio donde se presta el servicio (null si no hay). */
+  function tarifaIca(estado, empresaId, municipio, fecha) {
+    const emp = estado.empresas[empresaId];
+    if (!emp) return null;
+    const donde = municipio || emp.municipio;
+    const t = vigenteEn(estado.parametros.ica.filter((x) => x.empresaId === empresaId && mismoMunicipio(x.municipio, donde) && x.desde <= fecha), fecha);
+    if (t) return t;
+    return mismoMunicipio(donde, emp.municipio) && emp.icaPpm ? { ppm: emp.icaPpm, baseUvt: 0, municipio: emp.municipio } : null;
+  }
+  /** Régimen simple: por el nombre del régimen o la responsabilidad O-47 del RUT. */
+  const esRegimenSimple = (emp) => !!emp && (/\bsimple\b/i.test(emp.regimen || '') || /O-?47\b/i.test(emp.responsabilidades || ''));
 
   /**
    * Sugiere las retenciones que el cliente practicará sobre la factura. Es una estimación: las
-   * definitivas son las que el cliente aplica al pagar y certifica.
+   * definitivas son las que el cliente aplica al pagar y certifica. Con empresaId (y proyectoId) toma
+   * el régimen y la tarifa de ICA del municipio de la obra; icaPpm solo se usa sin empresaId.
    */
-  function sugerirRetenciones(estado, { clienteId, fecha, baseAntesIva, iva, conceptoRetencion, icaPpm, esServicio = true }) {
+  function sugerirRetenciones(estado, { clienteId, empresaId, proyectoId, fecha, baseAntesIva, iva, conceptoRetencion, icaPpm }) {
     const cliente = estado.clientes[clienteId];
     exigir(cliente, 'Cliente no encontrado.');
     const avisos = [];
     const res = [];
-    const uvt = uvtPara(estado, fecha);
-    if (!uvt) avisos.push(`No hay UVT registrada para ${String(fecha).slice(0, 4)}: no se verifican las bases mínimas.`);
-    if (cliente.retieneRenta && conceptoRetencion) {
-      const c = estado.parametros.conceptosRetencion.find((x) => x.codigo === conceptoRetencion);
+    const emp = estado.empresas[empresaId];
+    const simple = esRegimenSimple(emp);
+    const u = uvtVigente(estado, fecha);
+    const uvt = u ? u.valor : 0;
+    if (!u) avisos.push(`No hay UVT registrada para ${String(fecha).slice(0, 4)}: no se verifican las bases mínimas.`);
+    else if (u.provisional) avisos.push(`Falta la UVT de ${String(fecha).slice(0, 4)}: uso la de ${u.anio} (${formatoPesos(u.valor)}) de forma provisional. Regístrela en Configuración › Parámetros.`);
+    const c = conceptoRetencion ? conceptoVigente(estado, conceptoRetencion, fecha) : null;
+    if (simple && (cliente.retieneRenta || cliente.retieneIca)) avisos.push(`${emp.razonSocial} es del régimen simple: no se le retiene renta ni ICA (art. 911 E.T.). El ReteIVA sí puede aplicar.`);
+    if (cliente.retieneRenta && conceptoRetencion && !simple) {
       if (!c) avisos.push(`Concepto de retención ${conceptoRetencion} no existe.`);
       else {
-        const base = c.baseUvt * (uvt || 0);
+        const base = c.baseUvt * uvt;
         if (baseAntesIva >= base) res.push({ tipo: 'renta', concepto: c.codigo, base: baseAntesIva, ppm: c.ppm, valor: redondearAPeso(aplicarTarifa(baseAntesIva, c.ppm)) });
         else avisos.push(`La base (${formatoPesos(baseAntesIva)}) no alcanza el mínimo de ${c.baseUvt} UVT para ${c.nombre}.`);
       }
     }
     if (cliente.retieneIva && iva > 0) {
-      const r = estado.parametros.reteIva;
-      const base = (esServicio ? r.baseUvtServicios : r.baseUvtBienes) * (uvt || 0);
+      const r = reteIvaVigente(estado, fecha);
+      const base = (c && c.clase === 'bienes' ? r.baseUvtBienes : r.baseUvtServicios) * uvt;
       if (baseAntesIva >= base) res.push({ tipo: 'iva', concepto: 'RETEIVA', base: iva, ppm: r.ppm, valor: redondearAPeso(aplicarTarifa(iva, r.ppm)) });
     }
-    if (cliente.retieneIca && icaPpm > 0) {
-      res.push({ tipo: 'ica', concepto: 'RETEICA', base: baseAntesIva, ppm: icaPpm, valor: redondearAPeso(aplicarTarifa(baseAntesIva, icaPpm)) });
+    if (cliente.retieneIca && !simple) {
+      const pro = estado.proyectos[proyectoId];
+      const donde = (pro && pro.municipio) || (emp && emp.municipio) || '';
+      const t = emp ? tarifaIca(estado, empresaId, donde, fecha) : icaPpm > 0 ? { ppm: icaPpm, baseUvt: 0 } : null;
+      if (!t) {
+        if (emp) avisos.push(`No hay tarifa de ReteICA de ${emp.razonSocial} para ${donde}: no la calculo. Regístrela en Configuración › Parámetros.`);
+      } else if (baseAntesIva >= t.baseUvt * uvt) res.push({ tipo: 'ica', concepto: 'RETEICA', base: baseAntesIva, ppm: t.ppm, valor: redondearAPeso(aplicarTarifa(baseAntesIva, t.ppm)) });
+      else avisos.push(`La base no alcanza el mínimo de ${t.baseUvt} UVT del ReteICA de ${donde}.`);
     }
     return { retenciones: res, avisos };
   }
@@ -360,7 +518,13 @@
       parametros: JSON.parse(JSON.stringify(PARAMETROS_INICIALES)),
       // índices
       idx: { cufe: {}, numero: {}, notaNumero: {}, cude: {}, docCliente: {}, codigoProyecto: {}, correo: {}, refBanco: {} },
-      saldosFavor: {}, // clienteId → { total, porProyecto: {proyectoId|'': centavos} }
+      // clienteId → { total, porProyecto: {proyectoId|'': centavos}, cajas: {'empresaId|proyectoId': centavos} }
+      saldosFavor: {},
+      facturasDescartadas: {}, // registros anulados por error de digitación: quedan a la vista, sin efecto
+      notasDescartadas: {},
+      resolucionesDescartadas: {},
+      cuarentena: [], // eventos que no cumplen las reglas: quedan en la bitácora, sin efecto
+      requiereActualizar: false, // hay eventos de una versión más nueva: solo consulta
       bitacora: [], // resumen legible de cada evento
     };
   }
@@ -388,7 +552,7 @@
   }
   /** Arma el siguiente evento de la cadena: número, enlace con el anterior y su hash. */
   async function sellarEvento(estado, { tipo, datos, usuario, fecha, id }) {
-    const ev = { seq: estado.seq + 1, id: id || nuevoId('ev'), tipo, fecha: fecha || new Date().toISOString(), usuario: usuario || '', datos: JSON.parse(JSON.stringify(datos || {})), hashPrevio: estado.ultimoHash || '' };
+    const ev = { seq: estado.seq + 1, id: id || nuevoId('ev'), tipo, fecha: fecha || new Date().toISOString(), usuario: usuario || '', datos: { ...JSON.parse(JSON.stringify(datos || {})), esquema: VERSION_ESQUEMA }, hashPrevio: estado.ultimoHash || '' };
     ev.hash = await hashEvento(ev);
     return ev;
   }
@@ -475,6 +639,23 @@
     return v;
   };
   const MILLON_N = 1000000;
+  /** Fecha de un movimiento: con las reglas de hoy no puede ser posterior al día en que se registra. */
+  const fechaMov = (ev, v, nombre) => {
+    fecha(v, nombre);
+    if (estricto(ev)) exigir(v <= hoyColombia(Date.parse(ev.fecha)), `${nombre}: no puede ser una fecha futura (${v}).`, 'fecha');
+    return v;
+  };
+  const motivoDe = (d, nombre) => {
+    const m = texto(d.motivo, nombre || 'Motivo', 500);
+    return m;
+  };
+  /** Dos nombres de la misma cuenta: iguales sin tildes ni signos, o con el mismo final de número. */
+  function mismaCuenta(a, b) {
+    const x = normalizar(a), y = normalizar(b);
+    if (x === y) return true;
+    const n = (s) => (s.replace(/\D/g, '').match(/\d{4}$/) || [''])[0];
+    return !!n(x) && n(x) === n(y) && x.split(' ')[0] === y.split(' ')[0];
+  }
 
   function exigirPeriodoAbierto(e, f) {
     exigir(!e.periodosCerrados[periodoDe(f)], `El período ${periodoDe(f)} está cerrado. Pida a un aprobador que lo reabra.`, 'periodo');
@@ -492,15 +673,28 @@
     return { notasCredito: nc, notasDebito: nd, recaudado: aplicado, retenido, saldoFavorAplicado: favor, saldo, garantiaPendiente, saldoExigible: saldo - garantiaPendiente };
   }
 
+  /**
+   * Lo que falta por cobrar de la factura, partido por fecha: el saldo corriente vence en su fecha y
+   * la garantía en la de liberación. Una garantía sin fecha de liberación no está vencida.
+   */
+  function partesExigibles(f, corte) {
+    const t = corte ? totalesAlCorte(f, corte) : totalesFactura(f);
+    const out = [];
+    if (t.saldoExigible > 0) out.push({ clase: 'saldo', valor: t.saldoExigible, vence: f.fechaVencimiento });
+    if (t.garantiaPendiente > 0) out.push({ clase: 'garantia', valor: t.garantiaPendiente, vence: f.fechaLiberacionGarantia || null });
+    return out;
+  }
+  const vencidoDe = (f, hoy) => partesExigibles(f).reduce((s, p) => s + (p.vence && p.vence < hoy ? p.valor : 0), 0);
+
   function estadoFactura(f, hoy) {
     const t = totalesFactura(f);
+    if (f.descartada) return 'descartada';
     if (f.anulada) return 'anulada';
     if (t.saldo === 0) return 'pagada';
     if (t.saldo < 0) return 'saldo_a_favor';
     if (f.radian.reclamo && !f.radian.aceptada) return 'en_reclamo';
+    if (hoy && vencidoDe(f, hoy) > 0) return 'vencida';
     if (t.saldoExigible <= 0 && t.garantiaPendiente > 0) return 'garantia';
-    const vencida = hoy && t.saldoExigible > 0 && f.fechaVencimiento < hoy;
-    if (vencida) return 'vencida';
     if (t.recaudado + t.retenido + t.saldoFavorAplicado > 0) return 'con_abonos';
     if (f.radian.aceptada) return 'aceptada';
     return 'registrada';
@@ -514,21 +708,110 @@
     vencida: 'Vencida',
     en_reclamo: 'En reclamo',
     anulada: 'Anulada',
+    descartada: 'Registro anulado',
     saldo_a_favor: 'Pagada de más',
   };
 
-  function sumarSaldoFavor(e, clienteId, proyectoId, valor) {
-    const s = (e.saldosFavor[clienteId] = e.saldosFavor[clienteId] || { total: 0, porProyecto: {} });
-    const k = proyectoId || '';
-    s.porProyecto[k] = (s.porProyecto[k] || 0) + valor;
+  /* --- anticipos y saldos a favor ---
+   * Cada peso a favor está en una «caja»: la empresa que lo recibió y el proyecto del anticipo (vacío
+   * si es un saldo a favor general). La plata de una empresa no paga facturas de otra. La caja con
+   * empresa vacía guarda lo registrado antes de llevar esta separación, cuando no se puede deducir. */
+  function moverCaja(e, clienteId, empresaId, proyectoId, valor) {
+    const s = (e.saldosFavor[clienteId] = e.saldosFavor[clienteId] || { total: 0, porProyecto: {}, cajas: {} });
+    const p = proyectoId || '';
+    const k = `${empresaId || ''}|${p}`;
+    exigir((s.cajas[k] || 0) + valor >= 0, 'El saldo a favor del cliente no alcanza.');
+    s.cajas[k] = (s.cajas[k] || 0) + valor;
+    s.porProyecto[p] = (s.porProyecto[p] || 0) + valor;
     s.total += valor;
-    exigir(s.porProyecto[k] >= 0 && s.total >= 0, 'El saldo a favor del cliente no alcanza.');
   }
+  /** Cajas de donde se puede tomar: la de la empresa, la de empresa sin definir y, si es libre, todas. */
+  function cajasPara(e, clienteId, empresaId, proyectoId, libre) {
+    const s = e.saldosFavor[clienteId];
+    if (!s) return [];
+    const p = proyectoId || '';
+    const orden = (emp) => (emp === (empresaId || '') ? 0 : emp === '' ? 1 : 2);
+    return Object.entries(s.cajas)
+      .map(([k, v]) => ({ empresaId: k.slice(0, k.indexOf('|')), proyectoId: k.slice(k.indexOf('|') + 1), valor: v }))
+      .filter((c) => c.valor > 0 && c.proyectoId === p && (libre || orden(c.empresaId) < 2))
+      .sort((a, b) => orden(a.empresaId) - orden(b.empresaId));
+  }
+  /** Lo que un cliente tiene a favor en un proyecto ('' = saldo general), para una empresa o en total. */
+  function saldoFavorDisponible(e, clienteId, proyectoId, empresaId) {
+    return cajasPara(e, clienteId, empresaId, proyectoId, empresaId === undefined).reduce((s, c) => s + c.valor, 0);
+  }
+  /** Descuenta un valor de las cajas y devuelve de cuáles salió, para poder devolverlo exacto. */
+  function tomarDeCajas(e, clienteId, empresaId, proyectoId, valor, libre) {
+    const de = [];
+    let falta = valor;
+    for (const c of cajasPara(e, clienteId, empresaId, proyectoId, libre)) {
+      if (!falta) break;
+      const v = Math.min(c.valor, falta);
+      moverCaja(e, clienteId, c.empresaId, c.proyectoId, -v);
+      de.push({ empresaId: c.empresaId, proyectoId: c.proyectoId, valor: v });
+      falta -= v;
+    }
+    exigir(!falta, 'El saldo a favor del cliente no alcanza.');
+    return de;
+  }
+  const facturaDe = (e, id) => e.facturas[id] || e.facturasDescartadas[id];
+
+  /** Lo que se le aplicó a la factura desde anticipos o saldos a favor y no se ha devuelto. */
+  function favorVigente(f) {
+    const porCaja = {};
+    for (const a of f.saldoFavorAplicado) if (a.clase !== 'caja') for (const c of a.cajas || []) {
+      const k = `${c.empresaId}|${c.proyectoId}`;
+      porCaja[k] = porCaja[k] || { empresaId: c.empresaId, proyectoId: c.proyectoId, valor: 0 };
+      porCaja[k].valor += a.valor < 0 ? -c.valor : c.valor;
+    }
+    return Object.values(porCaja).filter((c) => c.valor > 0);
+  }
+  /** Plata recibida por la factura que una nota crédito pasó al saldo a favor del cliente. */
+  const cajaDevuelta = (f) => -f.saldoFavorAplicado.filter((a) => a.clase === 'caja').reduce((s, a) => s + a.valor, 0);
 
   /* ═══════════════  Aplicación de eventos  ═══════════════
    * aplicar(estado, evento) valida y muta el estado. Si la regla no se cumple, lanza ErrorNegocio y
    * el estado queda igual: la validación completa ocurre antes de cualquier cambio.
    */
+  /** Reglas de roles: una combinación sin control exige una excepción escrita, que queda a la vista. */
+  function validarRoles(ev, roles, d) {
+    if (!estricto(ev)) return;
+    const inc = rolesIncompatibles(roles);
+    if (inc.length) exigir(String(d.excepcion || '').trim().length >= 5, `Esa persona ${inc[0]}: escriba por qué se acepta esa excepción.`, 'excepcion');
+  }
+
+  /**
+   * Qué se devuelve cuando una nota crédito baja la factura por debajo de lo ya cubierto: primero los
+   * anticipos aplicados (vuelven a su caja), luego la plata recibida (queda a favor del cliente). En
+   * una anulación total se reversan también las retenciones.
+   */
+  function planDevolucion(f, t, valor, anula) {
+    const retenciones = anula ? t.retenido : 0;
+    let sobra = valor - t.saldo - retenciones;
+    const favor = [];
+    for (const c of favorVigente(f)) {
+      if (sobra <= 0) break;
+      const v = Math.min(c.valor, sobra);
+      favor.push({ empresaId: c.empresaId, proyectoId: c.proyectoId, valor: v });
+      sobra -= v;
+    }
+    const caja = Math.max(0, Math.min(sobra, t.recaudado - cajaDevuelta(f)));
+    sobra -= caja;
+    exigir(sobra <= 0, `Faltan ${formatoPesos(Math.max(0, sobra))} por devolver, que corresponden a retenciones. Si la factura queda sin efecto, use la nota de anulación (concepto 2).`);
+    return { favor, caja, retenciones };
+  }
+
+  /** Deshace la conciliación de un recaudo: también la de los demás recaudos y movimientos del grupo. */
+  function soltarConciliacion(e, r) {
+    if (!r.conciliado) return 0;
+    const g = r.conciliado;
+    const movs = g.movimientoIds || [g.movimientoId];
+    const recs = g.recaudoIds || [r.id];
+    for (const m of movs) if (e.movimientosBanco[m]) e.movimientosBanco[m].recaudoId = null;
+    for (const x of recs) if (e.recaudos[x]) e.recaudos[x].conciliado = null;
+    return movs.length;
+  }
+
   const MANEJADORES = {
     'sistema.iniciado'(e, ev) {
       exigir(!e.iniciado && ev.seq === 1, 'El sistema ya fue iniciado.');
@@ -580,9 +863,10 @@
       // El primer usuario (creado al iniciar) debe ser administrador.
       const primero = Object.keys(e.usuarios).length === 0;
       if (primero) exigir(roles.includes('administrador'), 'El primer usuario debe ser administrador.');
+      validarRoles(ev, roles, d);
       return () => {
-        e.usuarios[id] = { id, usuario, nombre: texto(d.nombre, 'Nombre', 120), correo: opcional(d.correo, 120), roles, claveHash: d.claveHash, activo: true, debeCambiarClave: !!d.debeCambiarClave, creado: ev.fecha };
-        return `Usuario ${usuario} creado (${roles.map((r) => ROLES[r]).join(', ')}).`;
+        e.usuarios[id] = { id, usuario, nombre: texto(d.nombre, 'Nombre', 120), correo: opcional(d.correo, 120), roles, claveHash: d.claveHash, activo: true, debeCambiarClave: !!d.debeCambiarClave, creado: ev.fecha, excepcion: opcional(d.excepcion, 300) };
+        return `Usuario ${usuario} creado (${roles.map((r) => ROLES[r]).join(', ')}).${d.excepcion ? ` Excepción de roles: ${d.excepcion}` : ''}`;
       };
     },
 
@@ -592,9 +876,17 @@
       exigir(u, 'Usuario no encontrado.');
       if (d.roles) exigir(d.roles.length && d.roles.every((r) => ROLES[r]), 'Roles inválidos.');
       if (d.id === ev.usuario) exigir(d.activo !== false && (!d.roles || d.roles.includes('administrador')), 'No puede desactivarse ni quitarse el rol de administrador a sí mismo.');
+      if (d.roles && estricto(ev)) {
+        validarRoles(ev, d.roles, d);
+        const nuevos = d.roles.filter((r) => !u.roles.includes(r));
+        exigir(d.id !== ev.usuario || !nuevos.some((r) => r === 'facturacion' || r === 'tesoreria'), 'Un administrador no se asigna a sí mismo facturación ni tesorería: eso lo hace otro administrador.');
+      }
       return () => {
         const antes = { roles: u.roles, activo: u.activo, nombre: u.nombre };
-        if (d.roles) u.roles = d.roles;
+        if (d.roles) {
+          u.roles = d.roles;
+          u.excepcion = opcional(d.excepcion, 300);
+        }
         if (typeof d.activo === 'boolean') u.activo = d.activo;
         if (d.nombre) u.nombre = texto(d.nombre, 'Nombre', 120);
         if (d.correo !== undefined) u.correo = opcional(d.correo, 120);
@@ -602,7 +894,7 @@
           u.claveHash = d.claveHash;
           u.debeCambiarClave = true;
         }
-        return `Usuario ${u.usuario} actualizado. Antes: ${JSON.stringify(antes)}.`;
+        return `Usuario ${u.usuario} actualizado. Antes: ${JSON.stringify(antes)}.${d.roles && d.excepcion ? ` Excepción de roles: ${d.excepcion}` : ''}`;
       };
     },
 
@@ -658,6 +950,37 @@
       };
     },
 
+    // El NIT solo se corrige antes de usarse: con facturas registradas ya identifica documentos fiscales
+    'empresa.nit_corregido'(e, ev) {
+      const d = ev.datos;
+      const x = e.empresas[d.id];
+      exigir(x, 'Empresa no encontrada.');
+      const nit = limpiarNit(d.nit);
+      exigir(nit.length >= 5, 'NIT inválido.');
+      exigir(Number(d.dv) === digitoVerificacion(nit), `El dígito de verificación del NIT ${nit} es ${digitoVerificacion(nit)}.`);
+      exigir(!Object.values(e.empresas).some((y) => y.nit === nit), 'Ya hay una empresa con ese NIT.');
+      exigir(!Object.values(e.facturas).some((f) => f.empresaId === x.id), 'La empresa ya tiene facturas registradas: su NIT no se puede cambiar.');
+      const motivo = motivoDe(d);
+      return () => {
+        const antes = `${x.nit}-${x.dv}`;
+        x.nit = nit;
+        x.dv = digitoVerificacion(nit);
+        return `NIT de ${x.razonSocial} corregido: ${antes} → ${nit}-${x.dv}. Motivo: ${motivo}`;
+      };
+    },
+
+    'resolucion.registro_anulado'(e, ev) {
+      const x = e.resoluciones[ev.datos.resolucionId];
+      exigir(x, 'Resolución no encontrada.');
+      exigir(!Object.values(e.facturas).some((f) => f.resolucionId === x.id), 'La resolución ya tiene facturas registradas: no se puede anular.');
+      const motivo = motivoDe(ev.datos);
+      return () => {
+        e.resolucionesDescartadas[x.id] = { ...x, descartada: { motivo, por: ev.usuario, fecha: ev.fecha } };
+        delete e.resoluciones[x.id];
+        return `Registro de la resolución ${x.numero} (${x.prefijo || 'sin prefijo'} ${x.desde}–${x.hasta}) anulado. Motivo: ${motivo}`;
+      };
+    },
+
     'resolucion.registrada'(e, ev) {
       const d = ev.datos;
       const id = texto(d.id, 'Identificador');
@@ -682,20 +1005,40 @@
 
     'parametro.registrado'(e, ev) {
       const d = ev.datos;
-      exigir(['uvt', 'conceptoRetencion', 'reteIva'].includes(d.clase), 'Parámetro desconocido.');
+      exigir(['uvt', 'conceptoRetencion', 'reteIva', 'ica'].includes(d.clase), 'Parámetro desconocido.');
+      // Rige desde la fecha que se diga; las versiones viejas no la pedían y valía desde ese día
+      const desde = d.desde || hoyColombia(Date.parse(ev.fecha));
+      if (d.clase !== 'uvt') fecha(desde, 'Rige desde');
+      const uvt = (v, n) => exigir(Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= 100000, `${n}: base en UVT inválida.`);
       if (d.clase === 'uvt') {
         exigir(Number.isSafeInteger(d.anio) && d.anio >= 2000 && d.anio <= 2100, 'Año inválido.');
         centavos(d.valor, 'Valor UVT', { min: 1 });
+        if (estricto(ev)) exigir(d.valor >= 1000000 && d.valor <= 50000000, 'El valor de la UVT no es razonable: revise los ceros.');
       }
       if (d.clase === 'conceptoRetencion') {
         texto(d.codigo, 'Código', 20);
         texto(d.nombre, 'Nombre', 200);
         ppm(d.ppm, 'Tarifa');
-        exigir(Number(d.baseUvt) >= 0, 'Base en UVT inválida.');
+        uvt(d.baseUvt, d.codigo);
       }
       if (d.clase === 'reteIva') ppm(d.ppm, 'Tarifa ReteIVA');
+      if (d.clase === 'ica') {
+        exigir(e.empresas[d.empresaId], 'Empresa no encontrada.');
+        texto(d.municipio, 'Municipio', 80);
+        ppm(d.ppm, 'Tarifa ReteICA');
+        exigir(d.ppm <= 50000, 'La tarifa de ReteICA no puede superar 50 por mil.');
+        uvt(d.baseUvt || 0, 'ReteICA');
+      }
       return () => {
         const p = e.parametros;
+        const poner = (lista, igual, fila) => {
+          // Un valor registrado sin fecha (versiones viejas) rige de ahí en adelante, sin que lo pisen
+          // las filas de fábrica posteriores
+          if (!d.desde) for (let k = lista.length - 1; k >= 0; k--) if (igual(lista[k]) && lista[k].deFabrica && lista[k].desde > fila.desde) lista.splice(k, 1);
+          const i = lista.findIndex((x) => igual(x) && x.desde === fila.desde);
+          if (i >= 0) lista[i] = fila;
+          else lista.push(fila);
+        };
         if (d.clase === 'uvt') {
           const i = p.uvt.findIndex((u) => u.anio === d.anio);
           const fila = { anio: d.anio, valor: d.valor, fuente: opcional(d.fuente) };
@@ -705,14 +1048,18 @@
           return `UVT ${d.anio}: ${formatoPesos(d.valor)}.`;
         }
         if (d.clase === 'conceptoRetencion') {
-          const i = p.conceptosRetencion.findIndex((c) => c.codigo === d.codigo);
-          const fila = { codigo: d.codigo, nombre: d.nombre, ppm: d.ppm, baseUvt: Number(d.baseUvt), fuente: opcional(d.fuente) };
-          if (i >= 0) p.conceptosRetencion[i] = fila;
-          else p.conceptosRetencion.push(fila);
-          return `Concepto de retención ${d.codigo}: ${formatoTarifa(d.ppm)} desde ${d.baseUvt} UVT.`;
+          const previo = conceptoVigente(e, d.codigo, desde);
+          poner(p.conceptosRetencion, (c) => c.codigo === d.codigo, { codigo: d.codigo, nombre: d.nombre, ppm: d.ppm, baseUvt: Number(d.baseUvt), clase: d.tipoConcepto === 'bienes' || (!d.tipoConcepto && previo && previo.clase === 'bienes') ? 'bienes' : 'servicios', desde, fuente: opcional(d.fuente) });
+          return `Concepto de retención ${d.codigo}: ${formatoTarifa(d.ppm)} con base de ${d.baseUvt} UVT, desde el ${desde}.`;
         }
-        p.reteIva = { ...p.reteIva, ppm: d.ppm, fuente: opcional(d.fuente) };
-        return `ReteIVA: ${formatoTarifa(d.ppm)}.`;
+        if (d.clase === 'ica') {
+          poner(p.ica, (x) => x.empresaId === d.empresaId && mismoMunicipio(x.municipio, d.municipio), { empresaId: d.empresaId, municipio: String(d.municipio).trim(), ppm: d.ppm, baseUvt: Number(d.baseUvt || 0), desde, fuente: opcional(d.fuente) });
+          return `ReteICA de ${e.empresas[d.empresaId].razonSocial} en ${d.municipio}: ${formatoTarifa(d.ppm)} desde el ${desde}.`;
+        }
+        const previo = reteIvaVigente(e, desde);
+        const base = (v, a) => (v === undefined || v === '' ? a : Number(v));
+        poner(p.reteIva, () => true, { desde, ppm: d.ppm, baseUvtServicios: base(d.baseUvtServicios, previo.baseUvtServicios), baseUvtBienes: base(d.baseUvtBienes, previo.baseUvtBienes), fuente: opcional(d.fuente) });
+        return `ReteIVA: ${formatoTarifa(d.ppm)} desde el ${desde}.`;
       };
     },
 
@@ -774,6 +1121,29 @@
       };
     },
 
+    'cliente.documento_corregido'(e, ev) {
+      const d = ev.datos;
+      const c = e.clientes[d.id];
+      exigir(c, 'Cliente no encontrado.');
+      const tipo = d.tipoDocumento || c.tipoDocumento;
+      exigir(['NIT', 'CC', 'CE', 'PAS', 'NIT_EXT', 'TI', 'PEP', 'PPT'].includes(tipo), 'Tipo de documento inválido.');
+      const doc = tipo === 'NIT' ? limpiarNit(d.documento) : texto(d.documento, 'Documento', 30);
+      exigir(doc.length >= 3, 'Documento inválido.');
+      if (tipo === 'NIT') exigir(Number(d.dv) === digitoVerificacion(doc), `El dígito de verificación del NIT ${doc} es ${digitoVerificacion(doc)}.`);
+      const clave = tipo + ':' + doc;
+      exigir(!e.idx.docCliente[clave], 'Ya existe un cliente con ese documento.');
+      const motivo = motivoDe(d);
+      return () => {
+        const antes = `${c.tipoDocumento} ${c.documento}`;
+        delete e.idx.docCliente[`${c.tipoDocumento}:${c.documento}`];
+        c.tipoDocumento = tipo;
+        c.documento = doc;
+        c.dv = tipo === 'NIT' ? digitoVerificacion(doc) : null;
+        e.idx.docCliente[clave] = c.id;
+        return `Documento de ${c.razonSocial} corregido: ${antes} → ${tipo} ${doc}. Motivo: ${motivo}`;
+      };
+    },
+
     'proyecto.registrado'(e, ev) {
       const d = ev.datos;
       const id = texto(d.id, 'Identificador');
@@ -783,6 +1153,9 @@
       exigir(e.clientes[d.clienteId], 'Cliente no encontrado.');
       const valor = d.valorContratado ? centavos(d.valorContratado, 'Valor contratado') : 0;
       const gar = d.garantiaPpm ? ppm(d.garantiaPpm, 'Retención de garantía') : 0;
+      if (d.anticipoPactado) centavos(d.anticipoPactado, 'Anticipo pactado');
+      if (d.empresaId) exigir(e.empresas[d.empresaId], 'Empresa no encontrada.');
+      if (estricto(ev) && d.fechaInicio && d.fechaFin) exigir(d.fechaFin >= d.fechaInicio, 'El proyecto termina antes de empezar.');
       return () => {
         e.proyectos[id] = {
           id,
@@ -795,6 +1168,9 @@
           anticipoPactado: d.anticipoPactado || 0,
           garantiaPpm: gar,
           centroCosto: opcional(d.centroCosto, 40),
+          municipio: opcional(d.municipio, 80),
+          // Antes no se preguntaba y el avance se medía contra el total con IVA
+          valorIncluyeIva: d.valorIncluyeIva !== false,
           conceptoRetencion: opcional(d.conceptoRetencion, 20),
           fechaInicio: d.fechaInicio && esFecha(d.fechaInicio) ? d.fechaInicio : '',
           fechaFin: d.fechaFin && esFecha(d.fechaFin) ? d.fechaFin : '',
@@ -811,9 +1187,19 @@
       exigir(p, 'Proyecto no encontrado.');
       if (d.estado) exigir(['activo', 'suspendido', 'terminado', 'liquidado'].includes(d.estado), 'Estado inválido.');
       if (d.valorContratado !== undefined) centavos(d.valorContratado, 'Valor contratado');
+      if (estricto(ev)) {
+        if (d.anticipoPactado !== undefined) centavos(d.anticipoPactado, 'Anticipo pactado');
+        if (d.garantiaPpm !== undefined) ppm(d.garantiaPpm, 'Retención de garantía');
+        if (d.empresaId) exigir(e.empresas[d.empresaId], 'Empresa no encontrada.');
+        const ini = d.fechaInicio === undefined ? p.fechaInicio : d.fechaInicio;
+        const fin = d.fechaFin === undefined ? p.fechaFin : d.fechaFin;
+        if (ini && fin) exigir(fin >= ini, 'El proyecto termina antes de empezar.');
+      }
       return () => {
         const antes = { nombre: p.nombre, valorContratado: p.valorContratado, estado: p.estado };
-        for (const k of ['nombre', 'contrato', 'centroCosto', 'conceptoRetencion']) if (d[k] !== undefined) p[k] = opcional(d[k], 200);
+        for (const k of ['nombre', 'contrato', 'centroCosto', 'conceptoRetencion', 'municipio']) if (d[k] !== undefined) p[k] = opcional(d[k], 200);
+        if (typeof d.valorIncluyeIva === 'boolean') p.valorIncluyeIva = d.valorIncluyeIva;
+        if (d.empresaId !== undefined && estricto(ev)) p.empresaId = d.empresaId;
         for (const k of ['valorContratado', 'anticipoPactado', 'garantiaPpm']) if (d[k] !== undefined) p[k] = d[k];
         for (const k of ['fechaInicio', 'fechaFin']) if (d[k] !== undefined) p[k] = d[k] && esFecha(d[k]) ? d[k] : '';
         if (d.estado) p.estado = d.estado;
@@ -833,7 +1219,7 @@
       const proyecto = e.proyectos[d.proyectoId];
       exigir(proyecto, 'Toda factura debe asignarse a un proyecto.');
       exigir(proyecto.clienteId === d.clienteId, `El proyecto ${proyecto.codigo} es de otro cliente.`);
-      fecha(d.fechaEmision, 'Fecha de emisión');
+      fechaMov(ev, d.fechaEmision, 'Fecha de emisión');
       fecha(d.fechaVencimiento, 'Fecha de vencimiento');
       exigir(d.fechaVencimiento >= d.fechaEmision, 'La factura vence antes de emitirse.');
       exigirPeriodoAbierto(e, d.fechaEmision);
@@ -850,13 +1236,29 @@
       const cufe = String(d.cufe || '').trim().toLowerCase();
       exigir(/^[0-9a-f]{96}$/.test(cufe), 'El CUFE debe tener 96 caracteres hexadecimales (SHA-384).');
       exigir(!e.idx.cufe[cufe], 'Ese CUFE ya está registrado.');
+      const moneda = opcional(d.moneda, 3).toUpperCase() || 'COP';
+      if (estricto(ev)) {
+        exigir(d.ambiente !== 'pruebas', 'Este XML es del ambiente de PRUEBAS de la DIAN: no es una factura válida y no se registra.', 'pruebas');
+        if (moneda !== 'COP') {
+          exigir(Number(d.trm) > 0 && Number(d.trm) < 1000000, `La factura está en ${moneda}: indique la TRM para registrarla en pesos.`, 'trm');
+          exigir(d.valorMoneda && Number.isSafeInteger(d.valorMoneda.total) && d.valorMoneda.total > 0, `Falta el valor de la factura en ${moneda}.`);
+        }
+      }
       const calc = calcularFactura(d.items);
+      const con = totalesConAjustes(calc, d.ajustes);
       // Si el XML trae totales, deben coincidir con los ítems (tolerancia: 1 peso por redondeo del proveedor)
       if (d.totalesXml) {
         const tol = 100;
-        exigir(Math.abs(d.totalesXml.total - calc.total) <= tol, `El total del XML (${formatoPesos(d.totalesXml.total)}) no cuadra con los ítems (${formatoPesos(calc.total)}).`, 'cuadre');
+        exigir(Math.abs(d.totalesXml.total - con.total) <= tol, `El total del XML (${formatoPesos(d.totalesXml.total)}) no cuadra con los ítems (${formatoPesos(con.total)}).`, 'cuadre');
       }
-      const total = d.totalesXml ? d.totalesXml.total : calc.total;
+      const total = d.totalesXml ? d.totalesXml.total : con.total;
+      if (estricto(ev)) {
+        exigir(total > 0, 'La factura no tiene valor.');
+        if (moneda !== 'COP') {
+          const esperado = convertirMoneda(d.valorMoneda.total, d.trm);
+          exigir(Math.abs(esperado - total) <= 100, `El total en pesos (${formatoPesos(total)}) no corresponde a ${moneda} ${formatoPesos(d.valorMoneda.total, true).replace('$ ', '')} con la TRM ${d.trm}.`, 'trm');
+        }
+      }
       const iva = d.totalesXml && Number.isSafeInteger(d.totalesXml.iva) ? d.totalesXml.iva : calc.iva;
       const retenciones = Array.isArray(d.retencionesEsperadas) ? d.retencionesEsperadas : [];
       retenciones.forEach((r) => {
@@ -868,8 +1270,8 @@
       const garantia = d.retencionGarantia ? centavos(d.retencionGarantia, 'Retención de garantía') : 0;
       exigir(totalRet + amort + garantia <= total, 'Las retenciones, el anticipo y la garantía superan el total de la factura.');
       if (amort > 0) {
-        const sf = e.saldosFavor[d.clienteId];
-        const disp = sf ? (sf.porProyecto[d.proyectoId] || 0) + (sf.porProyecto[''] || 0) : 0;
+        const emp = estricto(ev) ? d.empresaId : undefined;
+        const disp = saldoFavorDisponible(e, d.clienteId, d.proyectoId, emp) + saldoFavorDisponible(e, d.clienteId, '', emp);
         exigir(disp >= amort, `El cliente solo tiene ${formatoPesos(disp)} de anticipo disponible para amortizar.`);
       }
       return () => {
@@ -888,14 +1290,19 @@
           fechaVencimiento: d.fechaVencimiento,
           formaPago: d.formaPago === 'contado' ? 'contado' : 'credito',
           medioPago: opcional(d.medioPago, 40),
-          moneda: d.moneda || 'COP',
-          trm: d.trm || null,
+          moneda,
+          trm: d.trm ? Number(d.trm) : null,
+          valorMoneda: moneda !== 'COP' && d.valorMoneda ? { total: d.valorMoneda.total, iva: d.valorMoneda.iva || 0 } : null,
+          // Registrada por una versión vieja sin convertir a pesos: hay que anularla y volverla a registrar
+          sinConvertir: moneda !== 'COP' && !estricto(ev),
           ordenCompra: opcional(d.ordenCompra, 60),
           observaciones: opcional(d.observaciones, 1000),
           lineas: calc.lineas,
           subtotal: calc.subtotal,
           descuentos: calc.descuentos,
           baseAntesIva: calc.baseAntesIva,
+          ajustes: con.ajustes,
+          baseRetencion: con.baseRetencion,
           iva,
           total,
           retencionesEsperadas: retenciones,
@@ -918,16 +1325,111 @@
           reclasificaciones: [],
         };
         if (amort > 0) {
-          const sf = e.saldosFavor[d.clienteId];
-          const dePro = Math.min(sf.porProyecto[d.proyectoId] || 0, amort);
-          if (dePro) sumarSaldoFavor(e, d.clienteId, d.proyectoId, -dePro);
-          if (amort - dePro) sumarSaldoFavor(e, d.clienteId, '', -(amort - dePro));
-          f.saldoFavorAplicado.push({ valor: amort, fecha: d.fechaEmision, evento: ev.id, motivo: 'Amortización de anticipo' });
+          const libre = !estricto(ev);
+          const dePro = Math.min(cajasPara(e, d.clienteId, d.empresaId, d.proyectoId, libre).reduce((s, c) => s + c.valor, 0), amort);
+          const cajas = [];
+          if (dePro) cajas.push(...tomarDeCajas(e, d.clienteId, d.empresaId, d.proyectoId, dePro, libre));
+          if (amort - dePro) cajas.push(...tomarDeCajas(e, d.clienteId, d.empresaId, '', amort - dePro, libre));
+          f.saldoFavorAplicado.push({ valor: amort, fecha: d.fechaEmision, evento: ev.id, motivo: 'Amortización de anticipo', cajas });
         }
         e.facturas[id] = f;
         e.idx.numero[claveNum] = id;
         e.idx.cufe[cufe] = id;
-        return `Factura ${f.consecutivo} a ${cliente.razonSocial} por ${formatoPesos(total)} (proyecto ${proyecto.codigo}).`;
+        return `Factura ${f.consecutivo} a ${cliente.razonSocial} por ${formatoPesos(total)} (proyecto ${proyecto.codigo}${f.valorMoneda ? `; ${moneda} ${formatoPesos(f.valorMoneda.total, true).replace('$ ', '')} a TRM ${d.trm}` : ''}).`;
+      };
+    },
+
+    /* Un error de digitación (número, valor, cliente) no se arregla con una nota crédito, que es un
+     * documento fiscal: se anula el REGISTRO. Lo hace otra persona, con motivo, y la factura sale de
+     * las cuentas pero queda visible. El número y el CUFE quedan libres para registrarla bien. */
+    'factura.registro_anulado'(e, ev) {
+      const d = ev.datos;
+      const f = e.facturas[d.facturaId];
+      exigir(f, 'Factura no encontrada.');
+      const motivo = motivoDe(d);
+      exigir(f.registradaPor !== ev.usuario, 'Quien registró la factura no puede anular su registro: lo hace otro aprobador.');
+      exigir(!f.notasCredito.length && !f.notasDebito.length, 'La factura tiene notas: anule primero el registro de las notas.');
+      exigir(!f.aplicaciones.some((a) => !a.reversado) && !f.retenciones.some((x) => !x.reversado), 'La factura tiene pagos o retenciones: reverse primero esos recaudos.');
+      exigir(!f.saldoFavorAplicado.some((a) => a.motivo !== 'Amortización de anticipo' || a.fecha !== f.fechaEmision), 'La factura tiene saldos a favor aplicados después de registrada: no se puede anular el registro. Use una nota crédito.');
+      exigirPeriodoAbierto(e, f.fechaEmision);
+      return () => {
+        for (const c of favorVigente(f)) moverCaja(e, f.clienteId, c.empresaId, c.proyectoId, c.valor);
+        f.descartada = { motivo, por: ev.usuario, fecha: ev.fecha };
+        e.facturasDescartadas[f.id] = f;
+        delete e.facturas[f.id];
+        delete e.idx.numero[`${f.empresaId}:${f.prefijo}:${f.numero}`];
+        delete e.idx.cufe[f.cufe];
+        return `Registro de la factura ${f.consecutivo} por ${formatoPesos(f.total)} anulado. Motivo: ${motivo}`;
+      };
+    },
+
+    'nota.registro_anulado'(e, ev) {
+      const d = ev.datos;
+      const n = e.notas[d.notaId];
+      exigir(n, 'Nota no encontrada.');
+      const f = e.facturas[n.facturaId];
+      const motivo = motivoDe(d);
+      exigir(!f.anulada || n.concepto === '2', 'La factura está anulada: anule primero el registro de la nota que la anuló.');
+      exigir(!f.anticipoLiberado, 'Esta anulación se registró con una versión anterior y ya devolvió el anticipo: no se puede deshacer.');
+      exigir(n.registradaPor !== ev.usuario, 'Quien registró la nota no puede anular su registro.');
+      exigirPeriodoAbierto(e, n.fecha);
+      const t = totalesFactura(f);
+      if (n.clase === 'debito') exigir(t.saldo - n.valor >= 0, 'La factura ya se pagó con el valor de la nota débito: reverse primero ese pago.');
+      const devueltos = f.saldoFavorAplicado.filter((a) => a.notaId === n.id);
+      const reqs = {};
+      for (const a of devueltos) for (const c of a.cajas) reqs[`${c.empresaId}|${c.proyectoId}`] = (reqs[`${c.empresaId}|${c.proyectoId}`] || 0) + c.valor;
+      const cajas = (e.saldosFavor[f.clienteId] || { cajas: {} }).cajas;
+      for (const [k, v] of Object.entries(reqs)) exigir((cajas[k] || 0) >= v, 'El saldo que devolvió esta nota ya se usó en otra factura: deshaga primero esa aplicación.');
+      return () => {
+        for (const a of devueltos) for (const c of a.cajas) moverCaja(e, f.clienteId, c.empresaId, c.proyectoId, -c.valor);
+        f.saldoFavorAplicado = f.saldoFavorAplicado.filter((a) => a.notaId !== n.id);
+        for (const x of f.retenciones) if (x.porNota === n.id && !e.recaudos[x.recaudoId].reversado) {
+          x.reversado = false;
+          delete x.porNota;
+          delete x.reversadoEl;
+        }
+        for (const r of Object.values(e.recaudos)) for (const x of r.retenciones) if (x.porNota === n.id) delete x.porNota;
+        if (n.concepto === '2' && n.clase === 'credito') {
+          f.anulada = false;
+          delete f.anuladaEl;
+        }
+        for (const k of ['notasCredito', 'notasDebito']) f[k] = f[k].filter((x) => x.id !== n.id);
+        e.notasDescartadas[n.id] = { ...n, descartada: { motivo, por: ev.usuario, fecha: ev.fecha } };
+        delete e.notas[n.id];
+        delete e.idx.cude[n.cude];
+        delete e.idx.notaNumero[`${f.empresaId}:${n.clase}:${n.prefijo}:${n.numero}`];
+        return `Registro de la nota ${n.clase} ${n.prefijo}${n.numero} de la factura ${f.consecutivo} anulado. Motivo: ${motivo}`;
+      };
+    },
+
+    'factura.garantia_liberada'(e, ev) {
+      const d = ev.datos;
+      const f = e.facturas[d.facturaId];
+      exigir(f, 'Factura no encontrada.');
+      exigir(f.retencionGarantia > 0, 'La factura no tiene retención de garantía.');
+      fecha(d.fecha, 'Fecha en que se puede cobrar la garantía');
+      exigir(d.fecha >= f.fechaEmision, 'La garantía no puede cobrarse antes de emitir la factura.');
+      return () => {
+        const antes = f.fechaLiberacionGarantia;
+        f.fechaLiberacionGarantia = d.fecha;
+        return `Garantía de la factura ${f.consecutivo}: se cobra desde el ${d.fecha}${antes ? ` (antes: ${antes})` : ''}.`;
+      };
+    },
+
+    /** Agrega un soporte (PDF, XML, comprobante) a algo ya registrado. No quita ni cambia los que hay. */
+    'soporte.agregado'(e, ev) {
+      const d = ev.datos;
+      const donde = { factura: () => facturaDe(e, d.id), nota: () => e.notas[d.id], recaudo: () => e.recaudos[d.id] }[d.de];
+      exigir(donde, 'Documento desconocido.');
+      const x = donde();
+      exigir(x, 'No se encontró a qué pertenece el soporte.');
+      exigir(d.adjunto && /^[0-9a-f]{64}$/.test(d.adjunto.hash || ''), 'Archivo inválido.');
+      const nombre = texto(d.adjunto.nombre, 'Nombre del archivo', 200);
+      exigir((x.adjuntos || []).length < 40, 'Ya hay 40 soportes en este registro.');
+      exigir(!(x.adjuntos || []).some((a) => a.hash === d.adjunto.hash), 'Ese archivo ya está adjunto.');
+      return () => {
+        x.adjuntos = [...(x.adjuntos || []), { hash: d.adjunto.hash, nombre, tipo: opcional(d.adjunto.tipo, 80), por: ev.usuario, fecha: ev.fecha }];
+        return `Soporte «${nombre}» agregado a ${d.de === 'factura' ? `la factura ${x.consecutivo}` : d.de === 'nota' ? `la nota ${x.prefijo}${x.numero}` : `el recaudo de ${formatoPesos(x.valor)} del ${x.fecha}`}.`;
       };
     },
 
@@ -938,6 +1440,7 @@
       const p = e.proyectos[d.proyectoId];
       exigir(p && p.clienteId === f.clienteId, 'El proyecto nuevo debe ser del mismo cliente.');
       exigir(p.id !== f.proyectoId, 'La factura ya está en ese proyecto.');
+      if (estricto(ev)) exigirPeriodoAbierto(e, f.fechaEmision);
       texto(d.motivo, 'Motivo de la reclasificación');
       exigir(f.registradaPor !== ev.usuario, 'Quien registró la factura no puede aprobar su reclasificación.');
       return () => {
@@ -954,10 +1457,22 @@
       exigir(f, 'Factura no encontrada.');
       const TIPOS = { '030': 'Acuse de recibo', '031': 'Reclamo', '032': 'Recibo del bien o servicio', '033': 'Aceptación expresa', '034': 'Aceptación tácita' };
       exigir(TIPOS[d.codigo], 'Evento RADIAN desconocido.');
-      fecha(d.fecha, 'Fecha del evento');
+      fechaMov(ev, d.fecha, 'Fecha del evento');
       exigir(!f.radian.eventos.some((x) => x.codigo === d.codigo), `El evento ${TIPOS[d.codigo]} ya está registrado.`);
       if (d.codigo === '033' || d.codigo === '034') exigir(!f.radian.reclamo, 'La factura tiene un reclamo: no puede aceptarse.');
       if (d.codigo === '031') exigir(!f.radian.aceptada, 'La factura ya fue aceptada.');
+      if (estricto(ev)) {
+        exigir(!f.anulada, 'La factura está anulada.');
+        exigir(d.fecha >= f.fechaEmision, 'El evento no puede ser anterior a la factura.');
+        // Orden del RADIAN: acuse (030) → recibo del bien (032) → aceptación (033/034) o reclamo (031)
+        const previo = { '032': '030', '033': '032', '034': '032', '031': '030' }[d.codigo];
+        const ant = previo && f.radian.eventos.find((x) => x.codigo === previo);
+        if (previo) {
+          exigir(ant, `Primero registre «${TIPOS[previo]}»: el RADIAN exige ese orden.`, 'orden_radian');
+          exigir(d.fecha >= ant.fecha, `«${TIPOS[d.codigo]}» no puede ser anterior a «${TIPOS[previo]}» (${ant.fecha}).`);
+        }
+        if (d.codigo === '034') exigir(d.fecha >= sumarHabiles(ant.fecha, 3), `La aceptación tácita opera 3 días hábiles después del recibo del bien o servicio: desde el ${sumarHabiles(ant.fecha, 3)}.`);
+      }
       return () => {
         f.radian.eventos.push({ codigo: d.codigo, nombre: TIPOS[d.codigo], fecha: d.fecha, cude: opcional(d.cude, 96), detalle: opcional(d.detalle, 500) });
         if (d.codigo === '033' || d.codigo === '034') f.radian.aceptada = true;
@@ -974,7 +1489,7 @@
       const f = e.facturas[d.facturaId];
       exigir(f, 'La nota debe referirse a una factura registrada.');
       exigir(!f.anulada, 'La factura ya está anulada.');
-      fecha(d.fecha, 'Fecha de la nota');
+      fechaMov(ev, d.fecha, 'Fecha de la nota');
       exigir(d.fecha >= f.fechaEmision, 'La nota no puede ser anterior a la factura.');
       exigirPeriodoAbierto(e, d.fecha);
       const valor = centavos(d.valor, 'Valor de la nota', { min: 1 });
@@ -986,12 +1501,26 @@
       // Códigos de corrección DIAN (Anexo técnico 1.9): crédito 1-6, débito 1-4
       const concepto = String(d.concepto || '');
       exigir(d.clase === 'credito' ? /^[1-6]$/.test(concepto) : /^[1-4]$/.test(concepto), 'Concepto de corrección DIAN inválido.');
-      if (d.clase === 'credito') {
-        const t = totalesFactura(f);
-        exigir(valor <= t.saldo, `La nota crédito (${formatoPesos(valor)}) supera el saldo de la factura (${formatoPesos(t.saldo)}). Si ya se recaudó, primero reverse o registre el saldo a favor.`);
-      }
       const anula = d.clase === 'credito' && concepto === '2';
-      if (anula) exigir(valor === totalesFactura(f).saldo && totalesFactura(f).recaudado === 0, 'Una anulación (concepto 2) debe ser por el total y sobre una factura sin recaudos.');
+      const t = totalesFactura(f);
+      const tope = f.total + t.notasDebito - t.notasCredito;
+      let plan = null;
+      if (!estricto(ev)) {
+        if (d.clase === 'credito') exigir(valor <= t.saldo, 'La nota crédito supera el saldo de la factura.');
+        if (anula) exigir(valor === t.saldo && t.recaudado === 0, 'Una anulación (concepto 2) debe ser por el total y sobre una factura sin recaudos.');
+      } else {
+        const u = e.usuarios[ev.usuario];
+        if (anula) {
+          exigir(u.roles.includes('aprobador'), 'La nota que anula la factura la registra un aprobador.', 'permiso');
+          exigir(f.registradaPor !== ev.usuario, 'Quien registró la factura no puede registrar su anulación: lo hace otro aprobador.', 'permiso');
+          exigir(valor === tope, `Una anulación (concepto 2) debe ser por el total de la factura: ${formatoPesos(tope)}.`);
+        } else exigir(u.roles.includes('facturacion'), 'Las notas las registra facturación; el aprobador solo registra la que anula la factura.', 'permiso');
+        if (d.iva !== undefined) exigir(Number.isSafeInteger(d.iva) && d.iva >= 0 && d.iva < valor, 'El IVA de la nota no es válido.');
+        if (d.clase === 'credito') {
+          exigir(valor <= tope, `La nota crédito (${formatoPesos(valor)}) supera lo que queda de la factura (${formatoPesos(tope)}).`);
+          plan = planDevolucion(f, t, valor, anula);
+        }
+      }
       return () => {
         const n = {
           id,
@@ -1005,13 +1534,44 @@
           descripcion: opcional(d.descripcion, 500),
           valor,
           iva: d.iva || 0,
+          xmlHash: opcional(d.xmlHash, 64),
+          adjuntos: Array.isArray(d.adjuntos) ? d.adjuntos.slice(0, 20) : [],
+          registradaPor: ev.usuario,
         };
         e.notas[id] = n;
         e.idx.cude[cude] = id;
         e.idx.notaNumero[claveNum] = id;
         (d.clase === 'credito' ? f.notasCredito : f.notasDebito).push(n);
-        if (anula) f.anulada = true;
-        return `Nota ${d.clase} ${n.prefijo}${n.numero} por ${formatoPesos(valor)} a la factura ${f.consecutivo}${anula ? ' (anulación)' : ''}.`;
+        let extra = '';
+        if (plan) {
+          for (const c of plan.favor) moverCaja(e, f.clienteId, c.empresaId, c.proyectoId, c.valor);
+          const vf = plan.favor.reduce((s, c) => s + c.valor, 0);
+          if (vf) f.saldoFavorAplicado.push({ valor: -vf, fecha: d.fecha, evento: ev.id, notaId: id, motivo: 'Anticipo devuelto por nota crédito', cajas: plan.favor });
+          if (plan.caja) {
+            moverCaja(e, f.clienteId, f.empresaId, '', plan.caja);
+            f.saldoFavorAplicado.push({ valor: -plan.caja, fecha: d.fecha, evento: ev.id, notaId: id, clase: 'caja', motivo: 'Pago que pasó a saldo a favor por nota crédito', cajas: [{ empresaId: f.empresaId, proyectoId: '', valor: plan.caja }] });
+          }
+          if (plan.retenciones)
+            for (const x of f.retenciones) if (!x.reversado) {
+              Object.assign(x, { reversado: true, reversadoEl: d.fecha, porNota: id });
+              const y = e.recaudos[x.recaudoId].retenciones.find((z) => z.id === x.id);
+              if (y) y.porNota = id;
+            }
+          n.devuelto = { anticipo: vf, saldoFavor: plan.caja, retenciones: plan.retenciones || 0 };
+          if (vf) extra += ` ${formatoPesos(vf)} volvieron al anticipo del cliente.`;
+          if (plan.caja) extra += ` ${formatoPesos(plan.caja)} ya pagados quedaron como saldo a favor del cliente.`;
+          if (plan.retenciones) extra += ` Se reversaron retenciones por ${formatoPesos(plan.retenciones)}.`;
+        } else if (anula) {
+          // Regla vieja: la nota era por el saldo y el anticipo se quedaba consumido. Se devuelve aquí,
+          // sin tocar las sumas de la factura, que ya cuadran.
+          for (const c of favorVigente(f)) moverCaja(e, f.clienteId, c.empresaId, c.proyectoId, c.valor);
+          f.anticipoLiberado = true;
+        }
+        if (anula) {
+          f.anulada = true;
+          f.anuladaEl = d.fecha;
+        }
+        return `Nota ${d.clase} ${n.prefijo}${n.numero} por ${formatoPesos(valor)} a la factura ${f.consecutivo}${anula ? ' (anulación)' : ''}.${extra}`;
       };
     },
 
@@ -1021,7 +1581,7 @@
       exigir(!e.recaudos[id], 'El recaudo ya existe.');
       const cliente = e.clientes[d.clienteId];
       exigir(cliente, 'Cliente no encontrado.');
-      fecha(d.fecha, 'Fecha del recaudo');
+      fechaMov(ev, d.fecha, 'Fecha del recaudo');
       exigirPeriodoAbierto(e, d.fecha);
       const valor = centavos(d.valor, 'Valor recibido');
       texto(d.cuenta, 'Cuenta bancaria', 80);
@@ -1045,6 +1605,18 @@
         if (r.ppm !== undefined) ppm(r.ppm, 'Tarifa de la retención');
         porFactura[f.id] = (porFactura[f.id] || 0) + r.valor;
       }
+      const empresas = [...new Set(Object.keys(porFactura).map((x) => e.facturas[x].empresaId))];
+      const activas = Object.values(e.empresas).filter((x) => x.activa);
+      const pro = e.proyectos[d.proyectoId];
+      const empresaId = d.empresaId || (empresas.length === 1 ? empresas[0] : '') || (pro && pro.empresaId) || (activas.length === 1 ? activas[0].id : '');
+      if (estricto(ev)) {
+        exigir(empresas.length <= 1, 'Las facturas son de empresas distintas: registre un pago por cada empresa.');
+        exigir(e.empresas[empresaId], 'Indique qué empresa recibió el pago.', 'empresa');
+        exigir(!empresas.length || empresas[0] === empresaId, 'Las facturas son de otra empresa.');
+        for (const fid of Object.keys(porFactura)) exigir(d.fecha >= e.facturas[fid].fechaEmision, `El pago (${d.fecha}) es anterior a la factura ${e.facturas[fid].consecutivo} (${e.facturas[fid].fechaEmision}). Si fue un anticipo, regístrelo como anticipo.`, 'fecha');
+        const igual = !d.confirmaRepetido && Object.values(e.recaudos).find((x) => !x.reversado && x.clienteId === d.clienteId && x.fecha === d.fecha && x.valor === valor && valor > 0 && mismaCuenta(x.cuenta, d.cuenta) && !(x.referencia && d.referencia && x.referencia !== String(d.referencia).trim()));
+        exigir(!igual, `Ya hay un pago de este cliente por ${formatoPesos(valor)} del ${d.fecha} en esa cuenta. Si es otro pago distinto, confírmelo o escriba su referencia.`, 'repetido');
+      }
       for (const [fid, v] of Object.entries(porFactura)) {
         const t = totalesFactura(e.facturas[fid]);
         exigir(v <= t.saldo, `A la factura ${e.facturas[fid].consecutivo} se le aplican ${formatoPesos(v)} y su saldo es ${formatoPesos(t.saldo)}.`);
@@ -1062,6 +1634,7 @@
         const r = {
           id,
           clienteId: d.clienteId,
+          empresaId,
           proyectoId: d.proyectoId || '',
           fecha: d.fecha,
           valor,
@@ -1076,13 +1649,14 @@
           reversado: false,
           conciliado: null,
           registradoPor: ev.usuario,
+          adjuntos: Array.isArray(d.adjuntos) ? d.adjuntos.slice(0, 20) : [],
         };
         r.retenciones.forEach((x, i) => (x.id = `${id}#r${i}`));
         e.recaudos[id] = r;
         if (r.referencia) e.idx.refBanco[`${r.cuenta}:${r.referencia}`] = id;
         for (const a of r.aplicaciones) e.facturas[a.facturaId].aplicaciones.push({ recaudoId: id, valor: a.valor, fecha: r.fecha, reversado: false });
         for (const x of r.retenciones) e.facturas[x.facturaId].retenciones.push({ ...x, recaudoId: id, fecha: r.fecha, reversado: false });
-        if (excedente > 0) sumarSaldoFavor(e, r.clienteId, r.destinoExcedente === 'anticipo' ? r.proyectoId : '', excedente);
+        if (excedente > 0) moverCaja(e, r.clienteId, empresaId, r.destinoExcedente === 'anticipo' ? r.proyectoId : '', excedente);
         return `Recaudo de ${formatoPesos(valor)} de ${cliente.razonSocial} (${r.aplicaciones.length} factura(s)${excedente ? `, ${formatoPesos(excedente)} como ${r.destinoExcedente === 'anticipo' ? 'anticipo' : 'saldo a favor'}` : ''}).`;
       };
     },
@@ -1094,20 +1668,36 @@
       exigir(!r.reversado, 'El recaudo ya fue reversado.');
       texto(d.motivo, 'Motivo de la reversión');
       exigir(r.registradoPor !== ev.usuario, 'Quien registró el recaudo no puede aprobar su reversión.');
-      fecha(d.fecha, 'Fecha de la reversión');
+      fechaMov(ev, d.fecha, 'Fecha de la reversión');
+      if (estricto(ev)) exigir(d.fecha >= r.fecha, `La reversión no puede ser anterior al pago (${r.fecha}).`);
       exigirPeriodoAbierto(e, d.fecha);
-      if (r.excedente > 0) {
-        const sf = e.saldosFavor[r.clienteId];
-        const k = r.destinoExcedente === 'anticipo' ? r.proyectoId : '';
-        exigir(sf && (sf.porProyecto[k] || 0) >= r.excedente, 'El anticipo o saldo a favor de este recaudo ya se usó: reverse primero esas aplicaciones.');
+      const k = r.destinoExcedente === 'anticipo' ? r.proyectoId : '';
+      // Si una nota crédito pasó parte de este pago al saldo a favor, esa parte también se recoge
+      const recoger = [];
+      for (const fid of new Set(r.aplicaciones.map((a) => a.facturaId))) {
+        const f = facturaDe(e, fid);
+        const queda = totalesFactura(f).recaudado - f.aplicaciones.filter((a) => a.recaudoId === r.id && !a.reversado).reduce((s, a) => s + a.valor, 0);
+        const v = cajaDevuelta(f) - queda;
+        if (v > 0) recoger.push({ f, valor: v });
       }
+      const pide = {};
+      if (r.excedente > 0) pide[k] = r.excedente;
+      for (const x of recoger) pide[''] = (pide[''] || 0) + x.valor;
+      const libre = !estricto(ev);
+      for (const [p, v] of Object.entries(pide)) exigir(cajasPara(e, r.clienteId, r.empresaId, p, libre).reduce((s, c) => s + c.valor, 0) >= v, 'El anticipo o saldo a favor de este recaudo ya se usó: reverse primero esas aplicaciones.');
       return () => {
         r.reversado = { motivo: d.motivo, por: ev.usuario, fecha: d.fecha };
-        for (const f of Object.values(e.facturas)) {
-          f.aplicaciones.forEach((a) => a.recaudoId === r.id && (a.reversado = true));
-          f.retenciones.forEach((x) => x.recaudoId === r.id && (x.reversado = true));
+        for (const f of [...Object.values(e.facturas), ...Object.values(e.facturasDescartadas)])
+          for (const a of [...f.aplicaciones, ...f.retenciones]) if (a.recaudoId === r.id && !a.reversado) Object.assign(a, { reversado: true, reversadoEl: d.fecha });
+        if (r.excedente > 0) tomarDeCajas(e, r.clienteId, r.empresaId, k, r.excedente, libre);
+        for (const x of recoger) {
+          const cajas = tomarDeCajas(e, r.clienteId, r.empresaId, '', x.valor, libre);
+          x.f.saldoFavorAplicado.push({ valor: x.valor, fecha: d.fecha, evento: ev.id, clase: 'caja', motivo: 'Saldo a favor retirado por la reversión del pago', cajas });
         }
-        if (r.excedente > 0) sumarSaldoFavor(e, r.clienteId, r.destinoExcedente === 'anticipo' ? r.proyectoId : '', -r.excedente);
+        // La referencia queda libre para registrar el pago bien, y el movimiento del banco vuelve a estar por conciliar
+        const ref = `${r.cuenta}:${r.referencia}`;
+        if (r.referencia && e.idx.refBanco[ref] === r.id) delete e.idx.refBanco[ref];
+        soltarConciliacion(e, r);
         return `Recaudo de ${formatoPesos(r.valor)} del ${r.fecha} reversado. Motivo: ${d.motivo}`;
       };
     },
@@ -1118,15 +1708,16 @@
       exigir(f, 'Factura no encontrada.');
       exigir(!f.anulada, 'La factura está anulada.');
       const valor = centavos(d.valor, 'Valor', { min: 1 });
-      fecha(d.fecha, 'Fecha');
+      fechaMov(ev, d.fecha, 'Fecha');
       exigirPeriodoAbierto(e, d.fecha);
-      const sf = e.saldosFavor[f.clienteId];
+      if (estricto(ev)) exigir(d.fecha >= f.fechaEmision, 'No se puede aplicar antes de la fecha de la factura.');
+      const libre = !estricto(ev);
       const k = d.desde === 'anticipo' ? f.proyectoId : '';
-      exigir(sf && (sf.porProyecto[k] || 0) >= valor, `El cliente no tiene ${formatoPesos(valor)} ${d.desde === 'anticipo' ? 'de anticipo en este proyecto' : 'de saldo a favor'}.`);
+      exigir(cajasPara(e, f.clienteId, f.empresaId, k, libre).reduce((s, c) => s + c.valor, 0) >= valor, `El cliente no tiene ${formatoPesos(valor)} ${d.desde === 'anticipo' ? 'de anticipo en este proyecto' : 'de saldo a favor'}${Object.keys(e.empresas).length > 1 ? ` con ${e.empresas[f.empresaId].razonSocial}` : ''}.`);
       exigir(valor <= totalesFactura(f).saldo, 'El valor supera el saldo de la factura.');
       return () => {
-        sumarSaldoFavor(e, f.clienteId, k, -valor);
-        f.saldoFavorAplicado.push({ valor, fecha: d.fecha, evento: ev.id, motivo: d.desde === 'anticipo' ? 'Amortización de anticipo' : 'Saldo a favor' });
+        const cajas = tomarDeCajas(e, f.clienteId, f.empresaId, k, valor, libre);
+        f.saldoFavorAplicado.push({ valor, fecha: d.fecha, evento: ev.id, motivo: d.desde === 'anticipo' ? 'Amortización de anticipo' : 'Saldo a favor', cajas });
         return `${formatoPesos(valor)} de ${d.desde === 'anticipo' ? 'anticipo' : 'saldo a favor'} aplicados a la factura ${f.consecutivo}.`;
       };
     },
@@ -1138,10 +1729,11 @@
       const x = r.retenciones.find((y) => y.id === d.retencionId);
       exigir(x, 'Retención no encontrada.');
       exigir(!x.certificado, 'Esa retención ya tiene certificado.');
-      fecha(d.fecha, 'Fecha del certificado');
+      fechaMov(ev, d.fecha, 'Fecha del certificado');
+      if (estricto(ev)) exigir(!r.reversado && !x.porNota, 'Esa retención fue reversada.');
       return () => {
         x.certificado = { fecha: d.fecha, numero: opcional(d.numero, 60), periodo: opcional(d.periodo, 20), archivo: opcional(d.archivo, 200) };
-        const fr = e.facturas[x.facturaId].retenciones.find((y) => y.id === x.id);
+        const fr = facturaDe(e, x.facturaId).retenciones.find((y) => y.id === x.id);
         if (fr) fr.certificado = x.certificado;
         return `Certificado de retención ${x.tipo} de ${formatoPesos(x.valor)} recibido.`;
       };
@@ -1167,18 +1759,39 @@
       };
     },
 
+    // Un pago con un movimiento, varios pagos en una sola consignación, o un pago que llegó en partes.
+    // La diferencia solo se acepta si es la comisión del banco y se declara.
     'banco.conciliado'(e, ev) {
       const d = ev.datos;
-      const m = e.movimientosBanco[d.movimientoId];
-      const r = e.recaudos[d.recaudoId];
-      exigir(m && r, 'Movimiento o recaudo no encontrado.');
-      exigir(!m.recaudoId && !r.conciliado, 'Ya está conciliado.');
-      exigir(!r.reversado, 'El recaudo está reversado.');
-      exigir(m.valor === r.valor, `El movimiento (${formatoPesos(m.valor)}) y el recaudo (${formatoPesos(r.valor)}) no son del mismo valor.`);
+      const movs = [...new Set(d.movimientoIds || [d.movimientoId])].map((x) => e.movimientosBanco[x]);
+      const recs = [...new Set(d.recaudoIds || [d.recaudoId])].map((x) => e.recaudos[x]);
+      exigir(movs.length && recs.length && movs.every(Boolean) && recs.every(Boolean), 'Movimiento o recaudo no encontrado.');
+      exigir(movs.every((m) => !m.recaudoId) && recs.every((r) => !r.conciliado), 'Ya está conciliado.');
+      exigir(recs.every((r) => !r.reversado), 'El recaudo está reversado.');
+      const vm = movs.reduce((s, m) => s + m.valor, 0);
+      const vr = recs.reduce((s, r) => s + r.valor, 0);
+      const comision = d.comision || 0;
+      if (estricto(ev)) {
+        exigir(movs.length === 1 || recs.length === 1, 'Concilie un movimiento con varios pagos, o un pago con varios movimientos, pero no varios con varios.');
+        exigir(movs.every((m) => m.valor > 0) && vr > 0, 'Solo se concilian ingresos.');
+        for (const r of recs) for (const m of movs) exigir(mismaCuenta(m.cuenta, r.cuenta), `El pago entró a «${r.cuenta}» y el movimiento es de «${m.cuenta}».`, 'cuenta');
+        exigir(Number.isSafeInteger(comision) && comision >= 0 && comision <= Math.round(vr * 0.1), 'La comisión del banco no puede superar el 10 % del pago.');
+      }
+      exigir(vm === vr - comision, `El banco (${formatoPesos(vm)}) y lo registrado (${formatoPesos(vr)}${comision ? ` menos ${formatoPesos(comision)} de comisión` : ''}) no son del mismo valor.`);
       return () => {
-        m.recaudoId = r.id;
-        r.conciliado = { movimientoId: m.id, por: ev.usuario, fecha: ev.fecha };
-        return `Recaudo de ${formatoPesos(r.valor)} conciliado con el movimiento del ${m.fecha}.`;
+        for (const m of movs) m.recaudoId = recs[0].id;
+        for (const r of recs) r.conciliado = { movimientoId: movs[0].id, movimientoIds: movs.map((m) => m.id), recaudoIds: recs.map((x) => x.id), comision, por: ev.usuario, fecha: ev.fecha };
+        return `${recs.length > 1 ? `${recs.length} recaudos por ${formatoPesos(vr)} conciliados` : `Recaudo de ${formatoPesos(vr)} conciliado`} con ${movs.length > 1 ? `${movs.length} movimientos` : `el movimiento del ${movs[0].fecha}`}${comision ? ` (comisión del banco: ${formatoPesos(comision)})` : ''}.`;
+      };
+    },
+
+    'banco.conciliacion_deshecha'(e, ev) {
+      const r = e.recaudos[ev.datos.recaudoId];
+      exigir(r && r.conciliado, 'Ese recaudo no está conciliado.');
+      const motivo = motivoDe(ev.datos);
+      return () => {
+        soltarConciliacion(e, r);
+        return `Conciliación del recaudo de ${formatoPesos(r.valor)} del ${r.fecha} deshecha. Motivo: ${motivo}`;
       };
     },
 
@@ -1186,6 +1799,7 @@
       const p = ev.datos.periodo;
       exigir(/^\d{4}-\d{2}$/.test(p), 'Período inválido (AAAA-MM).');
       exigir(!e.periodosCerrados[p], 'El período ya está cerrado.');
+      if (estricto(ev)) exigir(Number(p.slice(5)) >= 1 && Number(p.slice(5)) <= 12 && p < periodoDe(hoyColombia(Date.parse(ev.fecha))), 'Solo se cierran meses que ya terminaron.');
       return () => {
         e.periodosCerrados[p] = { por: ev.usuario, fecha: ev.fecha };
         return `Período ${p} cerrado.`;
@@ -1218,7 +1832,13 @@
     }
     exigir(ev.datos && typeof ev.datos === 'object', 'Evento sin datos.');
     const confirmar = m(e, ev);
-    const resumen = confirmar() + (ev.datos.via === 'arko' ? ' · vía ARKO' : '');
+    let resumen;
+    try {
+      resumen = confirmar() + (ev.datos.via === 'arko' ? ' · vía ARKO' : '');
+    } catch (err) {
+      err.parcial = true; // el estado pudo quedar a medias: quien llama debe reconstruirlo
+      throw err;
+    }
     e.seq = ev.seq;
     e.ultimoHash = ev.hash || '';
     e.bitacora.push({ seq: ev.seq, fecha: ev.fecha, usuario: ev.usuario, tipo: ev.tipo, resumen, hash: ev.hash || '' });
@@ -1235,10 +1855,56 @@
     return typeof structuredClone === 'function' ? structuredClone(e) : JSON.parse(JSON.stringify(e));
   }
 
+  /** Reconstruye el estado. Se detiene en el primer evento que no cumpla las reglas. */
   function reconstruir(eventos) {
     const e = crearEstado();
     for (const ev of eventos) aplicar(e, ev);
     return e;
+  }
+
+  /**
+   * Aplica un evento que YA está en la bitácora. Si no cumple las reglas, no detiene el programa: lo
+   * deja en cuarentena (visible y sin efecto) y sigue. Si lo escribió una versión más nueva, el
+   * programa queda en solo consulta hasta que se actualice.
+   */
+  function aplicarTolerante(e, ev) {
+    exigir(ev && ev.seq === e.seq + 1, `Evento fuera de orden (${ev && ev.seq}; se esperaba ${e.seq + 1}).`, 'orden');
+    const nuevo = !MANEJADORES[ev.tipo] || Number((ev.datos && ev.datos.esquema) || 1) > VERSION_ESQUEMA;
+    if (nuevo) e.requiereActualizar = true;
+    try {
+      return aplicar(e, ev);
+    } catch (err) {
+      if (err.parcial) throw err;
+      return apartar(e, ev, err.message);
+    }
+  }
+  function apartar(e, ev, motivo) {
+    e.cuarentena.push({ seq: ev.seq, tipo: ev.tipo, usuario: ev.usuario, fecha: ev.fecha, motivo });
+    e.seq = ev.seq;
+    e.ultimoHash = ev.hash || '';
+    const resumen = `NO SE APLICÓ «${ev.tipo}»: ${motivo}`;
+    e.bitacora.push({ seq: ev.seq, fecha: ev.fecha, usuario: ev.usuario, tipo: ev.tipo, resumen, hash: ev.hash || '', cuarentena: true });
+    return resumen;
+  }
+  function reconstruirTolerante(eventos) {
+    const dañinos = new Map(); // fallaron a mitad de camino: se apartan sin intentarlos
+    for (;;) {
+      const e = crearEstado();
+      let otraVez = false;
+      for (const ev of eventos) {
+        if (dañinos.has(ev.seq)) apartar(e, ev, dañinos.get(ev.seq));
+        else
+          try {
+            aplicarTolerante(e, ev);
+          } catch (err) {
+            if (!err.parcial) throw err;
+            dañinos.set(ev.seq, err.message);
+            otraVez = true;
+            break;
+          }
+      }
+      if (!otraVez) return e;
+    }
   }
 
   /* ═══════════════  Consultas  ═══════════════ */
@@ -1253,82 +1919,94 @@
   ];
   const tramoDe = (dias) => TRAMOS.find((t) => dias >= t.desde && dias <= t.hasta).clave;
 
+  const pasa = (f, filtro) => (!filtro.clienteId || f.clienteId === filtro.clienteId) && (!filtro.proyectoId || f.proyectoId === filtro.proyectoId) && (!filtro.empresaId || f.empresaId === filtro.empresaId);
+
   /** Cartera por edades al corte. La garantía retenida se cuenta por su fecha de liberación. */
   function carteraPorEdades(e, corte, filtro = {}) {
     const filas = {};
     const totales = Object.fromEntries(TRAMOS.map((t) => [t.clave, 0]));
     totales.total = 0;
+    totales.vencido = 0;
     for (const f of Object.values(e.facturas)) {
-      if (f.anulada || f.fechaEmision > corte) continue;
-      if (filtro.clienteId && f.clienteId !== filtro.clienteId) continue;
-      if (filtro.proyectoId && f.proyectoId !== filtro.proyectoId) continue;
-      if (filtro.empresaId && f.empresaId !== filtro.empresaId) continue;
-      const t = totalesAlCorte(f, corte);
-      if (t.saldo <= 0) continue;
-      const fila = (filas[f.clienteId] = filas[f.clienteId] || { clienteId: f.clienteId, ...Object.fromEntries(TRAMOS.map((x) => [x.clave, 0])), total: 0, facturas: [] });
-      const partes = [[t.saldoExigible, f.fechaVencimiento]];
-      if (t.garantiaPendiente) partes.push([t.garantiaPendiente, f.fechaLiberacionGarantia || f.fechaVencimiento]);
-      for (const [v, venc] of partes) {
-        if (!v) continue;
-        const tr = tramoDe(diasEntre(venc, corte));
-        fila[tr] += v;
-        totales[tr] += v;
+      if ((f.anulada && (!f.anuladaEl || f.anuladaEl <= corte)) || f.fechaEmision > corte || !pasa(f, filtro)) continue;
+      const partes = partesExigibles(f, corte);
+      if (!partes.length) continue;
+      const fila = (filas[f.clienteId] = filas[f.clienteId] || { clienteId: f.clienteId, ...Object.fromEntries(TRAMOS.map((x) => [x.clave, 0])), total: 0, vencido: 0, facturas: [] });
+      let saldo = 0, atraso = 0;
+      for (const p of partes) {
+        const dias = p.vence ? diasEntre(p.vence, corte) : 0;
+        const tr = tramoDe(dias);
+        fila[tr] += p.valor;
+        totales[tr] += p.valor;
+        if (dias > 0) {
+          fila.vencido += p.valor;
+          totales.vencido += p.valor;
+        }
+        saldo += p.valor;
+        atraso = Math.max(atraso, dias);
       }
-      fila.total += t.saldo;
-      totales.total += t.saldo;
-      fila.facturas.push({ facturaId: f.id, saldo: t.saldo, diasVencida: Math.max(0, diasEntre(f.fechaVencimiento, corte)) });
+      fila.total += saldo;
+      totales.total += saldo;
+      fila.facturas.push({ facturaId: f.id, saldo, diasVencida: atraso });
     }
     return { corte, tramos: TRAMOS, filas: Object.values(filas).sort((a, b) => b.total - a.total), totales };
   }
 
-  /** Totales de una factura considerando solo movimientos hasta la fecha de corte. */
+  /**
+   * Totales de una factura con los movimientos hasta la fecha de corte. Un pago reversado después del
+   * corte sigue contando en él: un informe viejo da siempre lo mismo.
+   */
   function totalesAlCorte(f, corte) {
     if (!corte) return totalesFactura(f);
-    const g = {
-      ...f,
-      notasCredito: f.notasCredito.filter((n) => n.fecha <= corte),
-      notasDebito: f.notasDebito.filter((n) => n.fecha <= corte),
-      aplicaciones: f.aplicaciones.filter((a) => a.fecha <= corte),
-      retenciones: f.retenciones.filter((r) => r.fecha <= corte),
-      saldoFavorAplicado: f.saldoFavorAplicado.filter((a) => a.fecha <= corte),
-    };
-    return totalesFactura(g);
+    const alCorte = (l) => l.filter((a) => a.fecha <= corte).map((a) => (a.reversado && a.reversadoEl && a.reversadoEl > corte ? { ...a, reversado: false } : a));
+    return totalesFactura({ ...f, notasCredito: alCorte(f.notasCredito), notasDebito: alCorte(f.notasDebito), aplicaciones: alCorte(f.aplicaciones), retenciones: alCorte(f.retenciones), saldoFavorAplicado: alCorte(f.saldoFavorAplicado) });
   }
 
-  function resumenGeneral(e, { desde, hasta, hoy }) {
-    let facturado = 0,
-      notasCredito = 0,
-      recaudado = 0,
-      retenido = 0,
-      porCobrar = 0,
-      vencido = 0,
-      nFact = 0;
+  /** Cifras de un período. Una reversión resta en el mes en que se hizo, no en el del pago. */
+  function resumenGeneral(e, { desde, hasta, hoy, ...filtro }) {
+    const en = (f) => f >= desde && f <= hasta;
+    const o = { facturado: 0, base: 0, iva: 0, notasCredito: 0, notasDebito: 0, ivaNotas: 0, recaudado: 0, retenido: 0, recibido: 0, porCobrar: 0, vencido: 0, facturas: 0 };
     for (const f of Object.values(e.facturas)) {
-      if (f.fechaEmision >= desde && f.fechaEmision <= hasta) {
-        facturado += f.total;
-        nFact++;
+      if (!pasa(f, filtro)) continue;
+      if (en(f.fechaEmision)) {
+        o.facturado += f.total;
+        o.base += f.baseAntesIva;
+        o.iva += f.iva;
+        o.facturas++;
       }
-      for (const n of f.notasCredito) if (n.fecha >= desde && n.fecha <= hasta) notasCredito += n.valor;
-      for (const a of f.aplicaciones) if (!a.reversado && a.fecha >= desde && a.fecha <= hasta) recaudado += a.valor;
-      for (const r of f.retenciones) if (!r.reversado && r.fecha >= desde && r.fecha <= hasta) retenido += r.valor;
-      if (!f.anulada) {
-        const t = totalesFactura(f);
-        if (t.saldo > 0) {
-          porCobrar += t.saldo;
-          if (f.fechaVencimiento < hoy) vencido += t.saldoExigible;
-        }
+      for (const n of f.notasCredito) if (en(n.fecha)) {
+        o.notasCredito += n.valor;
+        o.ivaNotas -= n.iva || 0;
+      }
+      for (const n of f.notasDebito) if (en(n.fecha)) {
+        o.notasDebito += n.valor;
+        o.ivaNotas += n.iva || 0;
+      }
+      const mov = (l) => l.reduce((s, a) => s + (en(a.fecha) ? a.valor : 0) - (a.reversado && a.reversadoEl && en(a.reversadoEl) ? a.valor : 0), 0);
+      o.recaudado += mov(f.aplicaciones);
+      o.retenido += mov(f.retenciones);
+      if (f.anulada) continue;
+      for (const p of partesExigibles(f)) {
+        o.porCobrar += p.valor;
+        if (p.vence && p.vence < hoy) o.vencido += p.valor;
       }
     }
-    return { facturado, notasCredito, recaudado, retenido, porCobrar, vencido, facturas: nFact, dso: dso(e, hoy) };
+    // Lo que entró al banco, con anticipos y saldos a favor incluidos
+    for (const r of Object.values(e.recaudos)) {
+      if ((filtro.empresaId && r.empresaId !== filtro.empresaId) || (filtro.clienteId && r.clienteId !== filtro.clienteId) || filtro.proyectoId) continue;
+      if (en(r.fecha)) o.recibido += r.valor;
+      if (r.reversado && en(r.reversado.fecha)) o.recibido -= r.valor;
+    }
+    return { ...o, facturadoNeto: o.facturado - o.notasCredito + o.notasDebito, dso: dso(e, hoy, filtro) };
   }
 
   /** Días promedio de cobro (DSO) de los últimos 90 días: cartera / ventas del período × días. */
-  function dso(e, hoy) {
+  function dso(e, hoy, filtro = {}) {
     const desde = sumarDias(hoy, -90);
     let ventas = 0,
       cartera = 0;
     for (const f of Object.values(e.facturas)) {
-      if (f.anulada) continue;
+      if (f.anulada || !pasa(f, filtro)) continue;
       if (f.fechaEmision > desde && f.fechaEmision <= hoy) ventas += f.total;
       const t = totalesFactura(f);
       if (t.saldo > 0) cartera += t.saldo;
@@ -1336,63 +2014,60 @@
     return ventas > 0 ? Math.round((cartera / ventas) * 90) : null;
   }
 
-  function resumenProyectos(e) {
-    return Object.values(e.proyectos).map((p) => {
-      let facturado = 0,
-        notas = 0,
-        recaudado = 0,
-        retenido = 0,
-        porCobrar = 0,
-        garantia = 0,
-        favor = 0;
+  function resumenProyectos(e, filtro = {}) {
+    return Object.values(e.proyectos).filter((p) => !filtro.clienteId || p.clienteId === filtro.clienteId).map((p) => {
+      const o = { facturado: 0, notas: 0, recaudado: 0, retenido: 0, favor: 0, porCobrar: 0, garantia: 0, avance: 0 };
       for (const f of Object.values(e.facturas)) {
-        if (f.proyectoId !== p.id) continue;
-        facturado += f.total;
+        if (f.proyectoId !== p.id || !pasa(f, filtro)) continue;
+        o.facturado += f.total;
         const t = totalesFactura(f);
-        notas += t.notasCredito - t.notasDebito;
-        recaudado += t.recaudado;
-        retenido += t.retenido;
-        favor += t.saldoFavorAplicado;
+        o.notas += t.notasCredito - t.notasDebito;
+        o.recaudado += t.recaudado;
+        o.retenido += t.retenido;
+        if (!f.anulada) o.favor += t.saldoFavorAplicado;
+        // El avance se mide igual que el contrato: con IVA o sin IVA
+        const iva = (l) => l.reduce((s, n) => s + (n.iva || 0), 0);
+        o.avance += f.total - (t.notasCredito - t.notasDebito) - (p.valorIncluyeIva ? 0 : f.iva - iva(f.notasCredito) + iva(f.notasDebito));
         if (!f.anulada && t.saldo > 0) {
-          porCobrar += t.saldo;
-          garantia += t.garantiaPendiente;
+          o.porCobrar += t.saldo;
+          o.garantia += t.garantiaPendiente;
         }
       }
-      const sf = e.saldosFavor[p.clienteId];
-      const anticipoDisponible = sf ? sf.porProyecto[p.id] || 0 : 0;
-      const neto = facturado - notas;
       return {
         proyectoId: p.id,
         codigo: p.codigo,
         nombre: p.nombre,
         clienteId: p.clienteId,
         valorContratado: p.valorContratado,
-        facturado,
-        notasNetas: notas,
-        facturadoNeto: neto,
-        pctFacturado: p.valorContratado ? neto / p.valorContratado : null,
-        recaudado,
-        retenido,
-        anticipoAmortizado: favor,
-        anticipoDisponible,
-        porCobrar,
-        garantiaRetenida: garantia,
-        porFacturar: p.valorContratado ? p.valorContratado - neto : null,
+        valorIncluyeIva: p.valorIncluyeIva,
+        facturado: o.facturado,
+        notasNetas: o.notas,
+        facturadoNeto: o.facturado - o.notas,
+        avance: o.avance,
+        pctFacturado: p.valorContratado ? o.avance / p.valorContratado : null,
+        recaudado: o.recaudado,
+        retenido: o.retenido,
+        anticipoAmortizado: o.favor,
+        anticipoDisponible: saldoFavorDisponible(e, p.clienteId, p.id, filtro.empresaId),
+        porCobrar: o.porCobrar,
+        garantiaRetenida: o.garantia,
+        porFacturar: p.valorContratado ? p.valorContratado - o.avance : null,
       };
     });
   }
 
-  function vencimientosProximos(e, hoy, dias) {
+  function vencimientosProximos(e, hoy, dias, filtro = {}) {
     const lim = sumarDias(hoy, dias);
     return Object.values(e.facturas)
-      .filter((f) => !f.anulada && totalesFactura(f).saldoExigible > 0 && f.fechaVencimiento >= hoy && f.fechaVencimiento <= lim)
+      .filter((f) => !f.anulada && pasa(f, filtro) && totalesFactura(f).saldoExigible > 0 && f.fechaVencimiento >= hoy && f.fechaVencimiento <= lim)
       .sort((a, b) => (a.fechaVencimiento < b.fechaVencimiento ? -1 : 1));
   }
 
   /** Huecos de numeración por resolución (números del rango usado que no están registrados). */
-  function controlNumeracion(e, hoy) {
+  function controlNumeracion(e, hoy, filtro = {}) {
     const out = [];
     for (const r of Object.values(e.resoluciones)) {
+      if (filtro.empresaId && r.empresaId !== filtro.empresaId) continue;
       const nums = Object.values(e.facturas)
         .filter((f) => f.resolucionId === r.id)
         .map((f) => f.numero)
@@ -1416,7 +2091,7 @@
     const out = [];
     for (const r of Object.values(e.recaudos)) {
       if (r.reversado) continue;
-      for (const x of r.retenciones) if (!x.certificado) out.push({ ...x, recaudoId: r.id, clienteId: r.clienteId, fecha: r.fecha });
+      for (const x of r.retenciones) if (!x.certificado && !x.porNota) out.push({ ...x, recaudoId: r.id, clienteId: r.clienteId, fecha: r.fecha });
     }
     return out;
   }
@@ -1424,32 +2099,38 @@
   /** Alertas de pago a mipymes (Ley 2024 de 2020): plazo máximo de 60 días para grandes empresas. */
   function alertasPlazoLegal(e, hoy, plazoMax = 60) {
     return Object.values(e.facturas)
-      .filter((f) => !f.anulada && e.clientes[f.clienteId].granEmpresa && totalesFactura(f).saldo > 0 && diasEntre(f.fechaEmision, hoy) > plazoMax)
+      .filter((f) => !f.anulada && e.clientes[f.clienteId].granEmpresa && totalesFactura(f).saldoExigible > 0 && diasEntre(f.fechaEmision, hoy) > plazoMax)
       .map((f) => ({ facturaId: f.id, dias: diasEntre(f.fechaEmision, hoy) }));
   }
 
-  function estadoCuentaCliente(e, clienteId, hasta) {
+  function estadoCuentaCliente(e, clienteId, hasta, empresaId) {
     const movs = [];
+    const RET = { renta: 'Retención en la fuente', iva: 'ReteIVA', ica: 'ReteICA' };
     for (const f of Object.values(e.facturas)) {
-      if (f.clienteId !== clienteId) continue;
+      if (f.clienteId !== clienteId || (empresaId && f.empresaId !== empresaId)) continue;
       movs.push({ fecha: f.fechaEmision, tipo: 'Factura', doc: f.consecutivo, cargo: f.total, abono: 0, facturaId: f.id });
       for (const n of f.notasDebito) movs.push({ fecha: n.fecha, tipo: 'Nota débito', doc: n.prefijo + n.numero, cargo: n.valor, abono: 0 });
       for (const n of f.notasCredito) movs.push({ fecha: n.fecha, tipo: 'Nota crédito', doc: n.prefijo + n.numero, cargo: 0, abono: n.valor });
-      for (const a of f.aplicaciones) if (!a.reversado) movs.push({ fecha: a.fecha, tipo: 'Pago', doc: f.consecutivo, cargo: 0, abono: a.valor });
-      for (const r of f.retenciones) if (!r.reversado) movs.push({ fecha: r.fecha, tipo: 'Retención ' + r.tipo, doc: f.consecutivo, cargo: 0, abono: r.valor });
-      for (const s of f.saldoFavorAplicado) movs.push({ fecha: s.fecha, tipo: s.motivo, doc: f.consecutivo, cargo: 0, abono: s.valor });
+      const conReverso = (a, tipo) => {
+        movs.push({ fecha: a.fecha, tipo, doc: f.consecutivo, cargo: 0, abono: a.valor });
+        if (a.reversado) movs.push({ fecha: a.reversadoEl || a.fecha, tipo: `Reversión: ${tipo.toLowerCase()}`, doc: f.consecutivo, cargo: a.valor, abono: 0 });
+      };
+      for (const a of f.aplicaciones) conReverso(a, 'Pago');
+      for (const x of f.retenciones) conReverso(x, RET[x.tipo]);
+      for (const a of f.saldoFavorAplicado) movs.push({ fecha: a.fecha, tipo: a.motivo, doc: f.consecutivo, cargo: a.valor < 0 ? -a.valor : 0, abono: a.valor > 0 ? a.valor : 0 });
     }
-    movs.sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : b.cargo - a.cargo));
+    movs.sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0));
     let saldo = 0;
     const filas = movs.filter((m) => !hasta || m.fecha <= hasta).map((m) => ({ ...m, saldo: (saldo += m.cargo - m.abono) }));
     const sf = e.saldosFavor[clienteId];
-    return { filas, saldo, saldoFavor: sf ? sf.total : 0 };
+    const favor = sf ? Object.entries(sf.cajas).filter(([k]) => !empresaId || k.startsWith(empresaId + '|') || k.startsWith('|')).reduce((s, [, v]) => s + v, 0) : 0;
+    return { filas, saldo, saldoFavor: favor };
   }
 
   /** Sugerencia de aplicación: facturas más antiguas primero. */
-  function sugerirAplicacion(e, clienteId, valor, proyectoId) {
+  function sugerirAplicacion(e, clienteId, valor, proyectoId, empresaId) {
     const facts = Object.values(e.facturas)
-      .filter((f) => f.clienteId === clienteId && !f.anulada && (!proyectoId || f.proyectoId === proyectoId))
+      .filter((f) => f.clienteId === clienteId && !f.anulada && (!proyectoId || f.proyectoId === proyectoId) && (!empresaId || f.empresaId === empresaId))
       .map((f) => ({ f, saldo: totalesFactura(f).saldo }))
       .filter((x) => x.saldo > 0)
       .sort((a, b) => (a.f.fechaVencimiento < b.f.fechaVencimiento ? -1 : a.f.fechaVencimiento > b.f.fechaVencimiento ? 1 : a.f.numero - b.f.numero));
@@ -1464,10 +2145,76 @@
     return { aplicaciones: out, excedente: resto };
   }
 
+  /**
+   * Cruza los recaudos sin conciliar con los movimientos del banco. «seguras»: una sola pareja posible.
+   * «grupos»: varios pagos que suman un movimiento, o varios movimientos que suman un pago.
+   */
+  function parejasBanco(e, dias = 5) {
+    const recs = Object.values(e.recaudos).filter((r) => !r.reversado && !r.conciliado && r.valor > 0);
+    const movs = Object.values(e.movimientosBanco).filter((m) => !m.recaudoId && m.valor > 0);
+    const cerca = (m, r) => mismaCuenta(m.cuenta, r.cuenta) && Math.abs(diasEntre(m.fecha, r.fecha)) <= dias;
+    const todos = recs.map((r) => {
+      const c = movs.filter((m) => m.valor === r.valor && cerca(m, r));
+      const ref = r.referencia ? c.filter((m) => m.referencia === r.referencia) : [];
+      return { r, c: ref.length === 1 ? ref : c };
+    });
+    const usos = {};
+    todos.forEach((x) => x.c.forEach((m) => (usos[m.id] = (usos[m.id] || 0) + 1)));
+    const seguras = todos.filter((x) => x.c.length === 1 && usos[x.c[0].id] === 1);
+    const solos = todos.filter((x) => !x.c.length).map((x) => x.r);
+    const libres = movs.filter((m) => !usos[m.id]);
+    // Combinación única de 2 a 4 partes que suma exacto (con pocas opciones, para no inventar parejas)
+    const combinar = (partes, meta) => {
+      const halladas = [];
+      const buscar = (i, suma, lleva) => {
+        if (halladas.length > 1) return;
+        if (suma === meta && lleva.length > 1) return void halladas.push(lleva);
+        if (suma >= meta || lleva.length === 4) return;
+        for (let k = i; k < partes.length; k++) buscar(k + 1, suma + partes[k].valor, [...lleva, partes[k]]);
+      };
+      if (partes.length <= 14) buscar(0, 0, []);
+      return halladas.length === 1 ? halladas[0] : null;
+    };
+    const grupos = [];
+    const usado = new Set();
+    for (const m of libres) {
+      const g = combinar(solos.filter((r) => !usado.has(r.id) && cerca(m, r)), m.valor);
+      if (g) {
+        grupos.push({ movs: [m], recs: g });
+        [m, ...g].forEach((x) => usado.add(x.id));
+      }
+    }
+    for (const r of solos) {
+      if (usado.has(r.id)) continue;
+      const g = combinar(libres.filter((m) => !usado.has(m.id) && cerca(m, r)), r.valor);
+      if (g) {
+        grupos.push({ movs: g, recs: [r] });
+        [r, ...g].forEach((x) => usado.add(x.id));
+      }
+    }
+    return { recs, movs, seguras, grupos, dudosas: todos.filter((x) => x.c.length && !seguras.includes(x)), sin: todos.filter((x) => !x.c.length && !usado.has(x.r.id)) };
+  }
+
+  /** Avisos de datos o parámetros que alguien debe atender. Cada uno: { clase, texto, nivel, ids? }. */
+  function alertasDatos(e, hoy) {
+    const out = [];
+    const anio = Number(hoy.slice(0, 4));
+    if (!uvtPara(e, hoy)) out.push({ clase: 'uvt', nivel: 'malo', anio, texto: `Falta la UVT de ${anio}: las bases mínimas se calculan con la del año anterior.` });
+    else if (hoy.slice(5, 7) === '12' && !uvtPara(e, `${anio + 1}-01-01`)) out.push({ clase: 'uvt', nivel: 'aviso', anio: anio + 1, texto: `Registre la UVT de ${anio + 1} cuando la DIAN expida la resolución definitiva.` });
+    const sinConv = Object.values(e.facturas).filter((f) => f.sinConvertir);
+    if (sinConv.length) out.push({ clase: 'moneda', nivel: 'malo', ids: sinConv.map((f) => f.id), texto: `${sinConv.length === 1 ? `La factura ${sinConv[0].consecutivo} está` : `${sinConv.length} facturas están`} en otra moneda y se sumó como si fueran pesos (versión anterior). Un aprobador debe anular su registro para volverla a registrar con la TRM.` });
+    if (e.cuarentena.length) out.push({ clase: 'cuarentena', nivel: 'malo', texto: `${e.cuarentena.length === 1 ? 'Un registro de la bitácora no cumple' : `${e.cuarentena.length} registros de la bitácora no cumplen`} las reglas y no se ${e.cuarentena.length === 1 ? 'tuvo' : 'tuvieron'} en cuenta. Revíselos en la Bitácora.` });
+    const riesgo = Object.values(e.usuarios).filter((u) => u.activo && rolesIncompatibles(u.roles).length);
+    if (riesgo.length) out.push({ clase: 'roles', nivel: 'aviso', texto: `${riesgo.map((u) => u.nombre).join(', ')} ${riesgo.length === 1 ? 'tiene' : 'tienen'} roles que se controlan entre sí (${rolesIncompatibles(riesgo[0].roles)[0]}).` });
+    return out;
+  }
+
   /* ═══════════════  Exportación CSV (Excel en español)  ═══════════════ */
   function csv(filas, columnas) {
     const esc = (v) => {
-      const s = v === null || v === undefined ? '' : String(v);
+      let s = v === null || v === undefined ? '' : String(v);
+      // Excel ejecuta como fórmula lo que empieza por = + - @: un nombre de cliente no debe poder hacerlo
+      if (/^[=+\-@\t\r]/.test(s) && !/^-?[\d.,]+$/.test(s)) s = "'" + s;
       return /[;"\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
     };
     const lineas = [columnas.map((c) => esc(c.titulo)).join(';')];
@@ -1482,6 +2229,8 @@
     ErrorNegocio,
     ROLES,
     PERMISOS,
+    ROLES_INCOMPATIBLES,
+    rolesIncompatibles,
     PARAMETROS_INICIALES,
     TRAMOS,
     NOMBRE_ESTADO,
@@ -1501,15 +2250,33 @@
     diasEntre,
     sumarDias,
     hoyColombia,
+    esHabil,
+    sumarHabiles,
+    normalizar,
+    mismoMunicipio,
+    mismaCuenta,
     // cálculo
     calcularFactura,
     sugerirRetenciones,
     uvtPara,
+    uvtVigente,
+    conceptoVigente,
+    conceptosVigentes,
+    reteIvaVigente,
+    tarifaIca,
+    esRegimenSimple,
+    totalesConAjustes,
+    convertirMoneda,
+    convertirDocumento,
+    documentoDesdeXml,
     // eventos
     crearEstado,
     aplicar,
     probar,
     reconstruir,
+    aplicarTolerante,
+    reconstruirTolerante,
+    apartar,
     clonarEstado,
     canonico,
     hashEvento,
@@ -1526,6 +2293,12 @@
     // consultas
     totalesFactura,
     totalesAlCorte,
+    partesExigibles,
+    vencidoDe,
+    facturaDe,
+    saldoFavorDisponible,
+    parejasBanco,
+    alertasDatos,
     estadoFactura,
     carteraPorEdades,
     resumenGeneral,
