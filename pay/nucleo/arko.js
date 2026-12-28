@@ -242,6 +242,13 @@
       if (varias()) {
         const x = L.claro(L.entidades(base, empresasActivas(), (y) => y.razonSocial, (y) => [y.nit], DE_ORDEN).filter((y) => y.s >= 0.5));
         if (x) p.empresaId = x.id;
+        else {
+          // «a nombre de Beta»: basta la palabra que solo tiene esa empresa
+          const dichas = new Set(L.palabras(t));
+          const ajenas = new Set(Object.values(e.clientes).flatMap((c) => L.palabras(c.razonSocial)));
+          const suyas = empresasActivas().filter((y) => L.palabras(y.razonSocial).some((w) => w.length >= 4 && dichas.has(w) && !EN_VOCAB.has(w) && !CONOCIDAS.has(w) && !ajenas.has(w) && !empresasActivas().some((z) => z.id !== y.id && L.palabras(z.razonSocial).includes(w))));
+          if (suyas.length === 1) p.empresaId = suyas[0].id;
+        }
       }
       const quitarAlias = ' ' + L.palabras(t).join(' ') + ' ';
       for (const [k, v] of Object.entries(alias())) {
@@ -1802,7 +1809,7 @@
           out.push(...r.alertas);
           if (r.huecos.length) out.push(`${r.huecos.length === 1 ? 'Falta 1 número' : `Faltan ${r.huecos.length} números`} de factura con prefijo ${r.prefijo || '(sin prefijo)'} por registrar.`);
         }
-        const plazo = N.alertasPlazoLegal(e, h);
+        const plazo = N.alertasPlazoLegal(e, h).filter((x) => !fE({}).empresaId || e.facturas[x.facturaId].empresaId === fE({}).empresaId);
         if (plazo.length) out.push(`${plural(plazo.length, 'factura', 'facturas')} a grandes empresas con más de 60 días sin pago total (Ley 2024 de 2020).`);
         if (rol('administrador') && !e.recuperacion) out.push('No hay código de recuperación de la contraseña: genérelo en Configuración.');
         if (!out.length) return [txt('Todo al día: no hay vencidas, certificados ni recaudos pendientes.', 'bien')];
@@ -1849,11 +1856,12 @@
       lista(q) {
         const E0 = { pendientes: (f) => !f.anulada && tot(f).saldo > 0 };
         const campo = q.porVencimiento ? 'fechaVencimiento' : 'fechaEmision';
-        let l = facturas().filter(filtro(q)).filter((f) => enRango(f[campo], q.periodo)).filter((f) => !q.estado || (E0[q.estado] ? E0[q.estado](f) : est(f) === q.estado)).filter((f) => (q.min === undefined || f.total >= q.min) && (q.max === undefined || f.total <= q.max)).filter((f) => !q.dias || (tot(f).saldo > 0 && !f.anulada && N.diasEntre(q.desdeEmision ? f.fechaEmision : f.fechaVencimiento, hoy()) > q.dias));
+        if (q.extranjera && !facturas().some((f) => f.valorMoneda)) return [txt('No hay facturas registradas en dólares ni en otra moneda extranjera.')];
+        let l = facturas().filter(filtro(q)).filter((f) => !q.extranjera || f.valorMoneda).filter((f) => enRango(f[campo], q.periodo)).filter((f) => !q.estado || (E0[q.estado] ? E0[q.estado](f) : est(f) === q.estado)).filter((f) => (q.min === undefined || f.total >= q.min) && (q.max === undefined || f.total <= q.max)).filter((f) => !q.dias || (tot(f).saldo > 0 && !f.anulada && N.diasEntre(q.desdeEmision ? f.fechaEmision : f.fechaVencimiento, hoy()) > q.dias));
         l.sort((a, b) => (q.orden === 'mayor' ? b.total - a.total : q.orden === 'menor' ? a.total - b.total : q.estado === 'vencida' || q.estado === 'pendientes' ? (a.fechaVencimiento < b.fechaVencimiento ? -1 : 1) : q.orden === 'antiguas' ? (a.fechaVencimiento < b.fechaVencimiento ? -1 : 1) : a.fechaEmision < b.fechaEmision ? 1 : a.fechaEmision > b.fechaEmision ? -1 : b.numero - a.numero));
         if (q.n) l = l.slice(0, q.n);
         const nom = { pendientes: ' por cobrar', vencida: ' vencidas', pagada: ' pagadas', anulada: ' anuladas', con_abonos: ' con abonos', en_reclamo: ' en reclamo', aceptada: ' aceptadas', garantia: ' con solo la garantía pendiente', registrada: ' registradas sin novedad' }[q.estado] || '';
-        const cond = `${l.length === 1 ? nom.replace(/^( \w+[ao])s\b/, '$1') : nom}${de(q)}${q.periodo ? ` ${q.porVencimiento ? 'con vencimiento en' : 'en'} ${q.periodo.nombre}`.replace(/\ben (est|el |la |los |las )/, 'de $1').replace('de el ', 'del ').replace('en del', 'del').replace('en ayer', 'de ayer').replace('en hoy', 'de hoy') : ''}${q.dias ? (q.desdeEmision ? ` emitidas hace más de ${q.dias} días` : ` con más de ${q.dias} días de vencidas`) : ''}${q.min !== undefined ? ` de más de ${$p(q.min)}` : ''}${q.max !== undefined ? ` de menos de ${$p(q.max)}` : ''}`;
+        const cond = `${q.extranjera ? ' en moneda extranjera' : ''}${l.length === 1 ? nom.replace(/^( \w+[ao])s\b/, '$1') : nom}${de(q)}${q.periodo ? ` ${q.porVencimiento ? 'con vencimiento en' : 'en'} ${q.periodo.nombre}`.replace(/\ben (est|el |la |los |las )/, 'de $1').replace('de el ', 'del ').replace('en del', 'del').replace('en ayer', 'de ayer').replace('en hoy', 'de hoy') : ''}${q.dias ? (q.desdeEmision ? ` emitidas hace más de ${q.dias} días` : ` con más de ${q.dias} días de vencidas`) : ''}${q.min !== undefined ? ` de más de ${$p(q.min)}` : ''}${q.max !== undefined ? ` de menos de ${$p(q.max)}` : ''}`;
         if (!l.length) return [txt(`No hay facturas${cond}.`)];
         if (l.length === 1) rec = { ...rec, facturaId: l[0].id, clienteId: l[0].clienteId };
         const s = suma(l, (f) => (f.anulada ? 0 : Math.max(0, tot(f).saldo)));
@@ -2280,6 +2288,7 @@
     function consultaBase(p) {
       const c = p.c;
       const q = { cliente: p.clienteId, empresa: p.empresaId, proyecto: p.proyectoId, facturas: p.facturas, periodo: p.periodo || undefined, n: p.n };
+      if (/\b(dolares|usd|euros|eur|moneda extranjera|otra moneda)\b/.test(p.c || p.t)) q.extranjera = true;
       if (/\b(vencidas?|en mora|atrasadas?)\b/.test(c)) q.estado = 'vencida';
       else if (/\b(anuladas?)\b/.test(c)) q.estado = 'anulada';
       else if (/\b(sin pagar|por cobrar|pendientes?|no pagadas|sin cobrar|con saldo|abiertas|no (?:nos |me )?(?:ha|han) (?:pagado|cancelado)|nos deben|debe|deben)\b/.test(c)) q.estado = 'pendientes';

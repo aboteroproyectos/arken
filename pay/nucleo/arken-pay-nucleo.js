@@ -2099,7 +2099,7 @@
   /** Alertas de pago a mipymes (Ley 2024 de 2020): plazo máximo de 60 días para grandes empresas. */
   function alertasPlazoLegal(e, hoy, plazoMax = 60) {
     return Object.values(e.facturas)
-      .filter((f) => !f.anulada && e.clientes[f.clienteId].granEmpresa && totalesFactura(f).saldo > 0 && diasEntre(f.fechaEmision, hoy) > plazoMax)
+      .filter((f) => !f.anulada && e.clientes[f.clienteId].granEmpresa && totalesFactura(f).saldoExigible > 0 && diasEntre(f.fechaEmision, hoy) > plazoMax)
       .map((f) => ({ facturaId: f.id, dias: diasEntre(f.fechaEmision, hoy) }));
   }
 

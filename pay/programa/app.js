@@ -767,7 +767,7 @@
     if (!c) return;
     const ok = await confirmar(
       'Restaurar la copia',
-      `<b>${esc(c.archivo)}</b> pasó la verificación.<br>Tiene ${c.registros} registros hasta el ${esc(new Date(c.hasta).toLocaleString('es-CO', { timeZone: 'America/Bogota' }))}, ${c.facturas} factura(s) y ${c.documentos} soporte(s)${c.empresas.length ? ` de ${esc(c.empresas.join(', '))}` : ''}.<br><br>${CONEXION.modo === 'nube' ? 'En la nube solo se restaura en una base vacía.' : 'Reemplaza lo que hay hoy en este equipo. Lo actual no se borra: queda archivado al lado.'} Después se ingresa con los usuarios y contraseñas de la copia.`,
+      `<b>${esc(c.archivo)}</b> pasó la verificación.<br>Tiene ${c.registros} registros hasta el ${esc(new Date(c.hasta).toLocaleString('es-CO', { timeZone: 'America/Bogota' }))}, ${plural(c.facturas, 'factura', 'facturas')} y ${c.documentos ?? 0} soporte(s)${c.empresas.length ? ` de ${esc(c.empresas.join(', '))}` : ''}.<br><br>${CONEXION.modo === 'nube' ? 'En la nube solo se restaura en una base vacía.' : 'Reemplaza lo que hay hoy en este equipo. Lo actual no se borra: queda archivado al lado.'} Después se ingresa con los usuarios y contraseñas de la copia.`,
       'Restaurar',
     );
     if (!ok) return;
@@ -965,6 +965,7 @@
 
   /* ═══════════ Pantallas ═══════════ */
   const PANTALLAS = {};
+  const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 
   const estadoRecaudo = (r) => (r.reversado ? '<span class="tag bad">Reversado</span>' : r.conciliado ? '<span class="tag ok">Conciliado</span>' : r.valor > 0 ? '<span class="tag warn">Por conciliar</span>' : '<span class="tag info">Solo retenciones</span>');
 
@@ -997,9 +998,9 @@
         .map((a) => `<div class="aviso ${a.nivel === 'malo' ? 'bad' : 'warn'}">${esc(a.texto)}${a.clase === 'uvt' && puedeParam ? ` <button class="btn peq" data-uvt="${a.anio}">Registrar la UVT ${a.anio}</button>` : ''}${a.clase === 'cuarentena' ? ' <a href="#" data-ir="bitacora">Ir a la Bitácora</a>' : ''}</div>`)
         .join('') +
       num.map((a) => `<div class="aviso warn">${esc(a)}</div>`).join('') +
-      (plazo.length ? `<div class="aviso info">${plazo.length} factura(s) a grandes empresas superan 60 días sin pago total (Ley 2024 de 2020, plazos justos a mipymes).</div>` : '') +
+      (plazo.length ? `<div class="aviso info">${plazo.length === 1 ? '1 factura a una gran empresa supera' : `${plazo.length} facturas a grandes empresas superan`} 60 días sin pago total (Ley 2024 de 2020, plazos justos a mipymes).</div>` : '') +
       `<div class="grid g4">
-        ${kpi('Facturado este mes', $p(mes.facturadoNeto), `${mes.facturas} factura(s)${mes.notasCredito ? `, menos ${$p(mes.notasCredito)} en notas` : ''}`)}
+        ${kpi('Facturado este mes', $p(mes.facturadoNeto), `${plural(mes.facturas, 'factura', 'facturas')}${mes.notasCredito ? `, menos ${$p(mes.notasCredito)} en notas` : ''}`)}
         ${kpi('Recibido este mes', $p(mes.recibido), `más ${$p(mes.retenido)} en retenciones`)}
         ${kpi('Cartera total', $p(r.porCobrar), `${$p(r.vencido)} vencida`)}
         ${kpi('Días promedio de cobro', r.dso === null ? '—' : r.dso + ' días', 'Cartera sobre ventas de los últimos 90 días')}
@@ -1088,7 +1089,7 @@
           const dias = !x.anulada && !x.descartada && N.vencidoDe(x, h) > 0 ? N.diasEntre(x.fechaVencimiento, h) : 0;
           return `<tr class="click ${x.descartada ? 'tachada' : ''}" data-factura="${x.id}"><td class="nowrap"><b>${esc(x.consecutivo)}</b></td><td class="nowrap">${x.fechaEmision}</td><td class="nowrap">${x.fechaVencimiento}${dias > 0 ? `<div class="small malo">hace ${dias} días</div>` : ''}</td><td>${esc(nombreCliente(x.clienteId))}</td><td class="nowrap">${esc(codProyecto(x.proyectoId))}</td><td class="right num">${$p(x.total)}</td><td class="right num">${x.descartada ? '—' : $p(t.saldo)}</td><td>${tagEstado(x)}</td></tr>`;
         },
-        pie: `<td colspan="5">${vale.length} factura(s)</td><td class="right num">${$p(suma((x) => x.total))}</td><td class="right num">${$p(suma((x) => Math.max(0, N.totalesFactura(x).saldo)))}</td><td></td>`,
+        pie: `<td colspan="5">${plural(vale.length, 'factura', 'facturas')}</td><td class="right num">${$p(suma((x) => x.total))}</td><td class="right num">${$p(suma((x) => Math.max(0, N.totalesFactura(x).saldo)))}</td><td></td>`,
       });
     };
     let espera = null;
@@ -1811,7 +1812,7 @@
         cabecera: '<th>Fecha</th><th>Cliente</th><th>Cuenta · referencia</th><th>Facturas</th><th class="right">Recibido</th><th class="right">Retenciones</th><th>Estado</th>',
         fila: (r) =>
           `<tr class="click ${r.reversado ? 'tachada' : ''}" data-recaudo="${esc(r.id)}"><td class="nowrap">${r.fecha}</td><td>${esc(nombreCliente(r.clienteId))}</td><td>${esc(r.cuenta)} ${esc(r.referencia)}</td><td>${r.aplicaciones.map((a) => esc(facDe(a.facturaId).consecutivo)).join(', ')}${r.excedente ? ` <span class="tag info">${r.destinoExcedente === 'anticipo' ? 'Anticipo' : 'Saldo a favor'} ${$p(r.excedente)}</span>` : ''}</td><td class="right num">${$p(r.valor)}</td><td class="right num">${$p(totalRet(r))}</td><td>${estadoRecaudo(r)}</td></tr>`,
-        pie: `<td colspan="4">${vivos.length} pago(s) vigentes</td><td class="right num">${$p(vivos.reduce((s, r) => s + r.valor, 0))}</td><td class="right num">${$p(vivos.reduce((s, r) => s + totalRet(r), 0))}</td><td></td>`,
+        pie: `<td colspan="4">${plural(vivos.length, 'pago vigente', 'pagos vigentes')}</td><td class="right num">${$p(vivos.reduce((s, r) => s + r.valor, 0))}</td><td class="right num">${$p(vivos.reduce((s, r) => s + totalRet(r), 0))}</td><td></td>`,
       });
     };
     let espera = null;
@@ -2701,7 +2702,7 @@
     $('#verificar').onclick = (ev) =>
       accion(ev.target, async () => {
         const v = await llamarConClave('pay:verificar');
-        const mal = !v.ok ? v.motivo : v.alterados ? `Hay ${v.alterados} registro(s) cambiados por fuera del programa: ${(AVISOS.alterados || []).map((x) => '#' + x).join(', ')}.` : v.cambioExterno;
+        const mal = !v.ok ? v.motivo : v.alterados ? `Hay ${plural(v.alterados, 'registro cambiado', 'registros cambiados')} por fuera del programa: ${(AVISOS.alterados || []).map((x) => '#' + x).join(', ')}.` : v.cambioExterno;
         $('#verMsg').innerHTML = mal ? `<div class="aviso bad">${esc(mal)}</div>` : `<div class="aviso ok">Integridad verificada: ${v.eventos} registros encadenados y sin alteraciones.</div>`;
       });
   };
@@ -2840,7 +2841,7 @@
       const sinConc = Object.values(E.recaudos).filter((r) => r.fecha.startsWith(p) && !r.reversado && !r.conciliado && r.valor > 0).length;
       const movs = Object.values(E.movimientosBanco).filter((x) => x.fecha.startsWith(p) && !x.recaudoId && x.valor > 0).length;
       const huecos = N.controlNumeracion(E, hoy()).reduce((s, r) => s + r.huecos.length, 0);
-      const l = [sinConc && `${sinConc} recaudo(s) de ese mes sin conciliar`, movs && `${movs} crédito(s) del banco sin recaudo`, huecos && `${huecos} número(s) de factura faltantes`].filter(Boolean);
+      const l = [sinConc && `${plural(sinConc, 'recaudo', 'recaudos')} de ese mes sin conciliar`, movs && `${plural(movs, 'crédito', 'créditos')} del banco sin recaudo`, huecos && `${plural(huecos, 'número', 'números')} de factura faltantes`].filter(Boolean);
       $('#mesPend', m).innerHTML = l.length ? `<div class="aviso warn">Antes de cerrar, revise: ${l.join('; ')}.</div>` : '<div class="aviso ok">No hay pendientes de ese mes.</div>';
     };
     sel.onchange = ver;
