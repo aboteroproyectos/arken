@@ -311,7 +311,7 @@
           usuarioDeSesion();
           const d = epocaConocida === epoca ? Number(desde) || 0 : 0;
           const apartados = E.cuarentena.map((c) => ({ seq: c.seq, motivo: c.motivo }));
-          return { eventos: eventos.slice(d).map(sinClaves), desde: d, epoca, apartados, alterados: [...alterados.keys()], sinConexion, reparado, cambioExterno, resueltos: resueltos.splice(0) };
+          return { eventos: eventos.slice(d).map(sinClaves), desde: d, epoca, apartados, alterados: [...alterados.keys()], sinConexion, reparado, cambioExterno, requiereActualizar: E.requiereActualizar, resueltos: resueltos.splice(0) };
         }),
       emitir: (x) => enOrden(() => emitirDeSesion(x || {})),
 
@@ -373,8 +373,9 @@
         enOrden(async () => {
           const v = await N.verificarCadena(nuevos);
           if (!v.ok) throw falla(`La copia no pasó la verificación: ${v.motivo}`);
-          await sincronizar();
-          if (eventos.length) exigirAdministrador();
+          // Con el archivo de este equipo dañado no hay cómo ingresar: ahí la copia es la salida
+          const danado = await sincronizar().then(() => false, (e) => (almacen.modo === 'local' ? true : Promise.reject(e)));
+          if (!danado && eventos.length) exigirAdministrador();
           const r = await almacen.importar(nuevos);
           await reiniciar(nuevos[nuevos.length - 1]);
           return r;
