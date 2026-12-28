@@ -56,7 +56,7 @@ Vistas['07'] = function(){
   if (A){
     const c1 = A.filas[0].cuota, ci = Number(s.ingreso) > 0 ? c1 / Number(s.ingreso) * 100 : null;
     const fin = Number(s.valor) > 0 ? Number(s.monto) / Number(s.valor) * 100 : null;
-    const vis = Number(s.valor) > 0 && Number(s.valor) <= P.topeVISsmmlv * P.smmlv;
+    const vis = Number(s.valor) > 0 && Number(s.valor) <= P.topeVISsmmlv * P.smmlv; /* el simulador no conoce la ciudad: usa el tope general */
     const finMax = vis ? P.finVISLey546 : P.finNoVISLey546;
     const anual = [];
     for (let y = 0; y < Math.ceil(meses / 12); y++){
@@ -75,7 +75,7 @@ Vistas['07'] = function(){
         (fin === null ? '<div>' + icCrit('falta') + ' Escriba el valor del inmueble para medir la financiación.</div>' :
           '<div>' + icCrit(fin <= finMax ? 'ok' : 'bad') + ' Financiación: <b class="num">' + Util.pct(fin, 1) + '</b> del inmueble (máximo ' + finMax + ' % ' + (vis ? 'VIS' : 'No VIS') + ') · cuota inicial: <b class="num">' + money(Number(s.valor) - Number(s.monto)) + '</b></div>') +
         '<div>' + icCrit(Number(s.anios) >= P.plazoMinVivienda && Number(s.anios) <= P.plazoMaxVivienda ? 'ok' : 'bad') + ' Plazo: ' + s.anios + ' años (entre ' + P.plazoMinVivienda + ' y ' + P.plazoMaxVivienda + ')</div></div>' +
-        '<p class="small muted" style="margin-top:6px">Tope VIS: ' + P.topeVISsmmlv + ' SMMLV = ' + money(P.topeVISsmmlv * P.smmlv) + ' (SMMLV ' + P.anioSmmlv + ': ' + money(P.smmlv) + ').</p></div></div>' +
+        '<p class="small muted" style="margin-top:6px">Tope VIS general: ' + P.topeVISsmmlv + ' SMMLV = ' + money(P.topeVISsmmlv * P.smmlv) + '; en Bogotá, Medellín, Cali, Barranquilla, Cartagena, Bucaramanga, Cúcuta y sus áreas: ' + (P.topeVISEspecialSmmlv || 150) + ' SMMLV = ' + money((P.topeVISEspecialSmmlv || 150) * P.smmlv) + ' (SMMLV ' + P.anioSmmlv + ': ' + money(P.smmlv) + ').</p></div></div>' +
       '<div class="card"><div class="card-head"><h3>Amortización por año</h3>' + boton('sim-pdf', 'Tabla en PDF', 'xs') + '</div><div class="card-body flush"><div class="tw scroll" style="max-height:420px"><table class="t"><thead><tr><th>Año</th><th class="n">Cuotas</th><th class="n">Intereses</th><th class="n">Abono a capital</th><th class="n">Seguros</th><th class="n">Saldo</th></tr></thead><tbody>' +
         anual.map(a => '<tr><td>' + a.y + '</td><td class="n">' + money(a.cuota) + '</td><td class="n">' + money(a.interes) + '</td><td class="n">' + money(a.abono) + '</td><td class="n">' + money(a.seguro) + '</td><td class="n">' + money(a.saldo) + '</td></tr>').join('') +
       '</tbody></table></div></div></div><p class="small muted">Sistema de cuota fija (francés) en pesos. Los seguros se calculan sobre el saldo, por eso la cuota total baja con el tiempo. Es una simulación: la cuota definitiva la fija el banco.</p>';
@@ -108,17 +108,23 @@ Vistas['admin'] = function(){
   const tab = UI.pestanaActiva('adm', 'usuarios');
   const ed = Permisos.puede('administrar');
   let cuerpo;
-  if (tab === 'auditoria'){
+  if (tab === 'conceptos'){
+    const K = Modelo.conceptos();
+    cuerpo = '<div class="card"><div class="card-head"><h3>' + K.length + ' concepto(s) emitido(s)</h3></div><div class="card-body flush">' + (K.length ? '<div class="tw scroll"><table class="t"><thead><tr><th>Número</th><th>Fecha</th><th>Cliente</th><th>Banco y crédito</th><th>Dictamen</th><th>Elaboró</th><th></th></tr></thead><tbody>' +
+      K.slice(0, 500).map(k => '<tr><td class="cod small">' + esc(k.numero) + '</td><td class="small num">' + Util.fmtSello(k.fecha) + '</td><td>' + esc(k.cliente) + (k.clienteEliminado || !Modelo.cliente(k.clienteId) ? ' ' + UI.tag('cliente eliminado', 'warn') : '') + (k.demo ? ' ' + UI.tag('demostración', 'brass') : '') +
+        '</td><td class="small">' + esc(k.banco) + ' · ' + esc(k.productoNombre) + '</td><td>' + UI.tag(Motor.dictamen(k.dictamen).n, Motor.dictamen(k.dictamen).clase) + '</td><td class="small">' + esc(k.nombreUsuario || k.usuario || '') + '</td><td class="act">' + boton('pdf-concepto', 'PDF', 'xs', ' data-id="' + k.id + '"') + '</td></tr>').join('') +
+      '</tbody></table></div>' : UI.vacio('Aún no hay conceptos', 'Se emiten en el módulo 05 · Análisis y concepto.')) + '</div></div><p class="small muted">Los conceptos emitidos no se borran, ni siquiera cuando se elimina el cliente: son el soporte de lo que se informó.</p>';
+  } else if (tab === 'auditoria'){
     const lista = Auditoria.lista();
     cuerpo = '<div class="card"><div class="card-head"><h3>' + lista.length + ' registro(s)</h3>' + boton('exportar-auditoria', 'Exportar a Excel (CSV)', 'sm') + '</div><div class="card-body flush"><div class="tw scroll"><table class="t"><thead><tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>Objeto</th><th>Detalle</th><th>Cliente</th></tr></thead><tbody>' +
       lista.slice(0, 500).map(a => '<tr><td class="small num">' + Util.fmtSello(a.fecha) + '</td><td>' + esc(a.usuario) + '</td><td>' + esc(a.accion) + '</td><td>' + esc(a.objeto) + '</td><td class="small">' + esc(a.detalle) + '</td><td class="small">' + esc((Modelo.cliente(a.clienteId) || {}).nombre || '') + '</td></tr>').join('') +
       '</tbody></table></div></div></div><p class="small muted">La auditoría solo agrega registros: no hay forma de editarlos ni de borrarlos.</p>';
   } else if (tab === 'respaldos'){
-    cuerpo = '<div class="grid g2"><div class="card"><div class="card-head"><h3>Descargar respaldo</h3></div><div class="card-body"><p class="small">Un .zip con los clientes, documentos, conceptos, bancos, usuarios y auditoría de este equipo, los archivos por su huella y un manifiesto con las huellas SHA-256 de cada parte.</p>' +
+    cuerpo = '<div class="grid g2"><div class="card"><div class="card-head"><h3>Descargar respaldo</h3></div><div class="card-body"><p class="small">Un .zip con los clientes, documentos, conceptos, bancos, usuarios y auditoría de este equipo, los archivos por su huella y un manifiesto con las huellas SHA-256 de cada parte. Los datos de los clientes van <b>cifrados</b>: para restaurarlos se pide la contraseña de un administrador de ese momento.</p>' +
       '<div class="btn-row">' + (Permisos.puede('respaldar') ? boton('descargar-respaldo', 'Descargar respaldo completo', 'primary') : '') + '</div></div></div>' +
       '<div class="card"><div class="card-head"><h3>Restaurar respaldo</h3></div><div class="card-body"><p class="small">Antes de restaurar, el programa muestra qué trae el respaldo y verifica cada huella. Nada se sobrescribe sin que usted escriba REEMPLAZAR.</p>' +
       '<div class="btn-row">' + (ed ? boton('restaurar-respaldo', 'Restaurar desde un .zip', 'danger') : '') + '</div></div></div></div>' +
-      '<div class="nota info">Los clientes y sus documentos viven en este navegador. Descargue un respaldo con frecuencia y guárdelo fuera del equipo.</div>';
+      '<div class="nota info">Los clientes y sus documentos viven en este navegador, cifrados con la llave de los usuarios. Descargue un respaldo con frecuencia y guárdelo fuera del equipo.</div>';
   } else if (tab === 'registro'){
     const e = RegistroTecnico.entradas().reverse();
     cuerpo = '<div class="card"><div class="card-head"><h3>Registro técnico de esta sesión</h3>' + boton('bajar-registro', 'Descargar', 'sm') + '</div><div class="card-body flush">' +
@@ -131,6 +137,7 @@ Vistas['admin'] = function(){
     cuerpo = '<div class="card"><div class="card-head"><h3>Usuarios</h3>' + (ed ? boton('nuevo-usuario', '+ Usuario', 'sm primary') : '') + '</div><div class="card-body flush"><div class="tw"><table class="t"><thead><tr><th>Usuario</th><th>Nombre</th><th>Roles</th><th>Estado</th><th></th></tr></thead><tbody>' +
       (S.usuarios || []).map(u => '<tr' + (u.activo === false ? ' style="opacity:.5"' : '') + '><td class="cod">' + esc(u.usuario) + '</td><td>' + esc(u.nombre) + '<div class="small muted">' + esc(u.cargo || '') + '</div></td><td class="small">' +
         (u.roles || []).map(r => UI.tag(Roles.nombre(r), r === 'administrador' ? 'brass' : 'info')).join(' ') + '</td><td>' + (u.activo === false ? UI.tag('inactivo', 'bad') : UI.tag('activo', 'ok')) + (u.debeCambiar ? ' ' + UI.tag('debe cambiar la contraseña', 'warn') : '') +
+        (!u.llave && (S.usuarios || []).some(x => x.llave) ? ' ' + UI.tag('sin acceso a los datos cifrados: restablezca su contraseña', 'bad') : '') +
         '</td><td class="act">' + (ed ? boton('editar-usuario', 'Editar', 'xs', ' data-id="' + u.id + '"') + ' ' + boton('clave-usuario', 'Restablecer contraseña', 'xs', ' data-id="' + u.id + '"') : '') + '</td></tr>').join('') +
       '</tbody></table></div></div></div>' +
       '<div class="card"><div class="card-head"><h3>Qué puede hacer cada rol</h3></div><div class="card-body flush"><div class="tw scroll"><table class="t"><thead><tr><th>Acción</th>' + Object.keys(Roles.LISTA).map(r => '<th class="small center">' + esc(Roles.nombre(r)) + '</th>').join('') + '</tr></thead><tbody>' +
@@ -152,7 +159,7 @@ Vistas['admin'] = function(){
     UI.toast('Usuario guardado', 'ok'); App.render();
   }
   return { html:cabecera('', 'Administración', 'Usuarios, roles, auditoría y respaldos') +
-      UI.pestanas('adm', [['usuarios', 'Usuarios y roles'], ['auditoria', 'Auditoría'], ['respaldos', 'Respaldos'], ['registro', 'Registro técnico'], ['demo', 'Demostración']], 'usuarios') + cuerpo,
+      UI.pestanas('adm', [['usuarios', 'Usuarios y roles'], ['conceptos', 'Conceptos emitidos'], ['auditoria', 'Auditoría'], ['respaldos', 'Respaldos'], ['registro', 'Registro técnico'], ['demo', 'Demostración']], 'usuarios') + cuerpo,
     acciones:Object.assign({
       'nuevo-usuario':() => editarUsuario(null),
       'editar-usuario':b => editarUsuario((S.usuarios || []).find(u => u.id === b.dataset.id)),
@@ -165,6 +172,7 @@ Vistas['admin'] = function(){
         UI.toast('Contraseña restablecida: ' + u.usuario + ' deberá cambiarla al ingresar', 'ok'); App.render();
       },
       'exportar-auditoria':() => Informes.csvAuditoria(),
+      'pdf-concepto':b => Informes.pdfConcepto((S.conceptos || []).find(k => k.id === b.dataset.id)),
       'descargar-respaldo':async () => { Permisos.exigir('respaldar'); UI.toast('Preparando el respaldo…'); const r = await Respaldo.generar(); UI.descargar(r.nombre, r.blob); UI.toast('Respaldo descargado', 'ok'); },
       'restaurar-respaldo':async () => { Permisos.exigir('administrar'); const [f] = await UI.elegirArchivos('.zip'); if (f) await Respaldo.restaurar(f, () => App.recargar()); },
       'bajar-registro':() => UI.descargar('ARKEN_BANK_registro_tecnico_' + Util.selloArchivo(Date.now(), true) + '.json', JSON.stringify(RegistroTecnico.entradas(), null, 2), 'application/json'),
@@ -186,7 +194,8 @@ const CAMPOS_APARIENCIA = (c) => [
 ];
 const CAMPOS_PARAMETROS = (p) => [
   { k:'smmlv', lab:'Salario mínimo mensual (SMMLV)', tipo:'number', val:p.smmlv }, { k:'anioSmmlv', lab:'Año del SMMLV', tipo:'number', val:p.anioSmmlv },
-  { k:'topeVISsmmlv', lab:'Tope VIS (SMMLV)', tipo:'number', val:p.topeVISsmmlv }, { k:'topeVIPsmmlv', lab:'Tope VIP (SMMLV)', tipo:'number', val:p.topeVIPsmmlv },
+  { k:'topeVISsmmlv', lab:'Tope VIS general (SMMLV)', tipo:'number', val:p.topeVISsmmlv }, { k:'topeVISEspecialSmmlv', lab:'Tope VIS en ciudades con tope especial (SMMLV)', tipo:'number', val:p.topeVISEspecialSmmlv },
+  { k:'topeVIPsmmlv', lab:'Tope VIP (SMMLV)', tipo:'number', val:p.topeVIPsmmlv }, { k:'pctIngresosVariables', lab:'Parte de los ingresos variables que se cuenta (%)', tipo:'number', val:p.pctIngresosVariables },
   { k:'cuotaIngresoLey546', lab:'Primera cuota / ingreso máxima, Ley 546 (%)', tipo:'number', val:p.cuotaIngresoLey546 },
   { k:'finVISLey546', lab:'Financiación máxima VIS, Ley 546 (%)', tipo:'number', val:p.finVISLey546 }, { k:'finNoVISLey546', lab:'Financiación máxima No VIS, Ley 546 (%)', tipo:'number', val:p.finNoVISLey546 },
   { k:'plazoMinVivienda', lab:'Plazo mínimo de vivienda (años)', tipo:'number', val:p.plazoMinVivienda }, { k:'plazoMaxVivienda', lab:'Plazo máximo de vivienda (años)', tipo:'number', val:p.plazoMaxVivienda },
@@ -201,7 +210,7 @@ Vistas['config'] = function(){
   let cuerpo;
   if (tab === 'apariencia') cuerpo = '<div class="card"><div class="card-head"><h3>Apariencia</h3>' + boton('guardar-apariencia', 'Guardar', 'sm primary') + '</div><div class="card-body">' + UI.formulario(CAMPOS_APARIENCIA(c), 'ap') +
     '<p class="small muted" style="margin-top:10px">Los mismos ajustes de la familia ARKEN 360: tema, densidad, colores, fuente y escala del logo.</p></div></div>';
-  else if (tab === 'parametros') cuerpo = '<div class="card"><div class="card-head"><h3>Parámetros normativos</h3>' + (edP ? boton('guardar-parametros', 'Guardar', 'sm primary') + boton('parametros-defecto', 'Valores de partida', 'sm ghost') : '') + '</div><div class="card-body">' +
+  else if (tab === 'parametros') cuerpo = avisoSmmlvHtml() + '<div class="card"><div class="card-head"><h3>Parámetros normativos</h3>' + (edP ? boton('guardar-parametros', 'Guardar', 'sm primary') + boton('parametros-defecto', 'Valores de partida', 'sm ghost') : '') + '</div><div class="card-body">' +
     UI.formulario(CAMPOS_PARAMETROS(S.parametros).map(x => Object.assign(x, { deshabilitado:!edP })), 'pm') +
     '<p class="small muted" style="margin-top:10px">La Ley 546 de 1999 y sus decretos fijan para vivienda: plazo de 5 a 30 años, primera cuota hasta el 30 % de los ingresos familiares y financiación hasta el 80 % (VIS) o el 70 % (No VIS). Actualice el SMMLV cada enero.</p></div></div>';
   else if (tab === 'programa') cuerpo = '<div class="card"><div class="card-head"><h3>Programa</h3>' + (Permisos.puede('administrar') ? boton('guardar-programa', 'Guardar', 'sm primary') : '') + '</div><div class="card-body">' + UI.formulario(CAMPOS_PROGRAMA(c).map(x => Object.assign(x, { deshabilitado:!Permisos.puede('administrar') })), 'pg') + '</div></div>';
@@ -210,7 +219,7 @@ Vistas['config'] = function(){
     '<div class="card"><div class="card-head"><h3>Logo de la empresa</h3></div><div class="card-body">' + (e.logo ? '<img src="' + esc(e.logo) + '" alt="Logo de la empresa" style="max-width:220px;max-height:90px;display:block;margin-bottom:12px">' : '<p class="small muted">Sin logo. Aparece en la barra superior y en el encabezado de todos los PDF.</p>') +
       (edE ? '<div class="btn-row">' + boton('cargar-logo', 'Cargar logo (PNG o JPG)') + (e.logo ? boton('quitar-logo', 'Quitar', 'ghost') : '') + '</div>' : '') + '</div></div></div>';
   return { html:cabecera('', 'Configuración', 'Empresa, apariencia, parámetros normativos y sesión') + UI.pestanas('cfg', [['empresa', 'Empresa'], ['apariencia', 'Apariencia'], ['parametros', 'Parámetros'], ['programa', 'Programa']], 'empresa') + cuerpo,
-    acciones:{
+    acciones:Object.assign({}, AccionesComunes, {
       'guardar-empresa':async () => {
         Permisos.exigir('editarEmpresa');
         const v = UI.leer(CAMPOS_EMPRESA(S.empresa || {}), document, 'em');
@@ -239,6 +248,9 @@ Vistas['config'] = function(){
         Permisos.exigir('editarParametros');
         const v = UI.leer(CAMPOS_PARAMETROS(S.parametros), document, 'pm');
         if (Object.keys(v).some(k => !(Number(v[k]) > 0))) throw new Error('Todos los parámetros deben ser números mayores que cero.');
+        if (v.pctIngresosVariables > 100 || v.cuotaIngresoLey546 > 100 || v.finVISLey546 > 100 || v.finNoVISLey546 > 100) throw new Error('Los porcentajes no pueden pasar de 100.');
+        if (v.anioSmmlv < 2000 || v.anioSmmlv > new Date().getFullYear() + 1) throw new Error('Revise el año del SMMLV.');
+        v.smmlv = Number(v.smmlv); v.anioSmmlv = Number(v.anioSmmlv);
         if (v.plazoMinVivienda > v.plazoMaxVivienda) throw new Error('El plazo mínimo no puede ser mayor que el máximo.');
         await Almacen.guardarParametros(v);
         await Auditoria.registrar('editar', 'parámetros', 'SMMLV ' + v.anioSmmlv + ' = ' + v.smmlv + ' · VIS ' + v.topeVISsmmlv + ' SMMLV · cuota/ingreso ' + v.cuotaIngresoLey546 + ' %');
@@ -257,5 +269,5 @@ Vistas['config'] = function(){
         await Auditoria.registrar('editar', 'configuración', 'Inactividad ' + v.minutosInactividad + ' min');
         Inactividad.reiniciar(); UI.toast('Configuración guardada', 'ok'); App.render();
       }
-    } };
+    }) };
 };

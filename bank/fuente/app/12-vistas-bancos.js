@@ -53,7 +53,7 @@ Vistas['04'] = function(){
         (b.referencia ? '<div class="nota warn">Condiciones de referencia que trae el programa. Confírmelas con el banco y actualícelas: tasas y políticas cambian cada mes.</div>' : '') + '</div></div>' +
         Catalogo.PRODUCTOS.map(p => { const k = Bancos.condiciones(b, p.id);
           return '<div class="card cond' + (k.ofrece ? '' : ' apagado') + '"><div class="card-head"><h3>' + esc(p.nombre) + ' ' + (k.ofrece ? UI.tag('lo ofrece', 'ok') : UI.tag('no lo ofrece')) + '</h3>' + (ed ? boton('editar-condiciones', 'Editar', 'xs', ' data-p="' + p.id + '"') : '') + '</div>' +
-            (k.ofrece ? '<div class="card-body"><div class="cond-g">' + Bancos.camposDe(p.id).map(f => '<div><span>' + esc((Bancos.ETIQUETAS[f] || [f])[0]) + '</span><b class="num">' + esc(fmtCondicion(f, k[f])) + '</b></div>').join('') + '</div>' + (k.notas ? '<p class="small" style="margin-top:6px">' + esc(k.notas) + '</p>' : '') + '</div>' : '') + '</div>'; }).join('') +
+            (k.ofrece ? '<div class="card-body"><div class="cond-g">' + Bancos.camposDe(p.id).map(f => '<div><span>' + esc((Bancos.ETIQUETAS[f] || [f])[0]) + '</span><b class="num">' + esc(fmtCondicion(f, k[f])) + '</b></div>').join('') + (k.exigeAfiliacion ? '<div><span>' + esc(Bancos.ETIQUETAS.exigeAfiliacion[0]) + '</span><b>Sí</b></div>' : '') + '</div>' + (k.notas ? '<p class="small" style="margin-top:6px">' + esc(k.notas) + '</p>' : '') + '</div>' : '') + '</div>'; }).join('') +
       '</div>' : '') + '</div>';
   }
   const html = cabecera('04', 'Bancos y opciones', c ? 'Opciones de ' + esc(c.nombre) + ' en cada banco, y las condiciones con que presta cada uno' : 'Qué ofrece cada banco y con qué condiciones') +
@@ -90,7 +90,8 @@ Vistas['04'] = function(){
       const b = bancoSel(), p = el.dataset.p, k = Bancos.condiciones(b, p), prod = Catalogo.producto(p);
       const campos = [{ k:'ofrece', lab:'El banco ofrece este crédito', tipo:'check', val:k.ofrece, c2:true }]
         .concat(Bancos.camposDe(p).map(f => ({ k:f, lab:(Bancos.ETIQUETAS[f] || [f])[0] + ' (' + ((Bancos.ETIQUETAS[f] || [])[1] || '') + ')', tipo:'number', val:k[f] })))
-        .concat([{ k:'notas', lab:'Notas y requisitos propios del banco (salen en el concepto)', tipo:'textarea', val:k.notas, c2:true, filas:2 }]);
+        .concat([{ k:'exigeAfiliacion', lab:'Exige afiliación previa al banco o fondo (cesantías o ahorro programado): el análisis la pide como condición', tipo:'check', val:!!k.exigeAfiliacion, c2:true },
+          { k:'notas', lab:'Notas y requisitos propios del banco (salen en el concepto)', tipo:'textarea', val:k.notas, c2:true, filas:2 }]);
       const v = await UI.pedir({ titulo:prod.nombre, eyebrow:b.nombre, campos, textoAceptar:'Guardar condiciones',
         antes:'<p class="small">Escriba las condiciones vigentes del banco. Los porcentajes van sin el signo (12,5 = 12,5 %).</p>',
         validar:z => Bancos.camposDe(p).some(f => z[f] === '' || !(Number(z[f]) >= 0)) ? 'Complete todas las condiciones con números positivos.' : '' });

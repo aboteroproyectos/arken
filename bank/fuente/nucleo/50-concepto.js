@@ -40,7 +40,7 @@ const Concepto = (function(){
         cap.push('Financiación solicitada: ' + Util.pct(cf.financiacionPct) + ' del costo del proyecto. Preventas: ' + Util.pct(cf.preventasPct) + '. Margen esperado: ' + Util.pct(cf.margenPct) +
           '. Las ventas cubren ' + (Math.round(cf.coberturaVentas * 100) / 100).toFixed(2) + ' veces el crédito.');
         cap.push('Monto máximo estimado: ' + M(cf.montoMaximo) + ' a una tasa de referencia de ' + Util.pct(cf.tasaEA, 2) + ' E.A. Con desembolsos por avance de obra, los intereses del periodo se estiman en ' + M(cf.interesesEstimados) +
-          ' (saldo medio del 50 % durante ' + cf.plazoMeses + ' meses).');
+          '. Es una estimación con un saldo medio del 50 % durante ' + cf.plazoMeses + ' meses, como si los desembolsos fueran parejos; el costo real depende del flujo de obra.');
       } else if (!Catalogo.esNatural(cliente.tipo)){
         cap.push('La utilidad operacional de ' + M(pf.utilidadOperacional) + ' cubre ' + (isFinite(cf.dscr) ? (Math.round(cf.dscr * 100) / 100).toFixed(2) + ' veces' : 'holgadamente') + ' el servicio anual de la deuda con el nuevo crédito.');
         cap.push('Cuota mensual estimada: ' + M(cf.cuotaSolicitada) + ' a ' + Util.pct(cf.tasaEA, 2) + ' E.A. y ' + cf.plazoAnios + ' años. Monto máximo estimado: ' + M(cf.montoMaximo) + '.');
@@ -50,6 +50,8 @@ const Concepto = (function(){
         cap.push('Con una tasa de referencia de ' + Util.pct(cf.tasaEA, 2) + ' E.A. a ' + cf.plazoAnios + ' años, la cuota estimada de lo solicitado es ' + M(cf.cuotaSolicitada) +
           ' (incluye seguros). Monto máximo por capacidad de pago: ' + M(Motor.aCentenaMil(cf.montoCapacidad)) +
           (isFinite(cf.montoGarantia) ? '; por garantía (' + Util.pct(cf.finMax, 0) + ' del inmueble): ' + M(Motor.aCentenaMil(cf.montoGarantia)) : '') + '. Monto aprobable estimado: ' + M(cf.montoAprobable) + '.');
+        if (cf.ingresoUsado !== undefined && cf.ingresoDeclarado && cf.ingresoUsado < cf.ingresoDeclarado) cap.push('El ingreso del titular se toma de lo que soportan sus documentos (' + M(cf.ingresoUsado) + ') y no del declarado en la ficha (' + M(cf.ingresoDeclarado) + ').');
+        if (cf.opcionCompra) cap.push('Es un leasing: al final queda una opción de compra de ' + M(cf.opcionCompra) + ', que no se amortiza en las cuotas mensuales.');
         if (cf.cuotaInicial !== null && cf.cuotaInicial !== undefined) cap.push('Cuota inicial o recursos propios necesarios con ese monto: ' + M(cf.cuotaInicial) + '.');
       }
       par('Capacidad de pago y monto', cap);
@@ -70,8 +72,10 @@ const Concepto = (function(){
     }
 
     /* 6. Alcance */
-    par('Alcance de este concepto', ['Concepto preliminar, preparado con la información y los documentos aportados por el cliente y con las condiciones registradas para ' + r.banco +
-      (r.condicionesActualizadas ? ' (actualizadas el ' + Util.fmtFecha(r.condicionesActualizadas) + ')' : '') + (r.referencia ? ', que son de referencia y deben confirmarse con el banco' : '') +
+    par('Alcance de este concepto', ['Concepto preliminar, preparado con la información y los documentos aportados por el cliente y ' +
+      (r.referencia ? 'con las condiciones de referencia que trae el programa para ' + r.banco + ', que no se han confirmado con el banco'
+        : 'con las condiciones registradas para ' + r.banco + (r.condicionesActualizadas ? ' (confirmadas el ' + Util.fmtFecha(r.condicionesActualizadas) + ')' : ' (sin fecha de confirmación)')) +
+      (cf.anioSmmlv ? '. Salario mínimo usado: ' + M(cf.smmlv) + ' (' + cf.anioSmmlv + ')' : '') +
       '. No es una aprobación del crédito: la decisión es del banco, después de su propio estudio de crédito, el avalúo y el estudio de títulos. Las cifras son estimadas; la tasa, los seguros y el monto definitivos los fija el banco.']);
     return S;
   }

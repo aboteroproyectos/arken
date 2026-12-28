@@ -57,6 +57,10 @@ jobs:
         run: npm run prueba:lector
       - name: Prueba de humo en Chromium (demostración, módulos, filtros, concepto, ayuda y OCR sin internet)
         run: npm run prueba:humo
+      - name: ARKO, el asistente (intenciones y datos dichos en palabras)
+        run: npm run prueba:arko
+      - name: Cifrado de los datos en el navegador (llaves por usuario, respaldo cifrado y restauración)
+        run: npm run prueba:cifrado
       - uses: actions/upload-artifact@v7
         with:
           name: ARKEN_BANK

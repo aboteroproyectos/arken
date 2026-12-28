@@ -83,6 +83,8 @@ const Motor = (function(){
       else crit(L, 'documentos', 'Documentos obligatorios', 'ok', d.cargados + ' de ' + d.requeridos, 'Todos', 'Están cargados todos los documentos obligatorios.');
       if (d.vencidos.length) crit(L, 'vigencia', 'Vigencia de los documentos', 'warn', d.vencidos.length + ' vencido(s)', 'Dentro de su vigencia',
         'Hay que actualizar: ' + d.vencidos.join('; ') + '.');
+      if (d.sinFecha && d.sinFecha.length) crit(L, 'sinFecha', 'Fecha de expedición de los documentos', 'falta', d.sinFecha.length + ' sin fecha', 'Dentro de su vigencia',
+        'No se sabe si están vigentes: ' + d.sinFecha.join('; ') + '. Escriba la fecha de expedición en Documentos.');
       if (d.sinLeer && d.sinLeer.length) crit(L, 'lectura', 'Lectura de documentos', 'info', d.sinLeer.length + ' sin leer', '', 'No se han leído: ' + d.sinLeer.join('; ') + '.');
     }
     ((ctx && ctx.alertas) || []).forEach((a, i) => crit(L, 'coherencia' + i, a.titulo, a.grave ? 'bad' : 'warn', a.valor || '', a.limite || '', a.detalle, !!a.grave));
@@ -98,22 +100,53 @@ const Motor = (function(){
   }
 
   /* ═════ Persona natural (vivienda, consumo y leasing) ═════ */
+  /** Cifras que tienen que ser mayores que cero para poder evaluar: con un monto, un plazo o un valor en cero o negativo no hay cálculo posible. */
+  function exigirPositivo(faltan, v, nombre){ if (v !== null && !(v > 0)) faltan.push(nombre + ' (debe ser mayor que cero)'); }
+  /** Opción de compra del leasing: el saldo que queda al final y se paga si el cliente compra. Baja la cuota mensual. */
+  function residualLeasing(prod, c, valor){
+    const opc = Number(c.opcionCompraPct) || 0;
+    return (prod.id === 'leasing_hab' || prod.id === 'leasing_inmob') && opc > 0 && valor > 0 ? valor * opc / 100 : 0;
+  }
+  /** Cuota con un saldo final (la opción de compra): el valor presente del saldo no se amortiza en las cuotas. */
+  function cuotaConResidual(monto, im, n, residual){
+    if (!(n > 0)) return Infinity;
+    const r = Math.min(residual || 0, monto);
+    return cuota(monto - r * Math.pow(1 + im, -n), im, n);
+  }
+  function criterioSmmlv(L, P, hoy){
+    const a = Bancos.avisoSmmlv(P, hoy);
+    if (a) crit(L, 'smmlv', 'Salario mínimo de los parámetros', 'warn', 'SMMLV ' + a.registrado, 'SMMLV ' + a.anio, a.texto);
+  }
+
   function evaluarNatural(cliente, prod, c, P, ctx){
     const pf = cliente.perfil || {}, L = nuevo(), faltan = [], rec = [];
     const hoy = (ctx && ctx.hoy) || Util.hoyISO();
-    const ingresoTitular = num(pf.ingresoMensual), variables = num(pf.ingresosVariables) || 0, codeudor = num(pf.ingresoCodeudor) || 0;
+    const ingresoDeclarado = num(pf.ingresoMensual), variablesDecl = num(pf.ingresosVariables) || 0, codeudor = num(pf.ingresoCodeudor) || 0;
     const valor = num(pf.valorInmueble), monto = num(pf.montoSolicitado), plazo = num(pf.plazoAnios);
-    const cuotasAct = num(pf.cuotasActuales) || 0;
-    if (ingresoTitular === null) faltan.push('Ingreso mensual demostrable');
+    const cuotasAct = (num(pf.cuotasActuales) || 0) + (codeudor ? num(pf.cuotasCodeudor) || 0 : 0);
+    if (ingresoDeclarado === null) faltan.push('Ingreso mensual demostrable');
     if (prod.inmueble && valor === null) faltan.push(prod.id === 'remodelacion' ? 'Valor del inmueble a remodelar' : 'Valor del inmueble');
     if (monto === null) faltan.push('Monto solicitado');
     if (plazo === null) faltan.push('Plazo solicitado');
+    exigirPositivo(faltan, monto, 'Monto solicitado'); exigirPositivo(faltan, plazo, 'Plazo solicitado');
+    if (prod.inmueble) exigirPositivo(faltan, valor, 'Valor del inmueble');
+    if (ingresoDeclarado !== null && ingresoDeclarado < 0) faltan.push('Ingreso mensual (no puede ser negativo)');
+
+    /* El ingreso que el banco reconoce: si los documentos soportan menos de lo
+       declarado (más allá de la tolerancia), se usa lo soportado. */
+    const sop = ctx && ctx.ingresoSoportado;
+    const tol = (Number(P.toleranciaIngresos) || 10) / 100;
+    const usaSoportado = !!(sop && ingresoDeclarado !== null && sop.valor > 0 && sop.valor < ingresoDeclarado * (1 - tol));
+    const ingresoTitular = usaSoportado ? sop.valor : ingresoDeclarado;
+    const pctVar = P.pctIngresosVariables === undefined ? 100 : Number(P.pctIngresosVariables);
+    const variables = variablesDecl * pctVar / 100;
     const ingresos = (ingresoTitular || 0) + variables + codeudor;
 
     /* Límites del banco, con los topes de la ley donde aplican. */
     const smmlv = P.smmlv;
-    const esVIS = pf.esVIS === true || (pf.esVIS !== false && valor !== null && valor <= P.topeVISsmmlv * smmlv && Catalogo.producto(prod.id).clase === 'vivienda');
-    let finMax = Number(esVIS ? c.finVIS : c.finNoVIS);
+    const tope = Bancos.topeVIS(P, pf);
+    const esVIS = Catalogo.producto(prod.id).clase === 'vivienda' && (pf.esVIS === true || (pf.esVIS !== false && valor !== null && valor <= tope));
+    let finMax = prod.id === 'libre_garantia' ? Number(c.finGarantia) : Number(esVIS ? c.finVIS : c.finNoVIS);
     if (!isFinite(finMax)) finMax = Number(c.finActivo) || 70;
     if (LEY546_FIN.indexOf(prod.id) >= 0) finMax = Math.min(finMax, esVIS ? P.finVISLey546 : P.finNoVISLey546);
     let cuotaIngMax = Number(c.cuotaIngresoMax) || 40;
@@ -123,36 +156,62 @@ const Motor = (function(){
     const edadMax = Number(c.edadMaxFinal) || 75;
 
     const edad = aniosEntre(pf.fechaNacimiento, hoy);
-    let plazoAplicable = plazo === null ? plazoMaxB : Math.min(plazo, plazoMaxB);
+    const plazoEf = plazo === null ? plazoMaxB : Math.min(plazo, plazoMaxB);
+    let plazoAplicable = plazoEf;
     if (edad !== null) plazoAplicable = Math.min(plazoAplicable, edadMax - edad);
-    plazoAplicable = Math.max(0, Math.floor(plazoAplicable));
+    plazoAplicable = Math.max(0, Math.floor(plazoAplicable * 12) / 12);
 
     if (faltan.length) return { faltan, criterios:L, cifras:{ ingresos }, recomendaciones:rec };
 
     const im = tasaMensual(c.tasaEA), seg = (Number(c.seguroMensualPct) || 0) / 100;
-    const nSol = Math.round(Math.min(plazo, plazoMaxB) * 12), nApl = plazoAplicable * 12;
-    const cuotaSol = nApl > 0 ? cuota(monto, im, nApl) + monto * seg : Infinity;
+    const residual = residualLeasing(prod, c, valor);
+    const nSol = Math.round(plazoEf * 12);
+    /* Si la edad no deja ni el plazo mínimo del banco, no hay monto posible; la cuota se muestra con el plazo pedido, como referencia. */
+    const cabePlazo = plazoAplicable >= plazoMinB;
+    const nApl = cabePlazo ? Math.round(plazoAplicable * 12) : 0;
+    const nCuota = nApl || nSol;
+    const vn = Math.pow(1 + im, -nCuota);
+    const cuotaDe = m => cuotaConResidual(m, im, nCuota, residual) + m * seg;
+    const cuotaSol = cuotaDe(monto);
     const cuotaMaxNorma = ingresos * cuotaIngMax / 100;
     const cuotaMaxEnd = ingresos * endeudMax / 100 - cuotasAct;
     const cuotaDisp = Math.max(0, Math.min(cuotaMaxNorma, cuotaMaxEnd));
-    const fa = nApl > 0 ? cuota(1, im, nApl) : Infinity;
-    const montoCap = nApl > 0 ? cuotaDisp / (fa + seg) : 0;
+    const fa = cuota(1, im, nCuota);
+    const montoCap = nApl > 0 ? (cuotaDisp + residual * vn * fa) / (fa + seg) : 0;
     const montoGar = prod.inmueble ? valor * finMax / 100 : Infinity;
     const montoMax = aCentenaMil(Math.min(montoCap, montoGar));
     const montoAprob = Math.min(monto, montoMax);
-    const cuotaAprob = nApl > 0 ? cuota(montoAprob, im, nApl) + montoAprob * seg : 0;
+    const cuotaAprob = montoAprob > 0 ? cuotaDe(montoAprob) : 0;
 
-    /* 1. Ingreso mínimo */
+    /* 0. Parámetros del año */
+    criterioSmmlv(L, P, hoy);
+    /* 1. Ingreso mínimo e ingreso soportado */
     const ingMin = (Number(c.ingresoMinSmmlv) || 0) * smmlv;
-    if (ingresos >= ingMin) crit(L, 'ingresoMin', 'Ingreso mínimo', 'ok', Util.money(ingresos), '≥ ' + Util.money(ingMin) + ' (' + c.ingresoMinSmmlv + ' SMMLV)', 'Ingreso familiar considerado: titular ' + Util.money(ingresoTitular) + (variables ? ', variables ' + Util.money(variables) : '') + (codeudor ? ', codeudor ' + Util.money(codeudor) : '') + '.');
+    const compIng = 'titular ' + Util.money(ingresoTitular) + (variables ? ', variables ' + Util.money(variables) + (pctVar !== 100 ? ' (' + Util.pct(pctVar, 0) + ' de ' + Util.money(variablesDecl) + ')' : '') : '') + (codeudor ? ', codeudor ' + Util.money(codeudor) : '');
+    if (ingresos >= ingMin && ingresos > 0) crit(L, 'ingresoMin', 'Ingreso mínimo', 'ok', Util.money(ingresos), '≥ ' + Util.money(ingMin) + ' (' + c.ingresoMinSmmlv + ' SMMLV)', 'Ingreso familiar considerado: ' + compIng + '.');
     else crit(L, 'ingresoMin', 'Ingreso mínimo', 'bad', Util.money(ingresos), '≥ ' + Util.money(ingMin) + ' (' + c.ingresoMinSmmlv + ' SMMLV)', 'El ingreso familiar no alcanza el mínimo del banco. Un codeudor con ingresos demostrables puede completarlo.', true);
-    /* 2-3. Centrales */
+    if (usaSoportado) crit(L, 'ingresoSoportado', 'Ingreso soportado por documentos', 'warn', Util.money(sop.valor), 'Declarado ' + Util.money(ingresoDeclarado),
+      'Los documentos (' + sop.fuente + ') soportan menos ingreso del declarado en la ficha. El cálculo usa el soportado, que es el que reconoce el banco.');
+    /* 2-3. Centrales, del titular y del codeudor */
     criterioPuntaje(L, pf, c);
+    if (codeudor){
+      if (pf.reportesNegativosCodeudor === true) crit(L, 'reportesCodeudor', 'Reportes negativos del codeudor', 'bad', 'Sí', 'Ninguno', 'Con reportes negativos el banco no acepta al codeudor ni su ingreso.', true);
+      const pc = num(pf.puntajeCodeudor);
+      if (pc === null) crit(L, 'puntajeCodeudor', 'Puntaje del codeudor', 'falta', '—', '≥ ' + c.puntajeMin, 'El banco estudia al codeudor: consulte su puntaje.');
+      else if (pc >= c.puntajeMin) crit(L, 'puntajeCodeudor', 'Puntaje del codeudor', 'ok', String(pc), '≥ ' + c.puntajeMin, '');
+      else crit(L, 'puntajeCodeudor', 'Puntaje del codeudor', 'warn', String(pc), '≥ ' + c.puntajeMin, 'El puntaje del codeudor está por debajo del mínimo: el banco puede no tener en cuenta su ingreso.');
+    }
+    /* Afiliación que exigen algunas entidades (FNA) */
+    if (c.exigeAfiliacion){
+      if (pf.afiliadoFondo === true) crit(L, 'afiliacion', 'Afiliación a la entidad', 'ok', 'Afiliado', 'Afiliado', '');
+      else if (pf.afiliadoFondo === false) crit(L, 'afiliacion', 'Afiliación a la entidad', 'bad', 'No afiliado', 'Afiliado', 'Esta entidad solo presta a sus afiliados (cesantías o ahorro voluntario). El cliente debe afiliarse y cumplir el tiempo de ahorro que pida.', true);
+      else crit(L, 'afiliacion', 'Afiliación a la entidad', 'falta', '—', 'Afiliado', 'Esta entidad solo presta a sus afiliados: confirme si el cliente lo está (ficha › Afiliado al fondo).');
+    }
     /* 4. Edad y plazo */
     if (edad === null) crit(L, 'edad', 'Edad al terminar el crédito', 'falta', '—', '≤ ' + edadMax + ' años', 'Registre la fecha de nacimiento para verificar la edad máxima al final del plazo.');
-    else if (edad + plazo <= edadMax) crit(L, 'edad', 'Edad al terminar el crédito', 'ok', (edad + plazo) + ' años', '≤ ' + edadMax + ' años', 'Hoy tiene ' + edad + ' años; con ' + plazo + ' años de plazo termina a los ' + (edad + plazo) + '.');
-    else if (plazoAplicable >= plazoMinB) crit(L, 'edad', 'Edad al terminar el crédito', 'warn', (edad + plazo) + ' años', '≤ ' + edadMax + ' años', 'Con ' + edad + ' años, el plazo máximo posible es de ' + plazoAplicable + ' años; el cálculo usa ese plazo.');
-    else crit(L, 'edad', 'Edad al terminar el crédito', 'bad', (edad + plazoMinB) + ' años', '≤ ' + edadMax + ' años', 'Con ' + edad + ' años no alcanza ni el plazo mínimo del banco (' + plazoMinB + ' años).', true);
+    else if (edad + plazoEf <= edadMax) crit(L, 'edad', 'Edad al terminar el crédito', 'ok', (edad + plazoEf) + ' años', '≤ ' + edadMax + ' años', 'Hoy tiene ' + edad + ' años; con ' + plazoEf + ' años de plazo termina a los ' + (edad + plazoEf) + '.');
+    else if (cabePlazo) crit(L, 'edad', 'Edad al terminar el crédito', 'warn', (edad + plazoEf) + ' años', '≤ ' + edadMax + ' años', 'Con ' + edad + ' años, el plazo máximo posible es de ' + Util.numero(plazoAplicable, plazoAplicable % 1 ? 1 : 0) + ' años; el cálculo usa ese plazo.');
+    else crit(L, 'edad', 'Edad al terminar el crédito', 'bad', (edad + plazoMinB) + ' años', '≤ ' + edadMax + ' años', 'Con ' + edad + ' años no alcanza ni el plazo mínimo del banco (' + plazoMinB + ' años): no hay monto posible.', true);
     /* 5. Antigüedad y estabilidad */
     const meses = mesesEntre(pf.fechaIngreso, hoy);
     const esEmpleado = cliente.tipo === 'asalariado' || cliente.tipo === 'exterior';
@@ -175,25 +234,33 @@ const Motor = (function(){
     /* 7. Financiación (garantía) */
     if (prod.inmueble){
       const fin = monto / valor * 100;
-      const tope = 'Hasta ' + pct(finMax, 0) + (esVIS ? ' (VIS)' : ' (No VIS)');
+      const tope = 'Hasta ' + pct(finMax, 0) + (prod.id === 'libre_garantia' ? ' (garantía)' : esVIS ? ' (VIS)' : ' (No VIS)');
       if (fin <= finMax + 1e-9) crit(L, 'financiacion', 'Financiación sobre el valor del inmueble', 'ok', pct(fin), tope, 'Cuota inicial o recursos propios: ' + Util.money(valor - monto) + '.');
       else {
         crit(L, 'financiacion', 'Financiación sobre el valor del inmueble', 'bad', pct(fin), tope, 'El banco financia hasta ' + Util.money(montoGar) + '. El cliente necesita ' + Util.money(valor - montoGar) + ' de cuota inicial (hoy aporta ' + Util.money(valor - monto) + ').');
         rec.push('Aumentar la cuota inicial a ' + Util.money(valor - montoGar) + ' o solicitar ' + Util.money(aCentenaMil(montoGar)) + '.');
       }
+      if (Catalogo.producto(prod.id).clase === 'vivienda') crit(L, 'vis', 'Clasificación de la vivienda', 'info', esVIS ? 'VIS' : 'No VIS', 'Tope VIS ' + Util.money(tope_(P, pf)),
+        (Bancos.visEspecial(pf) ? 'Tope especial de ' + (P.topeVISEspecialSmmlv || 150) + ' SMMLV' : 'Tope general de ' + P.topeVISsmmlv + ' SMMLV') + (pf.ciudadInmueble ? ' (' + pf.ciudadInmueble + ')' : ' (sin ciudad registrada: se usa el general)') + ' con el SMMLV de ' + P.anioSmmlv + '.');
     }
+    if (residual > 0) crit(L, 'opcionCompra', 'Opción de compra del leasing', 'info', Util.money(residual), Util.pct(c.opcionCompraPct, 0) + ' del valor',
+      'Se paga al final si el cliente compra el inmueble; por eso no se amortiza en las cuotas mensuales.');
     /* 8. Cuota / ingreso */
     const ci = cuotaSol / ingresos * 100;
     const normaTxt = LEY546_CUOTA.indexOf(prod.id) >= 0 ? ' (Ley 546 de 1999 y política del banco)' : ' (política del banco)';
     if (ci <= cuotaIngMax + 1e-9) crit(L, 'cuotaIngreso', 'Primera cuota frente al ingreso', 'ok', pct(ci), '≤ ' + pct(cuotaIngMax, 0) + normaTxt, 'Cuota estimada ' + Util.money(cuotaSol) + ' (incluye seguros) sobre ingresos de ' + Util.money(ingresos) + '.');
-    else crit(L, 'cuotaIngreso', 'Primera cuota frente al ingreso', 'bad', pct(ci), '≤ ' + pct(cuotaIngMax, 0) + normaTxt, 'La cuota de ' + Util.money(cuotaSol) + ' supera el ' + pct(cuotaIngMax, 0) + ' del ingreso (' + Util.money(cuotaMaxNorma) + ').');
+    else crit(L, 'cuotaIngreso', 'Primera cuota frente al ingreso', 'bad', pct(ci), '≤ ' + pct(cuotaIngMax, 0) + normaTxt, ingresos > 0 ? 'La cuota de ' + Util.money(cuotaSol) + ' supera el ' + pct(cuotaIngMax, 0) + ' del ingreso (' + Util.money(cuotaMaxNorma) + ').' : 'Sin ingreso no se puede medir la relación cuota/ingreso.');
     /* 9. Endeudamiento total */
     const en = (cuotasAct + cuotaSol) / ingresos * 100;
-    if (en <= endeudMax + 1e-9) crit(L, 'endeudamiento', 'Endeudamiento total con la nueva cuota', 'ok', pct(en), '≤ ' + pct(endeudMax, 0), 'Cuotas actuales ' + Util.money(cuotasAct) + ' + nueva cuota ' + Util.money(cuotaSol) + '.');
+    const txtCuotas = 'Cuotas actuales ' + Util.money(cuotasAct) + (codeudor && num(pf.cuotasCodeudor) ? ' (incluye ' + Util.money(num(pf.cuotasCodeudor)) + ' del codeudor)' : '');
+    if (en <= endeudMax + 1e-9) crit(L, 'endeudamiento', 'Endeudamiento total con la nueva cuota', 'ok', pct(en), '≤ ' + pct(endeudMax, 0), txtCuotas + ' + nueva cuota ' + Util.money(cuotaSol) + '.');
     else {
-      crit(L, 'endeudamiento', 'Endeudamiento total con la nueva cuota', 'bad', pct(en), '≤ ' + pct(endeudMax, 0), 'Las cuotas actuales (' + Util.money(cuotasAct) + ') más la nueva superan el ' + pct(endeudMax, 0) + ' del ingreso.');
-      if (cuotasAct > 0) rec.push('Prepagar o recoger deudas actuales libera capacidad: cada ' + Util.money(100000) + ' menos de cuota permite unos ' + Util.money(aCentenaMil(100000 / (fa + seg))) + ' más de crédito.');
+      crit(L, 'endeudamiento', 'Endeudamiento total con la nueva cuota', 'bad', pct(en), '≤ ' + pct(endeudMax, 0), ingresos > 0 ? txtCuotas + ' más la nueva superan el ' + pct(endeudMax, 0) + ' del ingreso.' : 'Sin ingreso no se puede medir el endeudamiento.');
+      if (cuotasAct > 0 && nApl > 0) rec.push('Prepagar o recoger deudas actuales libera capacidad: cada ' + Util.money(100000) + ' menos de cuota permite unos ' + Util.money(aCentenaMil(100000 / (fa + seg))) + ' más de crédito.');
     }
+    /* Con el monto ajustado, las cifras que quedarían. */
+    if (montoAprob > 0 && montoAprob < monto) crit(L, 'montoAjustado', 'Con el monto ajustado', 'info', Util.money(montoAprob), '',
+      'Cuota ' + Util.money(cuotaAprob) + ': ' + pct(cuotaAprob / ingresos * 100) + ' del ingreso y endeudamiento total de ' + pct((cuotasAct + cuotaAprob) / ingresos * 100) + '.');
     /* 10. Gravámenes del inmueble */
     if (prod.inmueble && pf.gravamenes){
       const g = String(pf.gravamenes);
@@ -201,16 +268,17 @@ const Motor = (function(){
       if (graves.length) crit(L, 'gravamenes', 'Situación jurídica del inmueble', 'bad', graves.join(', '), 'Libre de gravámenes', 'El certificado de tradición registra ' + graves.join(', ').toLowerCase() + ': no se puede constituir la garantía mientras no se levante.', true);
       else crit(L, 'gravamenes', 'Situación jurídica del inmueble', 'warn', g, 'Libre de gravámenes', 'Hay limitaciones que deben cancelarse o levantarse al escriturar (hipoteca anterior, patrimonio de familia o afectación a vivienda familiar).');
     }
-    if (montoMax < monto) rec.push('Monto máximo con la capacidad de pago y la garantía: ' + Util.money(montoMax) + ' a ' + plazoAplicable + ' años.');
-    if (codeudor === 0 && montoCap < monto) rec.push('Sumar un codeudor con ingresos demostrables aumenta la capacidad de pago.');
+    if (montoMax < monto && montoMax > 0) rec.push('Monto máximo con la capacidad de pago y la garantía: ' + Util.money(montoMax) + ' a ' + Util.numero(plazoAplicable, plazoAplicable % 1 ? 1 : 0) + ' años.');
+    if (codeudor === 0 && montoCap < monto && nApl > 0) rec.push('Sumar un codeudor con ingresos demostrables aumenta la capacidad de pago.');
     if (plazoAplicable < plazoMaxB && (edad === null || edad + plazoMaxB <= edadMax) && montoCap < monto) rec.push('Ampliar el plazo hasta ' + plazoMaxB + ' años baja la cuota.');
 
     return { faltan, criterios:L, recomendaciones:rec,
-      cifras:{ ingresos, cuotaSolicitada:cuotaSol, cuotaDisponible:cuotaDisp, cuotaMaxNorma, cuotaMaxEnd, montoCapacidad:montoCap, montoGarantia:montoGar,
-        montoMaximo:montoMax, montoAprobable:montoAprob, cuotaAprobable:cuotaAprob, plazoAnios:plazoAplicable, plazoSolicitado:plazo, tasaEA:Number(c.tasaEA),
-        finMax, cuotaIngMax, endeudMax, esVIS, edad, antiguedadMeses:meses, cuotaInicial:prod.inmueble ? valor - montoAprob : null,
-        seguroPct:Number(c.seguroMensualPct) || 0, mesesSolicitados:nSol } };
+      cifras:{ ingresos, ingresoDeclarado, ingresoUsado:ingresoTitular, cuotaSolicitada:cuotaSol, cuotaDisponible:cuotaDisp, cuotaMaxNorma, cuotaMaxEnd, montoCapacidad:montoCap, montoGarantia:montoGar,
+        montoMaximo:montoMax, montoAprobable:montoAprob, cuotaAprobable:cuotaAprob, plazoAnios:nApl ? nApl / 12 : plazoEf, plazoSolicitado:plazo, tasaEA:Number(c.tasaEA),
+        finMax, cuotaIngMax, endeudMax, esVIS, topeVIS:tope, edad, antiguedadMeses:meses, cuotaInicial:prod.inmueble ? valor - montoAprob : null,
+        seguroPct:Number(c.seguroMensualPct) || 0, mesesSolicitados:nSol, opcionCompra:residual || null, smmlv:P.smmlv, anioSmmlv:P.anioSmmlv } };
   }
+  function tope_(P, pf){ return Bancos.topeVIS(P, pf); }
 
   /* ═════ Crédito constructor ═════ */
   function evaluarConstructor(cliente, prod, c, P, ctx){
@@ -221,6 +289,9 @@ const Motor = (function(){
     const plazoMeses = num(pf.plazoAnios) === null ? null : Math.round(num(pf.plazoAnios) * 12);
     [['Costo total del proyecto', costo], ['Valor total de ventas', ventas], ['Unidades del proyecto', ut], ['Unidades vendidas', uv], ['Monto solicitado', monto]]
       .forEach(([n, v]) => { if (v === null) faltan.push(n); });
+    exigirPositivo(faltan, costo, 'Costo total del proyecto'); exigirPositivo(faltan, ventas, 'Valor total de ventas'); exigirPositivo(faltan, ut, 'Unidades del proyecto'); exigirPositivo(faltan, monto, 'Monto solicitado');
+    if (uv !== null && uv < 0) faltan.push('Unidades vendidas (no pueden ser negativas)');
+    if (uv !== null && ut !== null && uv > ut) faltan.push('Unidades vendidas (son más que las unidades del proyecto)');
     if (faltan.length) return { faltan, criterios:L, cifras:{}, recomendaciones:rec };
 
     const im = tasaMensual(c.tasaEA);
@@ -228,7 +299,8 @@ const Motor = (function(){
     const montoMax = aCentenaMil(Math.min(montoFin, montoCob));
     const montoAprob = Math.min(monto, montoMax);
     const meses = Math.min(plazoMeses || c.plazoMaxMeses, c.plazoMaxMeses);
-    /* Intereses: el crédito se desembolsa por avance de obra; con un saldo medio del 50 % durante el plazo. */
+    /* Intereses: el crédito se desembolsa por avance de obra. Se estiman con un saldo
+       medio del 50 % durante el plazo (desembolsos parejos); el concepto lo dice. */
     const intereses = montoAprob * 0.5 * im * meses;
 
     /* Preventas */
@@ -308,17 +380,21 @@ const Motor = (function(){
     if (uo === null) faltan.push('Utilidad operacional');
     if (prod.inmueble && valor === null) faltan.push('Valor del inmueble o activo');
     if (prod.id === 'capital_trabajo' && ventas === null) faltan.push('Ingresos operacionales');
+    exigirPositivo(faltan, monto, 'Monto solicitado'); exigirPositivo(faltan, plazo, 'Plazo solicitado');
+    if (prod.inmueble) exigirPositivo(faltan, valor, 'Valor del inmueble o activo');
+    if (prod.id === 'capital_trabajo') exigirPositivo(faltan, ventas, 'Ingresos operacionales');
     if (faltan.length) return { faltan, criterios:L, cifras:{}, recomendaciones:rec };
 
     const plazoMax = Number(c.plazoMax) || 10, n = Math.round(Math.min(plazo, plazoMax) * 12);
     const im = tasaMensual(c.tasaEA), fa = cuota(1, im, n);
-    const cuotaMes = cuota(monto, im, n);
+    const residual = residualLeasing(prod, c, valor), vn = Math.pow(1 + im, -n);
+    const cuotaMes = cuotaConResidual(monto, im, n, residual);
     const servicio = (cuotaMes + cuotasAct) * 12;
     const dscr = servicio > 0 ? uo / servicio : Infinity;
     const dscrMin = Number(c.dscrMin) || 1.2;
     const cuotaMaxCap = Math.max(0, (uo / dscrMin) / 12 - cuotasAct);
-    const montoCap = cuotaMaxCap / fa;
-    const finMax = prod.id === 'libre_garantia' ? Number(c.finNoVIS) || 50 : Number(c.finActivo) || 80;
+    const montoCap = (cuotaMaxCap + residual * vn * fa) / fa;
+    const finMax = prod.id === 'libre_garantia' ? Number(c.finGarantia) || 50 : Number(c.finActivo) || 80;
     const montoGar = prod.inmueble ? valor * finMax / 100 : Infinity;
     const montoVentas = prod.id === 'capital_trabajo' ? ventas * (Number(c.montoMaxPctIngresos) || 25) / 100 : Infinity;
     const montoMax = aCentenaMil(Math.min(montoCap, montoGar, montoVentas));
@@ -334,14 +410,15 @@ const Motor = (function(){
       const fin = monto / valor * 100;
       crit(L, 'financiacion', 'Financiación del activo', fin <= finMax + 1e-9 ? 'ok' : 'bad', pct(fin), '≤ ' + pct(finMax, 0), fin <= finMax + 1e-9 ? '' : 'El banco financia hasta ' + Util.money(montoGar) + '.');
     }
+    if (residual > 0) crit(L, 'opcionCompra', 'Opción de compra del leasing', 'info', Util.money(residual), Util.pct(c.opcionCompraPct, 0) + ' del valor', 'Se paga al final si la empresa compra el activo; no se amortiza en las cuotas.');
     if (prod.id === 'capital_trabajo') crit(L, 'montoVentas', 'Monto frente a los ingresos', monto <= montoVentas ? 'ok' : 'bad', pct(monto / ventas * 100), '≤ ' + pct(c.montoMaxPctIngresos, 0) + ' de los ingresos', '');
     criteriosEmpresa(L, pf, c, hoy, rec);
     criterioPuntaje(L, pf, c);
     if (plazo > plazoMax) crit(L, 'plazo', 'Plazo', 'warn', plazo + ' años', '≤ ' + plazoMax + ' años', 'El cálculo usa el plazo máximo del banco.');
     if (montoMax < monto) rec.push('Monto máximo con la capacidad de pago de la empresa: ' + Util.money(montoMax) + '.');
     return { faltan, criterios:L, recomendaciones:rec,
-      cifras:{ montoMaximo:montoMax, montoAprobable:montoAprob, cuotaSolicitada:cuotaMes, cuotaAprobable:cuota(montoAprob, im, n), tasaEA:Number(c.tasaEA),
-        plazoAnios:n / 12, dscr, montoCapacidad:montoCap, montoGarantia:montoGar } };
+      cifras:{ montoMaximo:montoMax, montoAprobable:montoAprob, cuotaSolicitada:cuotaMes, cuotaAprobable:montoAprob > 0 ? cuotaConResidual(montoAprob, im, n, residual) : 0, tasaEA:Number(c.tasaEA),
+        plazoAnios:n / 12, dscr, montoCapacidad:montoCap, montoGarantia:montoGar, opcionCompra:residual || null } };
   }
 
   /** Dictamen y puntaje a partir de los criterios. */

@@ -168,11 +168,11 @@ iframe.visor-pdf{ width:100%; height:72vh; border:0; border-radius:var(--r); bac
   input,select,textarea{ font-size:16px; }
   .btn{ min-height:40px; }
   .btn.xs,.btn.sm{ min-height:34px; }
-  .topbar-actions .btn.tb:not(#btnSalir):not(#btnAyuda){ display:none; }
   .modal{ max-width:100% !important; }
 }
 @media(max-width:520px){
-  .topbar-actions .logo-slot,.topbar-actions .saved,#btnNuevoCliente{ display:none; }
+  .topbar-actions .saved{ display:none; }
+  .topbar-actions .btn{ flex:1 1 auto; }
   .topbar-proj .val{ font-size:12px; }
   .cover-hero h2{ font-size:22px; }
   .stage{ padding:16px 16px 90px; }
@@ -182,5 +182,103 @@ iframe.visor-pdf{ width:100%; height:72vh; border:0; border-radius:var(--r); bac
 @media (max-width: 520px){ .head-actions .btn, .card-head .btn{ white-space:normal; } }
 
 /* Tablero: las etiquetas de dictamen y estado se leen completas. */
+/* .bars también es la gráfica de columnas de ARKEN CONTROL (en fila y de 130 px de alto):
+   aquí se vuelve a la lista de barras horizontales que llena la tarjeta. */
+.bars:has(> .bar-row){ flex-direction:column; align-items:stretch; height:auto; padding-top:0; gap:9px; }
 .bars .bar-row{ grid-template-columns:minmax(185px,auto) minmax(0,3fr) auto; }
 .bars .bar-row .nm{ text-align:left; overflow:visible; }
+
+/* ══════════════ ARKO, el asistente ══════════════ */
+.toasts{ bottom:84px; }
+.arko-fab{ position:fixed; right:18px; bottom:18px; z-index:190; display:flex; align-items:center; gap:8px; padding:9px 16px 9px 10px; border:0; border-radius:99px;
+  background:var(--ink); color:#fff; box-shadow:var(--shadow-lg); cursor:pointer; font-family:var(--font-display); font-weight:600; letter-spacing:.16em; font-size:12px;
+  border:1px solid var(--brass); transition:transform .15s ease, background .15s ease; }
+.arko-fab:hover{ transform:translateY(-1px); background:var(--graphite); }
+.arko-fab.on{ background:var(--brass); color:var(--ink); }
+.arko-fab-ic svg,.arko-av svg{ width:22px; height:22px; fill:currentColor; display:block; }
+.arko-fab-ic{ width:30px; height:30px; border-radius:50%; background:var(--brass); color:var(--ink); display:flex; align-items:center; justify-content:center; }
+.arko-fab.on .arko-fab-ic{ background:var(--ink); color:var(--brass); }
+.arko{ position:fixed; right:18px; bottom:76px; z-index:190; width:410px; max-width:calc(100vw - 24px); height:min(640px, calc(100vh - var(--top-h-total) - 100px));
+  background:var(--surface); border:1px solid var(--line); border-radius:var(--r-lg); box-shadow:var(--shadow-lg); display:none; flex-direction:column; overflow:hidden; }
+.arko.open{ display:flex; animation:slide .18s ease-out; }
+.arko-head{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; background:var(--ink); color:#fff; border-bottom:2px solid var(--brass); }
+.arko-id{ display:flex; align-items:center; gap:10px; }
+.arko-av{ width:34px; height:34px; border-radius:50%; background:var(--brass); color:var(--ink); display:flex; align-items:center; justify-content:center; flex:none; }
+.arko-nm{ font-family:var(--font-display); font-weight:700; letter-spacing:.22em; font-size:14px; }
+.arko-sb{ font-size:11px; color:#C9CDD1; }
+.arko-hb{ display:flex; gap:4px; }
+.arko-ib{ background:transparent; border:1px solid rgba(255,255,255,.18); color:#fff; border-radius:var(--r); width:30px; height:28px; cursor:pointer; font-size:13px; line-height:1; }
+.arko-ib:hover,.arko-ib.on{ border-color:var(--brass); color:var(--brass); }
+.arko-msgs{ flex:1; overflow-y:auto; padding:12px; display:flex; flex-direction:column; gap:10px; background:var(--paper); }
+.arko-m{ display:flex; flex-direction:column; max-width:92%; }
+.arko-m.u{ align-self:flex-end; align-items:flex-end; }
+.arko-m.a{ align-self:flex-start; }
+.arko-b{ padding:9px 12px; border-radius:10px; font-size:13px; line-height:1.45; overflow-wrap:anywhere; }
+.arko-m.u .arko-b{ background:var(--ink); color:#fff; border-bottom-right-radius:3px; }
+.arko-m.a .arko-b{ background:var(--surface); border:1px solid var(--line); border-bottom-left-radius:3px; }
+.arko-m.viejo .arko-acc{ display:none; }
+.arko-b p{ margin:0 0 6px; } .arko-b p:last-child{ margin-bottom:0; }
+.arko-t{ font-size:10px; color:var(--slate); margin:2px 4px 0; }
+.arko-l{ margin:4px 0 6px; padding-left:18px; } .arko-l li{ margin:2px 0; }
+.arko-tb{ width:100%; border-collapse:collapse; font-size:12px; margin:4px 0 6px; }
+.arko-tb th{ text-align:left; font-weight:600; color:var(--slate); font-size:10.5px; text-transform:uppercase; letter-spacing:.06em; border-bottom:1px solid var(--line); padding:3px 4px; }
+.arko-tb td{ border-bottom:1px solid var(--line-soft); padding:3px 4px; vertical-align:top; }
+.arko-tb th,.arko-tb td:not(:first-child){ white-space:nowrap; }
+body.arko-abierto .toasts{ right:440px; }
+.arko-acc{ display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+.arko-av-l{ font-size:12px; color:var(--warn); margin:4px 0; }
+.arko-q{ margin:6px 0; padding:6px 10px; border-left:3px solid var(--brass); background:var(--brass-soft); font-size:12.5px; }
+p.arko-q{ border:0; background:none; padding:0; font-weight:600; }
+.arko-lnk{ background:none; border:0; padding:0; color:var(--brass); font-weight:600; cursor:pointer; text-decoration:underline; text-underline-offset:2px; font:inherit; }
+.arko-b .dict{ font-size:11px; }
+.arko-sug{ display:flex; gap:6px; padding:8px 10px 0; overflow-x:auto; background:var(--surface); border-top:1px solid var(--line); scrollbar-width:thin; }
+.arko-chip{ flex:none; border:1px solid var(--brass-line); background:var(--brass-soft); color:var(--ink); border-radius:99px; padding:4px 10px; font-size:11.5px; cursor:pointer; white-space:nowrap; }
+.arko-chip:hover{ border-color:var(--brass); }
+.arko-pie{ position:relative; display:flex; gap:8px; align-items:flex-end; padding:8px 10px 10px; background:var(--surface); }
+.arko-pie textarea{ flex:1; resize:none; min-height:38px; max-height:120px; font:inherit; font-size:13px; padding:8px 10px; border:1px solid var(--line); border-radius:var(--r); background:var(--surface); color:var(--ink); }
+.arko-pie textarea:focus{ outline:none; border-color:var(--brass); }
+.arko.pensando .arko-pie textarea{ opacity:.7; }
+.arko-auto{ position:absolute; left:10px; right:80px; bottom:100%; background:var(--surface); border:1px solid var(--line); border-radius:var(--r); box-shadow:var(--shadow); display:none; overflow:hidden; }
+.arko-auto.show{ display:block; }
+.arko-auto-i{ padding:6px 10px; font-size:12.5px; cursor:pointer; }
+.arko-auto-i.on,.arko-auto-i:hover{ background:var(--brass-soft); }
+.arko-auto-h{ padding:3px 10px; font-size:10.5px; color:var(--slate); border-top:1px solid var(--line-soft); }
+[data-tema="oscuro"] .arko-m.u .arko-b{ background:var(--brass); color:#16181A; }
+@media(max-width:600px){
+  .arko{ right:0; left:0; bottom:0; top:var(--top-h-total); width:auto; max-width:none; height:auto; border-radius:0; }
+  .arko-fab{ right:12px; bottom:calc(12px + var(--safe-bottom)); padding:8px; }
+  .arko-fab-t{ display:none; }
+  .toasts{ bottom:calc(72px + var(--safe-bottom)); }
+  body.arko-abierto .toasts{ right:10px; top:calc(var(--top-h-total) + 8px); bottom:auto; }
+}
+@media print{ .arko,.arko-fab{ display:none !important; } }
+
+/* Revisión 2026-12: en una cuadrícula las tarjetas ya están separadas por el hueco de la
+   cuadrícula; el margen de «tarjeta tras tarjeta» las descuadraba. */
+.grid > .card + .card{ margin-top:0; }
+/* La cinta de demostración no tapa lo último de la página. */
+body:has(#cintaDemo:not(.hide)) .stage{ padding-bottom:72px; }
+
+/* Celular y tableta angosta: la barra superior muestra TODOS sus botones (en dos filas
+   si hace falta) y deja de ser fija, así la cinta de cifras ya no queda debajo de ella
+   ni sobra espacio en blanco arriba. */
+@media(max-width:900px){
+  .topbar{ position:sticky; top:0; height:auto; min-height:var(--top-h-total); flex-wrap:wrap; row-gap:6px;
+    padding:calc(6px + var(--safe-top)) 12px 8px; }
+  .topbar-div{ display:none; }
+  .topbar-actions{ flex:1 1 100%; max-width:none; overflow:visible; flex-wrap:wrap; justify-content:flex-start; gap:6px; }
+  .topbar-actions .logo-slot:not(.has-logo){ display:none; }
+  .shell{ padding-top:0; }
+  .cinta-demo{ left:12px; right:72px; transform:none; bottom:calc(16px + var(--safe-bottom)); font-size:9px; letter-spacing:.08em; padding:5px 10px; border-radius:8px; }
+  body:has(#cintaDemo:not(.hide)) .toasts{ bottom:calc(64px + var(--safe-bottom)); }
+}
+@media(max-width:600px){
+  .arko{ top:0; }
+}
+/* Entre tableta y escritorio angosto la marca no se encoge: así «Cliente abierto» no se le monta encima. */
+.topbar .brand{ flex:none; }
+@media(max-width:1180px) and (min-width:901px){
+  .topbar-actions .saved{ display:none; }
+  .topbar-actions .logo-slot:not(.has-logo){ display:none; }
+  .topbar{ gap:12px; }
+}

@@ -17,7 +17,7 @@ const App = (function(){
     if (r.enMemoria) UI.marcaGuardado('memoria');
     aplicarApariencia();
     $('#gAnio').textContent = new Date().getFullYear();
-    conectarIngreso(); conectarBarra(); conectarEscenario();
+    conectarIngreso(); conectarBarra(); conectarEscenario(); conectarPestanas();
     const u = (S.usuarios || []).find(x => x.usuario === 'admin');
     if (u && u.debeCambiar && S.usuarios.length === 1) $('#gHint').textContent = 'Primer ingreso: admin / arken';
     if (r.enMemoria) mostrarErrorIngreso('Este navegador no permite guardar datos (IndexedDB). Puede usar el programa, pero lo que haga se pierde al cerrar: descargue un respaldo antes de salir.', 'warn');
@@ -35,6 +35,29 @@ const App = (function(){
     } catch(e){ RegistroTecnico.anotar('pdf.js', e); }
   }
 
+  /* ── Una sola sesión abierta por navegador ──
+     Dos pestañas con el programa abierto guardarían cada una su copia en memoria y la
+     última escritura pisaría a la otra. Al ingresar en una pestaña, las demás cierran su
+     sesión. BroadcastChannel, y si el navegador no lo tiene, el evento «storage». */
+  const ID_PESTANA = Util.uid('tab');
+  let canal = null;
+  function avisarIngreso(){
+    const m = { tipo:'ingreso', tab:ID_PESTANA, t:Date.now() };
+    try { if (canal) canal.postMessage(m); } catch(e){}
+    try { localStorage.setItem('arken-bank-ingreso', JSON.stringify(m)); } catch(e){}
+  }
+  function alOtroIngreso(m){
+    if (!m || m.tipo !== 'ingreso' || m.tab === ID_PESTANA || !Sesion.usuario) return;
+    salir('Se ingresó a ARKEN BANK en otra pestaña o ventana de este navegador. Aquí se cerró la sesión para que los cambios no se pisen.');
+  }
+  function conectarPestanas(){
+    try { canal = new BroadcastChannel('arken-bank-sesion'); canal.onmessage = ev => alOtroIngreso(ev.data); } catch(e){ canal = null; }
+    window.addEventListener('storage', ev => {
+      if (canal || ev.key !== 'arken-bank-ingreso' || !ev.newValue) return;
+      try { alOtroIngreso(JSON.parse(ev.newValue)); } catch(e){}
+    });
+  }
+
   /* ── Ingreso ── */
   function mostrarErrorIngreso(msg, tipo){ $('#gateErr').innerHTML = msg ? '<div class="alert ' + (tipo || 'bad') + '">' + esc(msg) + '</div>' : ''; }
   function conectarIngreso(){
@@ -48,7 +71,10 @@ const App = (function(){
     if (b.disabled) return;
     b.disabled = true;
     try {
-      const u = await Usuarios.ingresar($('#gUser').value.trim(), $('#gPass').value);
+      let u;
+      /* Lo legible (usuarios, bancos, ajustes) se relee: otra pestaña pudo cambiarlo. */
+      try { if (!Sesion.usuario) await Almacen.recargarLegibles(); u = await Usuarios.ingresar($('#gUser').value.trim(), $('#gPass').value); }
+      catch(e){ mostrarErrorIngreso(e.message); $('#gPass').select(); return; }
       if (!u){ mostrarErrorIngreso('Usuario o contraseña incorrectos.'); $('#gPass').select(); return; }
       mostrarErrorIngreso('');
       if (u.debeCambiar) cambioObligatorio(u); else await entrar(u);
@@ -75,17 +101,22 @@ const App = (function(){
     ['#topbar', '#ledger', '#shell'].forEach(s => $(s).style.display = '');
     $('#gPass').value = '';
     Inactividad.iniciar();
+    avisarIngreso();
     await Auditoria.registrar('ingresar', 'sesión', u.usuario);
     let ultimo = null;
-    try { ultimo = localStorage.getItem('arken-bank-cliente'); } catch(e){}
+    try { ultimo = localStorage.getItem('arken-bank-cliente:' + u.usuario); } catch(e){}
     Sesion.clienteActivo = Modelo.cliente(ultimo) ? ultimo : null;
     Sesion.modulo = '00';
+    ArkoUI.alEntrar(u);
     render();
   }
   function salir(mensaje){
-    if (Sesion.usuario) Auditoria.registrar('salir', 'sesión', Sesion.usuario.usuario + (mensaje ? ' · ' + mensaje : ''));
+    /* La llave se suelta después de anotar la salida en la auditoría (que va cifrada). */
+    const anotado = Sesion.usuario && Almacen.abierto() ? Auditoria.registrar('salir', 'sesión', Sesion.usuario.usuario + (mensaje ? ' · ' + mensaje : '')).catch(e => RegistroTecnico.anotar('salir', e)) : Promise.resolve();
+    anotado.then(() => { if (!Sesion.usuario) Almacen.bloquear(); });
     Sesion.usuario = null; Sesion.pestanas = {}; Sesion.filtros = {}; Sesion.analisis = null; Sesion.simulador = null;
     Inactividad.detener();
+    ArkoUI.alSalir();
     $('#modales').innerHTML = '';
     ['#topbar', '#ledger', '#shell'].forEach(s => $(s).style.display = 'none');
     $('#cintaDemo').classList.add('hide');
@@ -105,7 +136,7 @@ const App = (function(){
     if (!f) return;
     Sesion.usuario = u;
     try { await Respaldo.restaurar(f, () => { mostrarErrorIngreso('Respaldo restaurado. Ingrese con un usuario del respaldo.', 'ok'); }); }
-    finally { Sesion.usuario = null; aplicarApariencia(); }
+    finally { Sesion.usuario = null; Almacen.bloquear(); aplicarApariencia(); }
   }
   function recargar(){ Modelo.abrir(null); aplicarApariencia(); salir('Respaldo restaurado. Ingrese de nuevo con un usuario del respaldo.'); }
 
@@ -116,7 +147,10 @@ const App = (function(){
     $('#btnConfig').onclick = () => ir('config');
     $('#btnAyuda').onclick = () => ir('16');
     $('#btnNuevoCliente').onclick = () => FichaCliente.nuevo().catch(e => UI.error(e, 'Nuevo cliente'));
-    $('#tbCliente').onclick = () => { if (Modelo.activo()) ir('02'); else ir('01'); };
+    const abrirFicha = () => { if (Modelo.activo()) ir('02'); else ir('01'); };
+    $('#tbCliente').onclick = abrirFicha;
+    /* La zona del cliente abierto se anuncia como botón: también responde a Enter y a la barra espaciadora. */
+    $('.topbar-proj').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); abrirFicha(); } });
   }
   function pintarBarra(){
     const c = Modelo.activo();
@@ -214,6 +248,7 @@ const App = (function(){
     alPintar = v.alPintar || null;
     if (alPintar) try { alPintar(); } catch(e){ RegistroTecnico.anotar('alPintar ' + Sesion.modulo, e); }
     $('#cintaDemo').classList.toggle('hide', !DemoApp.hayDemo());
+    ArkoUI.alPintar();
   }
   function ir(modulo){
     Sesion.modulo = modulo;

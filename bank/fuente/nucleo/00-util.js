@@ -1,9 +1,9 @@
 /* ══════════════════════════════════════════════════════════════════════════
    UTIL — convenciones de ARKEN (las mismas de ARKEN CONTROL y ARKEN ANALYTICA),
    que comparten el programa y las pruebas en Node. Nada aquí toca la pantalla.
-   Convención numérica: punto decimal y coma de miles (1,234,567.890);
-   precios de insumo con 3 decimales; totales en pesos enteros; «$» seguido de
-   un espacio no separable. Fechas dd/mm/aaaa y sellos dd/mm/aaaa hh:mm.
+   Convención numérica de Colombia, la que esperan el cliente y el banco:
+   punto de miles y coma decimal ($ 1.234.567 y 25,7 %); totales en pesos
+   enteros; «$» seguido de un espacio. Fechas dd/mm/aaaa y sellos dd/mm/aaaa hh:mm.
    ══════════════════════════════════════════════════════════════════════════ */
 const Util = (function(){
 
@@ -22,13 +22,19 @@ const Util = (function(){
   function redondear(n){ return redondearDec(n, 0); }
   function igualDinero(a, b){ return Math.abs(Number(a||0) - Number(b||0)) < TOL; }
 
-  const fmtEntero = new Intl.NumberFormat('en-US', { maximumFractionDigits:0 });
-  const fmt3 = new Intl.NumberFormat('en-US', { minimumFractionDigits:3, maximumFractionDigits:3 });
-  const fmtQ = new Intl.NumberFormat('en-US', { maximumFractionDigits:4 });
-  function money(n){ return '$ ' + fmtEntero.format(redondear(n)); }
-  function money3(n){ return '$ ' + fmt3.format(redondearDec(n, DEC_INSUMO)); }
-  function cant(n){ return fmtQ.format(redondearDec(n, 4)); }
-  function pct(n, d){ return (Number(n)||0).toFixed(d === undefined ? 1 : d) + ' %'; }
+  /* Se agrupa a mano (y no con Intl en es-CO) porque Intl no agrupa los números de
+     cuatro cifras en español («1234») y porque así sale igual en todos los navegadores. */
+  function agrupar(entero){ return String(entero).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+  function numero(n, d){
+    const x = Number(n); if (!isFinite(x)) return '—';
+    const t = Math.abs(x).toFixed(d || 0).split('.');
+    return (x < 0 && /[1-9]/.test(t.join('')) ? '-' : '') + agrupar(t[0]) + (t[1] ? ',' + t[1] : '');
+  }
+  function money(n){ return '$ ' + numero(redondear(n), 0); }
+  function money3(n){ return '$ ' + numero(redondearDec(n, DEC_INSUMO), 3); }
+  function cant(n){ const x = redondearDec(n, 4), dec = String(x).split('.')[1]; return numero(x, dec ? dec.length : 0); }
+  /** Porcentaje con coma decimal; «—» si no se puede calcular (por ejemplo, con ingreso cero). */
+  function pct(n, d){ const x = Number(n); return isFinite(x) ? numero(x, d === undefined ? 1 : d) + ' %' : '—'; }
 
   /** Lo que venga de un usuario, de un Excel o (en la Fase 2) de un sobre,
       se escapa antes de pintarse. Nunca se inserta HTML ajeno. */
@@ -113,7 +119,7 @@ const Util = (function(){
   /** Copia profunda de datos planos (lo que se guarda en IndexedDB). */
   function copia(o){ return o === undefined ? undefined : JSON.parse(JSON.stringify(o)); }
 
-  return { TOL, DEC_INSUMO, MESES, redondear, redondearDec, igualDinero, money, money3, cant, pct, esc,
+  return { TOL, DEC_INSUMO, MESES, redondear, redondearDec, igualDinero, numero, money, money3, cant, pct, esc,
     normaliza, uid, fechaDe, isoDe, hoyISO, fmtFecha, fmtFechaLarga, fmtSello, selloArchivo,
     razonSocialArchivo, codigoArchivo,
     enlaceSeguro, pesoLegible, copia };

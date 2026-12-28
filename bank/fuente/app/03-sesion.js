@@ -69,15 +69,41 @@ const Usuarios = (function(){
     await Almacen.poner('usuarios', { id:'us_admin', usuario:'admin', nombre:'Administrador', cargo:'', correo:'',
       roles:['administrador'], activo:true, debeCambiar:true, clave:h, creado:new Date().toISOString() });
   }
+  /* Intentos fallidos seguidos por usuario: tras 5, una espera que crece (30 s, 60 s, 120 s… hasta 15 min).
+     Viven en la memoria de la pestaña: frenan a quien prueba contraseñas a mano. */
+  const fallos = new Map();
+  function esperaRestante(usuario){
+    const f = fallos.get(Util.normaliza(usuario));
+    return f && f.hasta > Date.now() ? Math.ceil((f.hasta - Date.now()) / 1000) : 0;
+  }
+  function anotarFallo(usuario){
+    const k = Util.normaliza(usuario), f = fallos.get(k) || { n:0, hasta:0 };
+    f.n++;
+    if (f.n >= 5) f.hasta = Date.now() + Math.min(900, 30 * Math.pow(2, f.n - 5)) * 1000;
+    fallos.set(k, f);
+  }
+  /** Verifica la contraseña y abre con ella la llave de los datos. El primer usuario que
+      ingresa en un equipo sin llave la crea (y cifra lo que hubiera sin cifrar). */
   async function ingresar(usuario, clave){
-    const u = (S.usuarios||[]).find(x => Util.normaliza(x.usuario) === Util.normaliza(usuario));
-    if (!u || u.activo === false || !(await Cripto.verificarContrasena(clave, u.clave))) return null;
-    return u;
+    const espera = esperaRestante(usuario);
+    if (espera) throw new Error('Demasiados intentos fallidos. Espere ' + espera + ' segundos y vuelva a intentar.');
+    let u = (S.usuarios||[]).find(x => Util.normaliza(x.usuario) === Util.normaliza(usuario));
+    if (!u || u.activo === false || !(await Cripto.verificarContrasena(clave, u.clave))){ anotarFallo(usuario); return null; }
+    fallos.delete(Util.normaliza(usuario));
+    let llave;
+    if (u.llave) llave = await Cripto.abrirLlave(u.llave, clave);
+    else if (!(S.usuarios || []).some(x => x.llave) && !(await Almacen.hayCifrados())){
+      llave = await Cripto.nuevaLlave();
+      u = await Almacen.poner('usuarios', Object.assign({}, u, { llave:await Cripto.envolverLlave(llave, clave) }));
+    } else throw new Error('Su usuario todavía no tiene acceso a los datos cifrados de este equipo. Pida a un administrador que le restablezca la contraseña: al hacerlo queda habilitado.');
+    await Almacen.desbloquear(llave);
+    return S.usuarios.find(x => x.id === u.id) || u;
   }
   async function cambiarClave(u, nueva){
     if (String(nueva||'').length < 8) throw new Error('La contraseña debe tener al menos 8 caracteres.');
+    if (!Almacen.abierto()) throw new Error('Ingrese de nuevo para cambiar la contraseña.');
     const h = await Cripto.hashContrasena(nueva);
-    const r = Object.assign({}, u, { clave:h, debeCambiar:false });
+    const r = Object.assign({}, u, { clave:h, debeCambiar:false, llave:await Cripto.envolverLlave(Almacen.llaveActual(), nueva) });
     await Almacen.poner('usuarios', r);
     return S.usuarios.find(x => x.id === u.id);
   }
@@ -88,7 +114,12 @@ const Usuarios = (function(){
     if ((S.usuarios||[]).some(x => x.id !== u.id && Util.normaliza(x.usuario) === Util.normaliza(u.usuario)))
       throw new Error('Ya existe un usuario «' + u.usuario + '».');
     if (!u.roles.length) throw new Error('Asigne al menos un rol.');
-    if (claveInicial){ u.clave = await Cripto.hashContrasena(claveInicial); u.debeCambiar = true; }
+    if (claveInicial){
+      if (!Almacen.abierto()) throw new Error('Ingrese de nuevo para asignar contraseñas.');
+      u.clave = await Cripto.hashContrasena(claveInicial); u.debeCambiar = true;
+      /* La contraseña temporal también abre la llave de los datos: así el usuario queda habilitado. */
+      u.llave = await Cripto.envolverLlave(Almacen.llaveActual(), claveInicial);
+    }
     if (!u.clave) throw new Error('Escriba una contraseña inicial.');
     const quedanAdmins = (S.usuarios||[]).filter(x => x.id !== u.id && x.activo !== false && (x.roles||[]).indexOf('administrador') >= 0).length +
       (u.activo !== false && u.roles.indexOf('administrador') >= 0 ? 1 : 0);
@@ -97,7 +128,7 @@ const Usuarios = (function(){
     await Auditoria.registrar('guardar', 'usuario', u.usuario + ' · ' + u.roles.map(Roles.nombre).join(', '));
     return u;
   }
-  return { asegurarAdministrador, ingresar, cambiarClave, guardar };
+  return { asegurarAdministrador, ingresar, cambiarClave, guardar, esperaRestante };
 })();
 
 /* Bloqueo por inactividad, como ARKEN: pasado el tiempo configurado sin uso,

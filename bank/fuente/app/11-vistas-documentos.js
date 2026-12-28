@@ -3,7 +3,7 @@
    crédito. Cada fila muestra si falta, si está cargado, si ya se leyó y si
    venció. «Leer» saca el texto (pdf.js u OCR) y busca los datos; «Revisar»
    muestra cada dato con su página y su texto literal y deja pasarlos al perfil. */
-const ESTADO_DOC = { falta:['Falta', 'bad'], cargado:['Cargado · sin leer', 'warn'], leido:['Leído', 'ok'], vencido:['Vencido', 'bad'] };
+const ESTADO_DOC = { falta:['Falta', 'bad'], cargado:['Cargado · sin leer', 'warn'], leido:['Leído', 'ok'], sin_fecha:['Leído · sin fecha de expedición', 'warn'], vencido:['Vencido', 'bad'] };
 const ACEPTA_DOCS = '.pdf,.png,.jpg,.jpeg,.webp,.bmp,.txt';
 
 function filaArchivo(d){
