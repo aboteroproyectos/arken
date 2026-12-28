@@ -23,7 +23,10 @@ function cabecera(num, titulo, sub, acciones){
     (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div><div class="head-actions">' + (acciones || '') + '</div></div>';
 }
 function boton(accion, texto, clase, extra){
-  return '<button class="btn ' + (clase || '') + '" type="button" data-accion="' + accion + '"' + (extra || '') + '>' + esc(texto) + '</button>';
+  /* Un botón que solo muestra un símbolo (✕, ›) se anuncia con su título a los lectores de pantalla. */
+  const t = /title="([^"]*)"/.exec(extra || '');
+  const aria = t && !/[a-záéíóúñ]{3}/i.test(String(texto)) ? ' aria-label="' + t[1] + '"' : '';
+  return '<button class="btn ' + (clase || '') + '" type="button" data-accion="' + accion + '"' + aria + (extra || '') + '>' + esc(texto) + '</button>';
 }
 function etiquetaDemo(x){ return x && x.demo ? ' ' + UI.tag('DEMOSTRACIÓN', 'demo') : ''; }
 function sinCliente(num, titulo){

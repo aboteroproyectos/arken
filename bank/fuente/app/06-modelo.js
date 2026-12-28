@@ -17,7 +17,7 @@ const Modelo = (function(){
   function estado(id){ return ESTADOS_CLIENTE.find(e => e.id === id) || ESTADOS_CLIENTE[0]; }
   function abrir(id){
     Sesion.clienteActivo = id;
-    try { localStorage.setItem('arken-bank-cliente', id || ''); } catch(e){}
+    try { localStorage.setItem('arken-bank-cliente:' + (Sesion.usuario ? Sesion.usuario.usuario : ''), id || ''); } catch(e){}
   }
   async function guardarCliente(datos){
     Permisos.exigir(datos.id && cliente(datos.id) ? 'editarCliente' : 'crearCliente');

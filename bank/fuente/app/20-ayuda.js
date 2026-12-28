@@ -123,19 +123,19 @@ const GUIAS_MODULO = [
   { id:'adm', ic:'admin', lema:'Usuarios, auditoría y respaldos',
     para:'Crea usuarios con sus roles (administrador, director comercial, analista, asesor y consulta), muestra la auditoría de todo lo que se hace, descarga y restaura respaldos, guarda el registro técnico y carga o borra la demostración.',
     quien:'Administrador.',
-    pestanas:[['Usuarios y roles', 'Usuarios y la matriz de qué puede hacer cada rol.'], ['Auditoría', 'Cada acción con fecha, usuario y cliente; se exporta a Excel.'], ['Respaldos', 'Descargar y restaurar el .zip con todos los datos y archivos.'], ['Registro técnico', 'Errores de la sesión, para soporte.'], ['Demostración', 'Cargar y borrar los clientes ficticios.']],
+    pestanas:[['Usuarios y roles', 'Usuarios y la matriz de qué puede hacer cada rol.'], ['Conceptos emitidos', 'Todos los conceptos, con su PDF, incluso los de clientes eliminados.'], ['Auditoría', 'Cada acción con fecha, usuario y cliente; se exporta a Excel.'], ['Respaldos', 'Descargar y restaurar el .zip con todos los datos y archivos.'], ['Registro técnico', 'Errores de la sesión, para soporte.'], ['Demostración', 'Cargar y borrar los clientes ficticios.']],
     tareas:[
       { t:'Crear un usuario', pasos:['Pulse «+ Usuario».', 'Escriba usuario, nombre y cargo, y marque sus roles.', 'Escriba una contraseña inicial de 8 caracteres o más: la cambiará al ingresar.'] },
       { t:'Descargar un respaldo', pasos:['Entre a «Respaldos».', 'Pulse «Descargar respaldo completo».', 'Guarde el .zip fuera del equipo.'], res:'Un respaldo con clientes, documentos, conceptos, bancos, usuarios y auditoría, verificado con huellas SHA-256.' }],
-    consejos:['Descargue un respaldo cada semana: los datos viven en este navegador.'], cuidado:['Restaurar reemplaza todos los datos del equipo; el programa pide escribir REEMPLAZAR.'] },
+    consejos:['Descargue un respaldo cada semana: los datos viven en este navegador.', 'Los conceptos emitidos quedan en «Conceptos emitidos» aunque se elimine el cliente.'], cuidado:['Restaurar reemplaza todos los datos del equipo; el programa pide escribir REEMPLAZAR y, si el respaldo está cifrado, la contraseña de un administrador del respaldo.', 'No se restaura un respaldo sin administrador activo.'] },
 
   { id:'cfg', ic:'config', lema:'Empresa, apariencia y parámetros normativos',
     para:'Guarda los datos y el logo de la empresa (salen en los PDF), la apariencia de la familia ARKEN 360 (tema claro u oscuro, densidad, colores y fuente), los parámetros normativos (SMMLV, topes VIS y VIP, límites de la Ley 546, plazos de vivienda, tolerancias) y el tiempo de cierre de sesión por inactividad.',
     quien:'Administrador y director.',
     pestanas:[['Empresa', 'Razón social, NIT, contacto y logo.'], ['Apariencia', 'Tema, densidad, colores, fuente y escala del logo.'], ['Parámetros', 'SMMLV y topes normativos.'], ['Programa', 'Minutos de inactividad.']],
     tareas:[
-      { t:'Actualizar el SMMLV del año', pasos:['Entre a «Parámetros».', 'Escriba el salario mínimo y el año.', 'Pulse «Guardar».'], res:'El tope VIS (150 SMMLV) y el ingreso mínimo de cada banco se recalculan.' }],
-    consejos:['Actualice el SMMLV cada enero.'], cuidado:[] }
+      { t:'Actualizar el SMMLV del año', pasos:['Entre a «Parámetros».', 'Escriba el salario mínimo y el año.', 'Pulse «Guardar».'], res:'El tope VIS (135 SMMLV en general y 150 en las ciudades con tope especial) y el ingreso mínimo de cada banco se recalculan.' }],
+    consejos:['Actualice el SMMLV cada enero. Si el año del SMMLV ya pasó, el Tablero y Parámetros lo avisan y ofrecen el valor del año nuevo con un botón.'], cuidado:['Los conceptos ya emitidos guardan los parámetros de su día: no cambian al actualizar el SMMLV.'] }
 ];
 
 /* ═══════════════════ Rutas de trabajo ═══════════════════ */
@@ -185,6 +185,8 @@ const AYUDA_CONTENIDO = {
     { q:'Cargué un documento en la fila equivocada, ¿qué hago?', a:'<p>El lector avisa cuando el contenido parece otro documento. Pulse «Fecha» en el archivo y cambie el tipo.</p>' }
   ],
   viabilidad:[
+    { q:'¿Qué ingreso usa el análisis?', a:'<p>El declarado en el perfil, salvo que los documentos leídos prueben menos: entonces usa el <b>ingreso soportado</b> (el menor entre el certificado laboral, los desprendibles y la renta dividida en doce) y lo advierte. De los ingresos variables cuenta el porcentaje de Configuración › Parámetros (70 % de partida). Las deudas del codeudor se suman a las del titular.</p>' },
+    { q:'¿Cómo trata el leasing habitacional la opción de compra?', a:'<p>La opción de compra (10 % del valor de partida) queda como saldo al final: la cuota mensual es menor que la de un hipotecario por el mismo monto, y el concepto muestra cuánto habrá que pagar al final.</p>' },
     { q:'¿Cómo decide el programa el dictamen?', a:'<p>Evalúa cada condición del banco con los datos del cliente. Si una condición determinante no se cumple (edad, reportes negativos, gravámenes graves, licencia…), el dictamen es <b>No viable</b>. Si lo que no se cumple se arregla con menos monto, es <b>Viable con monto ajustado</b>, con el monto máximo. Si hay observaciones o datos por confirmar, <b>Viable con condiciones</b>. Si todo se cumple, <b>Viable</b>.</p>' },
     { q:'¿Cómo calcula el monto aprobable de una persona natural?', a:'<p>Toma el menor de dos montos: el que permite la capacidad de pago (la cuota disponible es la menor entre el tope de cuota/ingreso y el endeudamiento total menos las cuotas actuales) y el que permite la garantía (porcentaje de financiación del banco y de la Ley 546 sobre el valor del inmueble). El plazo se limita por la edad máxima al terminar.</p>' },
     { q:'¿Y en el crédito constructor?', a:'<p>Mide preventas frente al punto de equilibrio, financiación del costo del proyecto, aporte propio, margen, cobertura de las ventas sobre el crédito, licencia, fiducia, experiencia y los indicadores de la empresa (razón corriente, endeudamiento, años de constitución).</p>' },
@@ -197,10 +199,16 @@ const AYUDA_CONTENIDO = {
   ],
   normas:[
     { q:'¿Qué exige la Ley 546 de 1999 para vivienda?', a:'<p>Plazo entre 5 y 30 años; la primera cuota no puede superar el 30 % de los ingresos familiares; la financiación llega hasta el 80 % del valor del inmueble en vivienda de interés social y hasta el 70 % en las demás. Los bancos pueden exigir más.</p>' },
-    { q:'¿Qué es VIS y cuál es su tope?', a:'<p>Vivienda de interés social: la que no supera 150 salarios mínimos mensuales (90 en la VIP). El tope se recalcula con el SMMLV de Configuración › Parámetros.</p>' },
+    { q:'¿Qué es VIS y cuál es su tope?', a:'<p>Vivienda de interés social: la que no supera 135 salarios mínimos mensuales, o 150 en Bogotá, Medellín, Cali, Barranquilla, Cartagena, Bucaramanga, Cúcuta y sus áreas (90 en la VIP). El programa usa la ciudad del inmueble del perfil (o la casilla «Tope VIS especial») y el SMMLV de Configuración › Parámetros (2026: $ 1.750.905, Decreto 1469 de 2025).</p>' },
     { q:'¿En qué se diferencian hipotecario y leasing habitacional?', a:'<p>En el hipotecario el cliente es dueño desde la escritura y el banco tiene la hipoteca. En el leasing el banco compra el inmueble, se lo entrega en arriendo financiero y el cliente queda como dueño al ejercer la opción de compra.</p>' }
   ],
   roles:[
+    { q:'¿Los datos de los clientes están protegidos en el equipo?', a:'<p>Sí. Clientes, documentos, conceptos, auditoría y archivos se guardan <b>cifrados</b> (AES-GCM de 256 bits). La llave se abre con la contraseña de cada usuario al ingresar y se suelta al salir. Los respaldos también van cifrados.</p>' },
+    { q:'Un usuario dice que «no tiene acceso a los datos cifrados»', a:'<p>Pasa con los usuarios creados antes de que el programa cifrara los datos. Un administrador entra a Administración › Usuarios y pulse «Restablecer contraseña»: con la contraseña temporal el usuario queda habilitado.</p>' },
+    { q:'Olvidé la contraseña', a:'<p>Pida a un administrador que se la restablezca. Si nadie con rol de administrador recuerda la suya, los datos cifrados no se pueden abrir: por eso conviene tener dos administradores.</p>' },
+    { q:'¿Por qué se cerró la sesión en otra pestaña?', a:'<p>Solo puede haber una sesión abierta por navegador: al ingresar en una pestaña, las demás se cierran para que los cambios de una no pisen los de la otra.</p>' },
+    { q:'Me dice «Demasiados intentos fallidos»', a:'<p>Después de 5 contraseñas equivocadas seguidas el ingreso espera 30 segundos, y la espera crece con cada nuevo error (hasta 15 minutos). Cierre y vuelva a abrir el programa si necesita reintentar ya.</p>' },
+    { q:'¿Funciona en Firefox abriendo el archivo con doble clic?', a:'<p>Sí, pero Firefox guarda los datos de cada archivo abierto desde el disco por separado y, según su configuración, puede borrarlos al cerrarse. Use siempre el mismo archivo en la misma carpeta, descargue respaldos y, si puede, prefiera Chrome o Edge.</p>' },
     { q:'¿Qué puede hacer cada rol?', a:'<p>La matriz completa está en <b>Administración › Usuarios y roles</b>. En resumen: el asesor crea clientes y carga documentos; el analista además lee, analiza y emite conceptos; el director también mantiene bancos y parámetros; el administrador maneja usuarios y respaldos; consulta solo ve y exporta.</p>' },
     { q:'¿Cómo llevo los datos a otro equipo?', a:'<p>Descargue un respaldo en Administración › Respaldos y restáurelo en el otro equipo. El respaldo trae los archivos de los documentos y un manifiesto con sus huellas SHA-256.</p>' },
     { q:'¿Se puede borrar la auditoría?', a:'<p>No. La auditoría solo agrega registros.</p>' }
@@ -228,7 +236,8 @@ const AYUDA_CONTENIDO = {
     { q:'SMMLV', a:'Salario mínimo mensual legal vigente.' },
     { q:'Subrogación', a:'Cuando el comprador de una unidad toma su parte del crédito constructor como su crédito de vivienda.' },
     { q:'Tasa E.A.', a:'Tasa efectiva anual. La mensual equivalente es (1 + E.A.)^(1/12) − 1.' },
-    { q:'VIS / VIP', a:'Vivienda de interés social (hasta 150 SMMLV) y prioritaria (hasta 90 SMMLV).' }
+    { q:'VIS / VIP', a:'Vivienda de interés social (hasta 135 SMMLV, o 150 en las ciudades con tope especial) y prioritaria (hasta 90 SMMLV).' },
+    { q:'Ingreso soportado', a:'El ingreso que prueban los documentos leídos (certificado laboral, desprendibles, renta). Si es menor que el declarado, el análisis usa el soportado.' }
   ]
 };
 

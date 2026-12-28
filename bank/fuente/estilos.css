@@ -168,11 +168,11 @@ iframe.visor-pdf{ width:100%; height:72vh; border:0; border-radius:var(--r); bac
   input,select,textarea{ font-size:16px; }
   .btn{ min-height:40px; }
   .btn.xs,.btn.sm{ min-height:34px; }
-  .topbar-actions .btn.tb:not(#btnSalir):not(#btnAyuda){ display:none; }
   .modal{ max-width:100% !important; }
 }
 @media(max-width:520px){
-  .topbar-actions .logo-slot,.topbar-actions .saved,#btnNuevoCliente{ display:none; }
+  .topbar-actions .saved{ display:none; }
+  .topbar-actions .btn{ flex:1 1 auto; }
   .topbar-proj .val{ font-size:12px; }
   .cover-hero h2{ font-size:22px; }
   .stage{ padding:16px 16px 90px; }
@@ -182,6 +182,9 @@ iframe.visor-pdf{ width:100%; height:72vh; border:0; border-radius:var(--r); bac
 @media (max-width: 520px){ .head-actions .btn, .card-head .btn{ white-space:normal; } }
 
 /* Tablero: las etiquetas de dictamen y estado se leen completas. */
+/* .bars también es la gráfica de columnas de ARKEN CONTROL (en fila y de 130 px de alto):
+   aquí se vuelve a la lista de barras horizontales que llena la tarjeta. */
+.bars:has(> .bar-row){ flex-direction:column; align-items:stretch; height:auto; padding-top:0; gap:9px; }
 .bars .bar-row{ grid-template-columns:minmax(185px,auto) minmax(0,3fr) auto; }
 .bars .bar-row .nm{ text-align:left; overflow:visible; }
 
@@ -249,3 +252,33 @@ p.arko-q{ border:0; background:none; padding:0; font-weight:600; }
   body.arko-abierto .toasts{ right:10px; top:calc(var(--top-h-total) + 8px); bottom:auto; }
 }
 @media print{ .arko,.arko-fab{ display:none !important; } }
+
+/* Revisión 2026-12: en una cuadrícula las tarjetas ya están separadas por el hueco de la
+   cuadrícula; el margen de «tarjeta tras tarjeta» las descuadraba. */
+.grid > .card + .card{ margin-top:0; }
+/* La cinta de demostración no tapa lo último de la página. */
+body:has(#cintaDemo:not(.hide)) .stage{ padding-bottom:72px; }
+
+/* Celular y tableta angosta: la barra superior muestra TODOS sus botones (en dos filas
+   si hace falta) y deja de ser fija, así la cinta de cifras ya no queda debajo de ella
+   ni sobra espacio en blanco arriba. */
+@media(max-width:900px){
+  .topbar{ position:sticky; top:0; height:auto; min-height:var(--top-h-total); flex-wrap:wrap; row-gap:6px;
+    padding:calc(6px + var(--safe-top)) 12px 8px; }
+  .topbar-div{ display:none; }
+  .topbar-actions{ flex:1 1 100%; max-width:none; overflow:visible; flex-wrap:wrap; justify-content:flex-start; gap:6px; }
+  .topbar-actions .logo-slot:not(.has-logo){ display:none; }
+  .shell{ padding-top:0; }
+  .cinta-demo{ left:12px; right:72px; transform:none; bottom:calc(16px + var(--safe-bottom)); font-size:9px; letter-spacing:.08em; padding:5px 10px; border-radius:8px; }
+  body:has(#cintaDemo:not(.hide)) .toasts{ bottom:calc(64px + var(--safe-bottom)); }
+}
+@media(max-width:600px){
+  .arko{ top:0; }
+}
+/* Entre tableta y escritorio angosto la marca no se encoge: así «Cliente abierto» no se le monta encima. */
+.topbar .brand{ flex:none; }
+@media(max-width:1180px) and (min-width:901px){
+  .topbar-actions .saved{ display:none; }
+  .topbar-actions .logo-slot:not(.has-logo){ display:none; }
+  .topbar{ gap:12px; }
+}

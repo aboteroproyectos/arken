@@ -1362,11 +1362,11 @@ iframe.visor-pdf{ width:100%; height:72vh; border:0; border-radius:var(--r); bac
   input,select,textarea{ font-size:16px; }
   .btn{ min-height:40px; }
   .btn.xs,.btn.sm{ min-height:34px; }
-  .topbar-actions .btn.tb:not(#btnSalir):not(#btnAyuda){ display:none; }
   .modal{ max-width:100% !important; }
 }
 @media(max-width:520px){
-  .topbar-actions .logo-slot,.topbar-actions .saved,#btnNuevoCliente{ display:none; }
+  .topbar-actions .saved{ display:none; }
+  .topbar-actions .btn{ flex:1 1 auto; }
   .topbar-proj .val{ font-size:12px; }
   .cover-hero h2{ font-size:22px; }
   .stage{ padding:16px 16px 90px; }
@@ -1376,6 +1376,9 @@ iframe.visor-pdf{ width:100%; height:72vh; border:0; border-radius:var(--r); bac
 @media (max-width: 520px){ .head-actions .btn, .card-head .btn{ white-space:normal; } }
 
 /* Tablero: las etiquetas de dictamen y estado se leen completas. */
+/* .bars también es la gráfica de columnas de ARKEN CONTROL (en fila y de 130 px de alto):
+   aquí se vuelve a la lista de barras horizontales que llena la tarjeta. */
+.bars:has(> .bar-row){ flex-direction:column; align-items:stretch; height:auto; padding-top:0; gap:9px; }
 .bars .bar-row{ grid-template-columns:minmax(185px,auto) minmax(0,3fr) auto; }
 .bars .bar-row .nm{ text-align:left; overflow:visible; }
 
@@ -1443,6 +1446,36 @@ p.arko-q{ border:0; background:none; padding:0; font-weight:600; }
   body.arko-abierto .toasts{ right:10px; top:calc(var(--top-h-total) + 8px); bottom:auto; }
 }
 @media print{ .arko,.arko-fab{ display:none !important; } }
+
+/* Revisión 2026-12: en una cuadrícula las tarjetas ya están separadas por el hueco de la
+   cuadrícula; el margen de «tarjeta tras tarjeta» las descuadraba. */
+.grid > .card + .card{ margin-top:0; }
+/* La cinta de demostración no tapa lo último de la página. */
+body:has(#cintaDemo:not(.hide)) .stage{ padding-bottom:72px; }
+
+/* Celular y tableta angosta: la barra superior muestra TODOS sus botones (en dos filas
+   si hace falta) y deja de ser fija, así la cinta de cifras ya no queda debajo de ella
+   ni sobra espacio en blanco arriba. */
+@media(max-width:900px){
+  .topbar{ position:sticky; top:0; height:auto; min-height:var(--top-h-total); flex-wrap:wrap; row-gap:6px;
+    padding:calc(6px + var(--safe-top)) 12px 8px; }
+  .topbar-div{ display:none; }
+  .topbar-actions{ flex:1 1 100%; max-width:none; overflow:visible; flex-wrap:wrap; justify-content:flex-start; gap:6px; }
+  .topbar-actions .logo-slot:not(.has-logo){ display:none; }
+  .shell{ padding-top:0; }
+  .cinta-demo{ left:12px; right:72px; transform:none; bottom:calc(16px + var(--safe-bottom)); font-size:9px; letter-spacing:.08em; padding:5px 10px; border-radius:8px; }
+  body:has(#cintaDemo:not(.hide)) .toasts{ bottom:calc(64px + var(--safe-bottom)); }
+}
+@media(max-width:600px){
+  .arko{ top:0; }
+}
+/* Entre tableta y escritorio angosto la marca no se encoge: así «Cliente abierto» no se le monta encima. */
+.topbar .brand{ flex:none; }
+@media(max-width:1180px) and (min-width:901px){
+  .topbar-actions .saved{ display:none; }
+  .topbar-actions .logo-slot:not(.has-logo){ display:none; }
+  .topbar{ gap:12px; }
+}
 
 </style>
 </head>
@@ -1513,7 +1546,7 @@ p.arko-q{ border:0; background:none; padding:0; font-weight:600; }
 
 <div id="cintaDemo" class="cinta-demo hide" role="status">DEMOSTRACIÓN · Datos ficticios · Se borran en Administración › Demostración</div>
 <div id="modales"></div>
-<div class="toasts" id="toasts" aria-live="polite"></div>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 
 <!-- Este programa nunca guarda datos dentro de sí mismo: los datos viven en
      IndexedDB y en los respaldos .zip. El bloque queda en null para que
@@ -2117,6 +2150,7 @@ const Util = (function(){
    · Contraseñas de usuario: PBKDF2-SHA-256.
    · Huellas SHA-256 en hexadecimal: cada documento cargado se guarda por su
      huella, así un mismo archivo nunca se guarda dos veces.
+   · Datos de los clientes cifrados con AES-GCM; la llave va envuelta por usuario.
    ══════════════════════════════════════════════════════════════════════════ */
 const Cripto = (function(){
   const ITER_CONTRASENA = 310000;
@@ -2156,8 +2190,42 @@ const Cripto = (function(){
     return d === 0;
   }
 
-  /* ── Llave derivada de la frase del proceso ── */
-  return { sha256, hashContrasena, verificarContrasena, aB64, deB64 };
+  /* ── Cifrado de los datos (AES-GCM de 256 bits) ──
+     Una sola llave de datos por equipo. Nunca se guarda tal cual: cada usuario
+     guarda su copia «envuelta» con una llave derivada de su contraseña (PBKDF2
+     con una sal distinta de la del hash). Sin una contraseña válida, lo guardado
+     en el navegador es ilegible. */
+  async function nuevaLlave(){ return crypto.subtle.generateKey({ name:'AES-GCM', length:256 }, true, ['encrypt', 'decrypt']); }
+  async function llaveDeClave(clave, sal, iter){
+    const base = await crypto.subtle.importKey('raw', enc.encode(String(clave)), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name:'PBKDF2', hash:'SHA-256', salt:sal, iterations:iter }, base, { name:'AES-GCM', length:256 }, false, ['encrypt', 'decrypt']);
+  }
+  async function envolverLlave(llave, clave){
+    const sal = azar(16), iv = azar(12);
+    const kek = await llaveDeClave(clave, sal, ITER_CONTRASENA);
+    const cruda = await crypto.subtle.exportKey('raw', llave);
+    const d = await crypto.subtle.encrypt({ name:'AES-GCM', iv }, kek, cruda);
+    return { d:aB64(d), iv:aB64(iv), sal:aB64(sal), iter:ITER_CONTRASENA };
+  }
+  async function abrirLlave(envuelta, clave){
+    const kek = await llaveDeClave(clave, deB64(envuelta.sal), envuelta.iter || ITER_CONTRASENA);
+    let cruda;
+    try { cruda = await crypto.subtle.decrypt({ name:'AES-GCM', iv:deB64(envuelta.iv) }, kek, deB64(envuelta.d)); }
+    catch(e){ throw new Error('La contraseña no abre la llave de los datos de este usuario.'); }
+    return crypto.subtle.importKey('raw', cruda, { name:'AES-GCM' }, true, ['encrypt', 'decrypt']);
+  }
+  async function cifrar(llave, bytes){
+    const iv = azar(12);
+    return { iv:aB64(iv), datos:await crypto.subtle.encrypt({ name:'AES-GCM', iv }, llave, bytes) };
+  }
+  async function descifrar(llave, ivB64, datos){
+    try { return await crypto.subtle.decrypt({ name:'AES-GCM', iv:deB64(ivB64) }, llave, datos); }
+    catch(e){ throw new Error('Un dato cifrado no se pudo abrir: la llave no corresponde o el dato está alterado.'); }
+  }
+  async function cifrarJSON(llave, obj){ const r = await cifrar(llave, enc.encode(JSON.stringify(obj))); return { iv:r.iv, d:aB64(r.datos) }; }
+  async function descifrarJSON(llave, c){ return JSON.parse(dec.decode(await descifrar(llave, c.iv, deB64(c.d)))); }
+
+  return { sha256, hashContrasena, verificarContrasena, aB64, deB64, nuevaLlave, envolverLlave, abrirLlave, cifrar, descifrar, cifrarJSON, descifrarJSON };
 })();
 
 /* ─── fuente/nucleo/10-catalogo.js ─── */
@@ -4652,6 +4720,8 @@ window.addEventListener('unhandledrejection', e => RegistroTecnico.anotar('prome
    actualiza S, escribe en IndexedDB y avisa a la interfaz.
    Los archivos (PDF e imágenes de los documentos de crédito) van como Blob en un almacén aparte,
    indexados por su huella SHA-256: un mismo archivo no se guarda dos veces.
+   Clientes, documentos, conceptos, auditoría y archivos se guardan cifrados
+   (AES-GCM) y solo se abren después de ingresar con una contraseña válida.
    ══════════════════════════════════════════════════════════════════════════ */
 const S = { empresa:{}, config:{}, parametros:{}, cargado:false };
 
@@ -4675,7 +4745,12 @@ const Almacen = (function(){
     }
   };
 
-  let db = null, enMemoria = false;
+  /* Lo que identifica o describe a los clientes va cifrado en el disco (AES-GCM).
+     Usuarios, bancos y ajustes quedan legibles: se necesitan antes de ingresar. */
+  const CIFRADOS = ['clientes', 'documentos', 'conceptos', 'auditoria'];
+  const esCifrado = n => CIFRADOS.indexOf(n) >= 0;
+
+  let db = null, enMemoria = false, llave = null;
   const memoria = new Map();
   let alGuardar = () => {};
 
@@ -4695,6 +4770,29 @@ const Almacen = (function(){
   function tx(nombre, modo){ return db.transaction(nombre, modo || 'readonly').objectStore(nombre); }
   function prom(req){ return new Promise((res, rej) => { req.onsuccess = () => res(req.result); req.onerror = () => rej(req.error); }); }
 
+  /* ── Capa cruda: lo que está escrito en el disco, tal cual (cifrado o no). ── */
+  const clave = n => n === 'archivos' ? 'sha256' : 'id';
+  async function crudos(nombre){
+    if (enMemoria) return Array.from(memoria.get(nombre).values());
+    return prom(tx(nombre).getAll());
+  }
+  async function ponerCrudo(nombre, reg){
+    if (enMemoria) memoria.get(nombre).set(reg[clave(nombre)], reg);
+    else await prom(tx(nombre, 'readwrite').put(reg));
+  }
+  async function crudo(nombre, id){
+    if (enMemoria) return memoria.get(nombre).get(id) || null;
+    return (await prom(tx(nombre).get(id))) || null;
+  }
+
+  /* ── Cifrado de registros y archivos ── */
+  async function cifrarRegistro(reg){ return { id:reg.id, _cif:await Cripto.cifrarJSON(llave, reg) }; }
+  async function abrirRegistro(reg){ return reg && reg._cif ? Cripto.descifrarJSON(llave, reg._cif) : reg; }
+  async function cifrarArchivo(sha256, blob){
+    const c = await Cripto.cifrar(llave, await blob.arrayBuffer());
+    return { sha256, iv:c.iv, datos:c.datos, peso:blob.size, tipo:blob.type || '' };
+  }
+
   async function abrir(){
     try { db = await abrirDB(); }
     catch(e){
@@ -4702,31 +4800,58 @@ const Almacen = (function(){
       enMemoria = true;
       ALMACENES.concat(['archivos']).forEach(n => memoria.set(n, new Map()));
     }
-    for (const n of ALMACENES) S[n] = await todos(n);
+    /* Pedir que el navegador no borre los datos cuando le falte espacio. */
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch(e){}
+    await cargarLegibles();
+    S.cargado = true;
+    return { enMemoria };
+  }
+  async function cargarLegibles(){
+    for (const n of ALMACENES) S[n] = esCifrado(n) ? [] : await crudos(n);
     const unicos = S.unicos || [];
     S.empresa = (unicos.find(x => x.id === 'empresa') || {}).datos || {};
     S.config = (unicos.find(x => x.id === 'config') || {}).datos || {};
     S.parametros = Bancos.migrarParametros((unicos.find(x => x.id === 'parametros') || {}).datos);
-    S.cargado = true;
-    return { enMemoria };
   }
-  async function todos(nombre){
-    if (enMemoria) return Array.from(memoria.get(nombre).values()).map(Util.copia);
-    return prom(tx(nombre).getAll());
+  /** Con la llave del usuario que ingresó, abre los datos cifrados y los pasa a la caché.
+      Lo que todavía esté sin cifrar (datos de una versión anterior o de un respaldo
+      viejo) se cifra en ese momento. */
+  async function desbloquear(llaveDatos){
+    llave = llaveDatos;
+    for (const n of CIFRADOS){
+      const lista = [];
+      for (const reg of await crudos(n)){
+        if (reg._cif) lista.push(await abrirRegistro(reg));
+        else { lista.push(reg); await ponerCrudo(n, await cifrarRegistro(reg)); }
+      }
+      S[n] = lista;
+    }
+    for (const r of await crudos('archivos')){
+      if (r.blob && !r.iv) await ponerCrudo('archivos', await cifrarArchivo(r.sha256, r.blob));
+    }
   }
+  /** Al salir: se suelta la llave y se vacía de la memoria todo lo cifrado. */
+  function bloquear(){ llave = null; CIFRADOS.forEach(n => { S[n] = []; }); }
+  function abierto(){ return !!llave; }
+  function llaveActual(){ return llave; }
+  /** ¿Ya hay datos de clientes en este equipo? (sirve para no crear una llave nueva encima de datos cifrados). */
+  async function hayCifrados(){ for (const n of CIFRADOS) if ((await crudos(n)).some(r => r._cif)) return true; return false; }
+
+  async function todos(nombre){ return esCifrado(nombre) ? (S[nombre] || []).map(Util.copia) : crudos(nombre); }
   function enCache(nombre, reg){
     const lista = S[nombre];
     const i = lista.findIndex(x => x.id === reg.id);
     if (i >= 0) lista[i] = reg; else lista.push(reg);
   }
+  function exigirLlave(nombre){ if (esCifrado(nombre) && !llave) throw new Error('La sesión está cerrada: ingrese de nuevo para guardar.'); }
   /** Escribe un registro (copia profunda: lo guardado no se altera por
       referencia desde la pantalla) y actualiza la caché. */
   async function poner(nombre, reg){
     if (!reg || !reg.id) throw new Error('Registro sin id en ' + nombre);
+    exigirLlave(nombre);
     const copia = Util.copia(reg);
     enCache(nombre, copia);
-    if (enMemoria) memoria.get(nombre).set(copia.id, Util.copia(copia));
-    else await prom(tx(nombre, 'readwrite').put(copia));
+    await ponerCrudo(nombre, esCifrado(nombre) ? await cifrarRegistro(copia) : Util.copia(copia));
     alGuardar();
     return copia;
   }
@@ -4742,14 +4867,15 @@ const Almacen = (function(){
 
   /* ── Archivos ── */
   async function ponerArchivo(sha256, blob){
-    const reg = { sha256, blob, peso:blob.size, tipo:blob.type || '' };
-    if (enMemoria) memoria.get('archivos').set(sha256, reg);
-    else await prom(tx('archivos', 'readwrite').put(reg));
+    if (!llave) throw new Error('La sesión está cerrada: ingrese de nuevo para guardar.');
+    await ponerCrudo('archivos', await cifrarArchivo(sha256, blob));
   }
   async function leerArchivo(sha256){
-    if (enMemoria){ const r = memoria.get('archivos').get(sha256); return r ? r.blob : null; }
-    const r = await prom(tx('archivos').get(sha256));
-    return r ? r.blob : null;
+    const r = await crudo('archivos', sha256);
+    if (!r) return null;
+    if (r.blob && !r.iv) return r.blob;
+    if (!llave) throw new Error('La sesión está cerrada.');
+    return new Blob([await Cripto.descifrar(llave, r.iv, r.datos)], { type:r.tipo || '' });
   }
   async function hayArchivo(sha256){
     if (enMemoria) return memoria.get('archivos').has(sha256);
@@ -4765,36 +4891,34 @@ const Almacen = (function(){
   }
 
   /** Reemplaza TODO el contenido (restaurar respaldo). Solo se llama después
-      de que el usuario confirmó, con la vista previa a la vista.
+      de que el usuario confirmó, con la vista previa a la vista. Recibe los
+      registros tal como van al disco (cifrados con la llave del respaldo, o
+      legibles si el respaldo es de la versión 1).
       Va en UNA sola transacción sobre todos los almacenes y los archivos: si algo
       falla a mitad (disco lleno, pestaña cerrada), IndexedDB deshace todo y los
-      datos de antes quedan intactos. Los Blob se leen antes de abrir la transacción
-      porque una transacción de IndexedDB se cierra sola si espera otra promesa. */
+      datos de antes quedan intactos. Los archivos se preparan antes de abrir la
+      transacción porque una transacción de IndexedDB se cierra sola si espera otra promesa. */
   async function reemplazarTodo(datos, archivos){
     const todosLos = ALMACENES.concat(['archivos']);
-    const regArchivos = archivos.map(a => ({ sha256:a.sha256, blob:a.blob, peso:a.blob.size, tipo:a.blob.type || '' }));
     if (enMemoria){
       ALMACENES.forEach(n => { memoria.get(n).clear(); (datos[n] || []).forEach(reg => memoria.get(n).set(reg.id, Util.copia(reg))); });
-      memoria.get('archivos').clear(); regArchivos.forEach(r => memoria.get('archivos').set(r.sha256, r));
+      memoria.get('archivos').clear(); archivos.forEach(r => memoria.get('archivos').set(r.sha256, r));
     } else {
       await new Promise((res, rej) => {
         const t = db.transaction(todosLos, 'readwrite');
         t.oncomplete = () => res(); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error('La restauración se canceló; los datos de antes siguen intactos.'));
         ALMACENES.forEach(n => { const st = t.objectStore(n); st.clear(); (datos[n] || []).forEach(reg => st.put(reg)); });
-        const sa = t.objectStore('archivos'); sa.clear(); regArchivos.forEach(r => sa.put(r));
+        const sa = t.objectStore('archivos'); sa.clear(); archivos.forEach(r => sa.put(r));
       });
     }
-    await abrirDeNuevo();
-  }
-  async function abrirDeNuevo(){
-    for (const n of ALMACENES) S[n] = await todos(n);
-    S.empresa = ((S.unicos||[]).find(x => x.id === 'empresa') || {}).datos || {};
-    S.config = ((S.unicos||[]).find(x => x.id === 'config') || {}).datos || {};
-    S.parametros = Bancos.migrarParametros(((S.unicos||[]).find(x => x.id === 'parametros') || {}).datos);
+    /* La llave de la sesión ya no corresponde a lo restaurado: se suelta y hay que ingresar de nuevo. */
+    bloquear();
+    await cargarLegibles();
   }
 
-  return { ALMACENES, VERSION, abrir, todos, poner, borrar, guardarEmpresa, guardarConfig, guardarParametros, ponerArchivo, leerArchivo, hayArchivo,
-    borrarArchivo, listaArchivos, reemplazarTodo, enMemoria:() => enMemoria, alGuardar:(fn) => { alGuardar = fn; } };
+  return { ALMACENES, CIFRADOS, VERSION, abrir, todos, crudos, crudo, poner, borrar, guardarEmpresa, guardarConfig, guardarParametros, ponerArchivo, leerArchivo, hayArchivo,
+    borrarArchivo, listaArchivos, reemplazarTodo, desbloquear, recargarLegibles:cargarLegibles, bloquear, abierto, llaveActual, hayCifrados,
+    enMemoria:() => enMemoria, alGuardar:(fn) => { alGuardar = fn; } };
 })();
 
 /* ─── fuente/app/03-sesion.js ─── */
@@ -4869,15 +4993,41 @@ const Usuarios = (function(){
     await Almacen.poner('usuarios', { id:'us_admin', usuario:'admin', nombre:'Administrador', cargo:'', correo:'',
       roles:['administrador'], activo:true, debeCambiar:true, clave:h, creado:new Date().toISOString() });
   }
+  /* Intentos fallidos seguidos por usuario: tras 5, una espera que crece (30 s, 60 s, 120 s… hasta 15 min).
+     Viven en la memoria de la pestaña: frenan a quien prueba contraseñas a mano. */
+  const fallos = new Map();
+  function esperaRestante(usuario){
+    const f = fallos.get(Util.normaliza(usuario));
+    return f && f.hasta > Date.now() ? Math.ceil((f.hasta - Date.now()) / 1000) : 0;
+  }
+  function anotarFallo(usuario){
+    const k = Util.normaliza(usuario), f = fallos.get(k) || { n:0, hasta:0 };
+    f.n++;
+    if (f.n >= 5) f.hasta = Date.now() + Math.min(900, 30 * Math.pow(2, f.n - 5)) * 1000;
+    fallos.set(k, f);
+  }
+  /** Verifica la contraseña y abre con ella la llave de los datos. El primer usuario que
+      ingresa en un equipo sin llave la crea (y cifra lo que hubiera sin cifrar). */
   async function ingresar(usuario, clave){
-    const u = (S.usuarios||[]).find(x => Util.normaliza(x.usuario) === Util.normaliza(usuario));
-    if (!u || u.activo === false || !(await Cripto.verificarContrasena(clave, u.clave))) return null;
-    return u;
+    const espera = esperaRestante(usuario);
+    if (espera) throw new Error('Demasiados intentos fallidos. Espere ' + espera + ' segundos y vuelva a intentar.');
+    let u = (S.usuarios||[]).find(x => Util.normaliza(x.usuario) === Util.normaliza(usuario));
+    if (!u || u.activo === false || !(await Cripto.verificarContrasena(clave, u.clave))){ anotarFallo(usuario); return null; }
+    fallos.delete(Util.normaliza(usuario));
+    let llave;
+    if (u.llave) llave = await Cripto.abrirLlave(u.llave, clave);
+    else if (!(S.usuarios || []).some(x => x.llave) && !(await Almacen.hayCifrados())){
+      llave = await Cripto.nuevaLlave();
+      u = await Almacen.poner('usuarios', Object.assign({}, u, { llave:await Cripto.envolverLlave(llave, clave) }));
+    } else throw new Error('Su usuario todavía no tiene acceso a los datos cifrados de este equipo. Pida a un administrador que le restablezca la contraseña: al hacerlo queda habilitado.');
+    await Almacen.desbloquear(llave);
+    return S.usuarios.find(x => x.id === u.id) || u;
   }
   async function cambiarClave(u, nueva){
     if (String(nueva||'').length < 8) throw new Error('La contraseña debe tener al menos 8 caracteres.');
+    if (!Almacen.abierto()) throw new Error('Ingrese de nuevo para cambiar la contraseña.');
     const h = await Cripto.hashContrasena(nueva);
-    const r = Object.assign({}, u, { clave:h, debeCambiar:false });
+    const r = Object.assign({}, u, { clave:h, debeCambiar:false, llave:await Cripto.envolverLlave(Almacen.llaveActual(), nueva) });
     await Almacen.poner('usuarios', r);
     return S.usuarios.find(x => x.id === u.id);
   }
@@ -4888,7 +5038,12 @@ const Usuarios = (function(){
     if ((S.usuarios||[]).some(x => x.id !== u.id && Util.normaliza(x.usuario) === Util.normaliza(u.usuario)))
       throw new Error('Ya existe un usuario «' + u.usuario + '».');
     if (!u.roles.length) throw new Error('Asigne al menos un rol.');
-    if (claveInicial){ u.clave = await Cripto.hashContrasena(claveInicial); u.debeCambiar = true; }
+    if (claveInicial){
+      if (!Almacen.abierto()) throw new Error('Ingrese de nuevo para asignar contraseñas.');
+      u.clave = await Cripto.hashContrasena(claveInicial); u.debeCambiar = true;
+      /* La contraseña temporal también abre la llave de los datos: así el usuario queda habilitado. */
+      u.llave = await Cripto.envolverLlave(Almacen.llaveActual(), claveInicial);
+    }
     if (!u.clave) throw new Error('Escriba una contraseña inicial.');
     const quedanAdmins = (S.usuarios||[]).filter(x => x.id !== u.id && x.activo !== false && (x.roles||[]).indexOf('administrador') >= 0).length +
       (u.activo !== false && u.roles.indexOf('administrador') >= 0 ? 1 : 0);
@@ -4897,7 +5052,7 @@ const Usuarios = (function(){
     await Auditoria.registrar('guardar', 'usuario', u.usuario + ' · ' + u.roles.map(Roles.nombre).join(', '));
     return u;
   }
-  return { asegurarAdministrador, ingresar, cambiarClave, guardar };
+  return { asegurarAdministrador, ingresar, cambiarClave, guardar, esperaRestante };
 })();
 
 /* Bloqueo por inactividad, como ARKEN: pasado el tiempo configurado sin uso,
@@ -5406,7 +5561,7 @@ const Modelo = (function(){
   function estado(id){ return ESTADOS_CLIENTE.find(e => e.id === id) || ESTADOS_CLIENTE[0]; }
   function abrir(id){
     Sesion.clienteActivo = id;
-    try { localStorage.setItem('arken-bank-cliente', id || ''); } catch(e){}
+    try { localStorage.setItem('arken-bank-cliente:' + (Sesion.usuario ? Sesion.usuario.usuario : ''), id || ''); } catch(e){}
   }
   async function guardarCliente(datos){
     Permisos.exigir(datos.id && cliente(datos.id) ? 'editarCliente' : 'crearCliente');
@@ -5736,8 +5891,10 @@ const Lectura = (function(){
    RESPALDO COMPLETO EN ZIP, igual al de la familia ARKEN: manifiesto con
    huellas, un JSON por almacén y los documentos de los clientes por su huella.
    La restauración muestra antes qué trae y qué reemplaza, verifica cada
-   huella y nunca escribe en silencio. El respaldo lleva datos personales y
-   financieros de los clientes: guárdelo como un documento confidencial.
+   huella y nunca escribe en silencio.
+   Versión 2: los datos de los clientes y sus archivos viajan CIFRADOS, tal
+   como están en el equipo; para restaurarlos hace falta la contraseña de un
+   administrador del respaldo. La versión 1 (sin cifrar) se sigue aceptando.
    ══════════════════════════════════════════════════════════════════════════ */
 const Respaldo = (function(){
   const FORMATO = 'ARKEN-BANK-RESPALDO';
@@ -5746,18 +5903,24 @@ const Respaldo = (function(){
   async function generar(op){
     if (!window.JSZip) throw new Error('No se pudo cargar JSZip dentro del programa.');
     const zip = new window.JSZip();
-    const manifiesto = { formato:FORMATO, version:1, programa:'ARKEN BANK ' + VERSION_PROGRAMA, esquema:Almacen.VERSION,
+    const manifiesto = { formato:FORMATO, version:2, cifrado:true, programa:'ARKEN BANK ' + VERSION_PROGRAMA, esquema:Almacen.VERSION,
       generado:new Date().toISOString(), usuario:Sesion.usuario ? Sesion.usuario.usuario : '', almacenes:{}, archivos:[] };
     for (const n of Almacen.ALMACENES){
-      const texto = JSON.stringify(S[n] || []);
+      const lista = await Almacen.crudos(n);
+      const texto = JSON.stringify(lista);
       zip.file('datos/' + n + '.json', texto);
-      manifiesto.almacenes[n] = { registros:(S[n]||[]).length, sha256:await Cripto.sha256(texto) };
+      manifiesto.almacenes[n] = { registros:lista.length, sha256:await Cripto.sha256(texto) };
     }
     const usados = new Set((S.documentos||[]).map(d => d.sha256));
     for (const sha of usados){
-      const b = await Almacen.leerArchivo(sha); if (!b) continue;
-      zip.file('archivos/' + sha, b);
-      manifiesto.archivos.push({ sha256:sha, peso:b.size });
+      const r = await Almacen.crudo('archivos', sha); if (!r) continue;
+      if (r.iv){
+        zip.file('archivos/' + sha, r.datos);
+        manifiesto.archivos.push({ sha256:sha, peso:r.peso, tipo:r.tipo || '', iv:r.iv, huella:await Cripto.sha256(new Uint8Array(r.datos)) });
+      } else {
+        zip.file('archivos/' + sha, r.blob);
+        manifiesto.archivos.push({ sha256:sha, peso:r.blob.size, tipo:r.blob.type || '' });
+      }
     }
     zip.file('manifiesto.json', JSON.stringify(manifiesto, null, 2));
     const blob = await zip.generateAsync({ type:'blob', compression:'DEFLATE', compressionOptions:{ level:6 } });
@@ -5784,7 +5947,7 @@ const Respaldo = (function(){
     if (!fm) throw new Error('El ZIP no trae manifiesto.json: no es un respaldo de ARKEN BANK.');
     const man = JSON.parse(await fm.async('string'));
     if (man.formato !== FORMATO) throw new Error('El ZIP no es un respaldo de ARKEN BANK (formato «' + man.formato + '»).');
-    if (man.version !== 1 || Number(man.esquema) > Almacen.VERSION) throw new Error('El respaldo es de una versión más nueva del programa. Actualice ARKEN BANK.');
+    if ([1, 2].indexOf(man.version) < 0 || Number(man.esquema) > Almacen.VERSION) throw new Error('El respaldo es de una versión más nueva del programa. Actualice ARKEN BANK.');
     const datos = {}, problemas = [];
     for (const n of Object.keys(man.almacenes || {})){
       if (Almacen.ALMACENES.indexOf(n) < 0) continue;
@@ -5798,9 +5961,15 @@ const Respaldo = (function(){
     for (const a of (man.archivos || [])){
       const f = zip.file('archivos/' + a.sha256);
       if (!f){ problemas.push('Falta el archivo ' + a.sha256.slice(0, 12) + '….'); continue; }
-      const blob = await f.async('blob');
-      if (await Cripto.sha256(await blob.arrayBuffer()) !== a.sha256) problemas.push('El archivo ' + a.sha256.slice(0, 12) + '… está alterado.');
-      archivos.push({ sha256:a.sha256, blob });
+      if (a.iv){
+        const datos = await f.async('arraybuffer');
+        if (await Cripto.sha256(new Uint8Array(datos)) !== a.huella) problemas.push('El archivo ' + a.sha256.slice(0, 12) + '… está alterado.');
+        archivos.push({ sha256:a.sha256, iv:a.iv, datos, peso:a.peso, tipo:a.tipo || '' });
+      } else {
+        const blob = await f.async('blob');
+        if (await Cripto.sha256(await blob.arrayBuffer()) !== a.sha256) problemas.push('El archivo ' + a.sha256.slice(0, 12) + '… está alterado.');
+        archivos.push({ sha256:a.sha256, blob, peso:blob.size, tipo:a.tipo || blob.type || '' });
+      }
     }
     return { manifiesto:man, datos, archivos, problemas };
   }
@@ -5811,6 +5980,24 @@ const Respaldo = (function(){
     /* Un respaldo sin administrador activo dejaría el programa sin nadie que pueda administrarlo. */
     if (!(r.datos.usuarios || []).some(u => u.activo !== false && (u.roles || []).indexOf('administrador') >= 0 && u.clave))
       r.problemas.push('El respaldo no trae ningún usuario administrador activo: después de restaurar nadie podría administrar el programa.');
+    const cifrado = Almacen.CIFRADOS.some(n => (r.datos[n] || []).some(x => x._cif)) || r.archivos.some(a => a.iv);
+    let llaveR = null;
+    if (cifrado && !r.problemas.length){
+      /* Para abrir un respaldo cifrado hace falta la contraseña de un administrador DEL RESPALDO. */
+      const v = await UI.pedir({ titulo:'Respaldo cifrado', eyebrow:'Contraseña del respaldo', ancho:'', textoAceptar:'Abrir el respaldo',
+        antes:'<p class="small">Los datos de este respaldo están cifrados. Escriba el usuario y la contraseña que tenía un administrador cuando se hizo el respaldo.</p>',
+        campos:[{ k:'usuario', lab:'Usuario', c2:true }, { k:'clave', lab:'Contraseña', tipo:'password', c2:true }] });
+      if (!v) return false;
+      const ub = (r.datos.usuarios || []).find(x => Util.normaliza(x.usuario) === Util.normaliza(v.usuario));
+      if (!ub || (ub.roles || []).indexOf('administrador') < 0 || !ub.llave || !(await Cripto.verificarContrasena(v.clave, ub.clave)))
+        throw new Error('Ese usuario y contraseña no son de un administrador del respaldo.');
+      llaveR = await Cripto.abrirLlave(ub.llave, v.clave);
+      /* Con la llave se comprueba que lo cifrado abre y que cada archivo es el que dice ser. */
+      for (const n of Almacen.CIFRADOS){ const x = (r.datos[n] || []).find(y => y._cif); if (x) await Cripto.descifrarJSON(llaveR, x._cif); }
+      for (const a of r.archivos.filter(y => y.iv)){
+        if (await Cripto.sha256(new Uint8Array(await Cripto.descifrar(llaveR, a.iv, a.datos))) !== a.sha256) r.problemas.push('El archivo ' + a.sha256.slice(0, 12) + '… no corresponde a su huella.');
+      }
+    }
     const filas = Almacen.ALMACENES.filter(n => n !== 'unicos').map(n =>
       '<tr><td>' + esc(n) + '</td><td class="n">' + (S[n]||[]).length + '</td><td class="n">' + ((r.datos[n]||[]).length) + '</td></tr>').join('');
     const cuerpo = (r.problemas.length ? '<div class="nota bad"><b>El respaldo tiene problemas y no se puede restaurar:</b><ul>' +
@@ -5823,12 +6010,16 @@ const Respaldo = (function(){
     const ok = await UI.confirmar({ titulo:'Restaurar respaldo', eyebrow:'Acción irreversible', ancho:'wide', cuerpo,
       palabra:'REEMPLAZAR', textoAceptar:'Reemplazar todos los datos', claseAceptar:'danger' });
     if (!ok) return false;
-    /* La auditoría de este equipo no se pierde: se une a la del respaldo (sin repetir registros). */
+    /* La auditoría de este equipo no se pierde: se une a la del respaldo (sin repetir registros),
+       con la llave del respaldo, junto con el registro de esta restauración. */
+    const propio = async a => llaveR ? { id:a.id, _cif:await Cripto.cifrarJSON(llaveR, a) } : a;
     const aud = new Map((r.datos.auditoria || []).map(a => [a.id, a]));
-    (S.auditoria || []).forEach(a => { if (!aud.has(a.id)) aud.set(a.id, a); });
+    for (const a of (S.auditoria || [])) if (!aud.has(a.id)) aud.set(a.id, await propio(a));
+    const reg = { id:Util.uid('au'), fecha:new Date().toISOString(), usuario:Sesion.usuario ? Sesion.usuario.usuario : '(sistema)', accion:'restaurar', objeto:'respaldo',
+      detalle:'Respaldo del ' + Util.fmtSello(r.manifiesto.generado) + ' (' + (llaveR ? 'cifrado' : 'versión 1, sin cifrar') + ')', clienteId:null };
+    aud.set(reg.id, await propio(reg));
     r.datos.auditoria = Array.from(aud.values());
     await Almacen.reemplazarTodo(r.datos, r.archivos);
-    await Auditoria.registrar('restaurar', 'respaldo', 'Respaldo del ' + Util.fmtSello(r.manifiesto.generado));
     if (alTerminar) alTerminar();
     return true;
   }
@@ -5861,7 +6052,10 @@ function cabecera(num, titulo, sub, acciones){
     (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div><div class="head-actions">' + (acciones || '') + '</div></div>';
 }
 function boton(accion, texto, clase, extra){
-  return '<button class="btn ' + (clase || '') + '" type="button" data-accion="' + accion + '"' + (extra || '') + '>' + esc(texto) + '</button>';
+  /* Un botón que solo muestra un símbolo (✕, ›) se anuncia con su título a los lectores de pantalla. */
+  const t = /title="([^"]*)"/.exec(extra || '');
+  const aria = t && !/[a-záéíóúñ]{3}/i.test(String(texto)) ? ' aria-label="' + t[1] + '"' : '';
+  return '<button class="btn ' + (clase || '') + '" type="button" data-accion="' + accion + '"' + aria + (extra || '') + '>' + esc(texto) + '</button>';
 }
 function etiquetaDemo(x){ return x && x.demo ? ' ' + UI.tag('DEMOSTRACIÓN', 'demo') : ''; }
 function sinCliente(num, titulo){
@@ -6714,11 +6908,11 @@ Vistas['admin'] = function(){
       lista.slice(0, 500).map(a => '<tr><td class="small num">' + Util.fmtSello(a.fecha) + '</td><td>' + esc(a.usuario) + '</td><td>' + esc(a.accion) + '</td><td>' + esc(a.objeto) + '</td><td class="small">' + esc(a.detalle) + '</td><td class="small">' + esc((Modelo.cliente(a.clienteId) || {}).nombre || '') + '</td></tr>').join('') +
       '</tbody></table></div></div></div><p class="small muted">La auditoría solo agrega registros: no hay forma de editarlos ni de borrarlos.</p>';
   } else if (tab === 'respaldos'){
-    cuerpo = '<div class="grid g2"><div class="card"><div class="card-head"><h3>Descargar respaldo</h3></div><div class="card-body"><p class="small">Un .zip con los clientes, documentos, conceptos, bancos, usuarios y auditoría de este equipo, los archivos por su huella y un manifiesto con las huellas SHA-256 de cada parte.</p>' +
+    cuerpo = '<div class="grid g2"><div class="card"><div class="card-head"><h3>Descargar respaldo</h3></div><div class="card-body"><p class="small">Un .zip con los clientes, documentos, conceptos, bancos, usuarios y auditoría de este equipo, los archivos por su huella y un manifiesto con las huellas SHA-256 de cada parte. Los datos de los clientes van <b>cifrados</b>: para restaurarlos se pide la contraseña de un administrador de ese momento.</p>' +
       '<div class="btn-row">' + (Permisos.puede('respaldar') ? boton('descargar-respaldo', 'Descargar respaldo completo', 'primary') : '') + '</div></div></div>' +
       '<div class="card"><div class="card-head"><h3>Restaurar respaldo</h3></div><div class="card-body"><p class="small">Antes de restaurar, el programa muestra qué trae el respaldo y verifica cada huella. Nada se sobrescribe sin que usted escriba REEMPLAZAR.</p>' +
       '<div class="btn-row">' + (ed ? boton('restaurar-respaldo', 'Restaurar desde un .zip', 'danger') : '') + '</div></div></div></div>' +
-      '<div class="nota info">Los clientes y sus documentos viven en este navegador. Descargue un respaldo con frecuencia y guárdelo fuera del equipo.</div>';
+      '<div class="nota info">Los clientes y sus documentos viven en este navegador, cifrados con la llave de los usuarios. Descargue un respaldo con frecuencia y guárdelo fuera del equipo.</div>';
   } else if (tab === 'registro'){
     const e = RegistroTecnico.entradas().reverse();
     cuerpo = '<div class="card"><div class="card-head"><h3>Registro técnico de esta sesión</h3>' + boton('bajar-registro', 'Descargar', 'sm') + '</div><div class="card-body flush">' +
@@ -6731,6 +6925,7 @@ Vistas['admin'] = function(){
     cuerpo = '<div class="card"><div class="card-head"><h3>Usuarios</h3>' + (ed ? boton('nuevo-usuario', '+ Usuario', 'sm primary') : '') + '</div><div class="card-body flush"><div class="tw"><table class="t"><thead><tr><th>Usuario</th><th>Nombre</th><th>Roles</th><th>Estado</th><th></th></tr></thead><tbody>' +
       (S.usuarios || []).map(u => '<tr' + (u.activo === false ? ' style="opacity:.5"' : '') + '><td class="cod">' + esc(u.usuario) + '</td><td>' + esc(u.nombre) + '<div class="small muted">' + esc(u.cargo || '') + '</div></td><td class="small">' +
         (u.roles || []).map(r => UI.tag(Roles.nombre(r), r === 'administrador' ? 'brass' : 'info')).join(' ') + '</td><td>' + (u.activo === false ? UI.tag('inactivo', 'bad') : UI.tag('activo', 'ok')) + (u.debeCambiar ? ' ' + UI.tag('debe cambiar la contraseña', 'warn') : '') +
+        (!u.llave && (S.usuarios || []).some(x => x.llave) ? ' ' + UI.tag('sin acceso a los datos cifrados: restablezca su contraseña', 'bad') : '') +
         '</td><td class="act">' + (ed ? boton('editar-usuario', 'Editar', 'xs', ' data-id="' + u.id + '"') + ' ' + boton('clave-usuario', 'Restablecer contraseña', 'xs', ' data-id="' + u.id + '"') : '') + '</td></tr>').join('') +
       '</tbody></table></div></div></div>' +
       '<div class="card"><div class="card-head"><h3>Qué puede hacer cada rol</h3></div><div class="card-body flush"><div class="tw scroll"><table class="t"><thead><tr><th>Acción</th>' + Object.keys(Roles.LISTA).map(r => '<th class="small center">' + esc(Roles.nombre(r)) + '</th>').join('') + '</tr></thead><tbody>' +
@@ -6991,19 +7186,19 @@ const GUIAS_MODULO = [
   { id:'adm', ic:'admin', lema:'Usuarios, auditoría y respaldos',
     para:'Crea usuarios con sus roles (administrador, director comercial, analista, asesor y consulta), muestra la auditoría de todo lo que se hace, descarga y restaura respaldos, guarda el registro técnico y carga o borra la demostración.',
     quien:'Administrador.',
-    pestanas:[['Usuarios y roles', 'Usuarios y la matriz de qué puede hacer cada rol.'], ['Auditoría', 'Cada acción con fecha, usuario y cliente; se exporta a Excel.'], ['Respaldos', 'Descargar y restaurar el .zip con todos los datos y archivos.'], ['Registro técnico', 'Errores de la sesión, para soporte.'], ['Demostración', 'Cargar y borrar los clientes ficticios.']],
+    pestanas:[['Usuarios y roles', 'Usuarios y la matriz de qué puede hacer cada rol.'], ['Conceptos emitidos', 'Todos los conceptos, con su PDF, incluso los de clientes eliminados.'], ['Auditoría', 'Cada acción con fecha, usuario y cliente; se exporta a Excel.'], ['Respaldos', 'Descargar y restaurar el .zip con todos los datos y archivos.'], ['Registro técnico', 'Errores de la sesión, para soporte.'], ['Demostración', 'Cargar y borrar los clientes ficticios.']],
     tareas:[
       { t:'Crear un usuario', pasos:['Pulse «+ Usuario».', 'Escriba usuario, nombre y cargo, y marque sus roles.', 'Escriba una contraseña inicial de 8 caracteres o más: la cambiará al ingresar.'] },
       { t:'Descargar un respaldo', pasos:['Entre a «Respaldos».', 'Pulse «Descargar respaldo completo».', 'Guarde el .zip fuera del equipo.'], res:'Un respaldo con clientes, documentos, conceptos, bancos, usuarios y auditoría, verificado con huellas SHA-256.' }],
-    consejos:['Descargue un respaldo cada semana: los datos viven en este navegador.'], cuidado:['Restaurar reemplaza todos los datos del equipo; el programa pide escribir REEMPLAZAR.'] },
+    consejos:['Descargue un respaldo cada semana: los datos viven en este navegador.', 'Los conceptos emitidos quedan en «Conceptos emitidos» aunque se elimine el cliente.'], cuidado:['Restaurar reemplaza todos los datos del equipo; el programa pide escribir REEMPLAZAR y, si el respaldo está cifrado, la contraseña de un administrador del respaldo.', 'No se restaura un respaldo sin administrador activo.'] },
 
   { id:'cfg', ic:'config', lema:'Empresa, apariencia y parámetros normativos',
     para:'Guarda los datos y el logo de la empresa (salen en los PDF), la apariencia de la familia ARKEN 360 (tema claro u oscuro, densidad, colores y fuente), los parámetros normativos (SMMLV, topes VIS y VIP, límites de la Ley 546, plazos de vivienda, tolerancias) y el tiempo de cierre de sesión por inactividad.',
     quien:'Administrador y director.',
     pestanas:[['Empresa', 'Razón social, NIT, contacto y logo.'], ['Apariencia', 'Tema, densidad, colores, fuente y escala del logo.'], ['Parámetros', 'SMMLV y topes normativos.'], ['Programa', 'Minutos de inactividad.']],
     tareas:[
-      { t:'Actualizar el SMMLV del año', pasos:['Entre a «Parámetros».', 'Escriba el salario mínimo y el año.', 'Pulse «Guardar».'], res:'El tope VIS (150 SMMLV) y el ingreso mínimo de cada banco se recalculan.' }],
-    consejos:['Actualice el SMMLV cada enero.'], cuidado:[] }
+      { t:'Actualizar el SMMLV del año', pasos:['Entre a «Parámetros».', 'Escriba el salario mínimo y el año.', 'Pulse «Guardar».'], res:'El tope VIS (135 SMMLV en general y 150 en las ciudades con tope especial) y el ingreso mínimo de cada banco se recalculan.' }],
+    consejos:['Actualice el SMMLV cada enero. Si el año del SMMLV ya pasó, el Tablero y Parámetros lo avisan y ofrecen el valor del año nuevo con un botón.'], cuidado:['Los conceptos ya emitidos guardan los parámetros de su día: no cambian al actualizar el SMMLV.'] }
 ];
 
 /* ═══════════════════ Rutas de trabajo ═══════════════════ */
@@ -7053,6 +7248,8 @@ const AYUDA_CONTENIDO = {
     { q:'Cargué un documento en la fila equivocada, ¿qué hago?', a:'<p>El lector avisa cuando el contenido parece otro documento. Pulse «Fecha» en el archivo y cambie el tipo.</p>' }
   ],
   viabilidad:[
+    { q:'¿Qué ingreso usa el análisis?', a:'<p>El declarado en el perfil, salvo que los documentos leídos prueben menos: entonces usa el <b>ingreso soportado</b> (el menor entre el certificado laboral, los desprendibles y la renta dividida en doce) y lo advierte. De los ingresos variables cuenta el porcentaje de Configuración › Parámetros (70 % de partida). Las deudas del codeudor se suman a las del titular.</p>' },
+    { q:'¿Cómo trata el leasing habitacional la opción de compra?', a:'<p>La opción de compra (10 % del valor de partida) queda como saldo al final: la cuota mensual es menor que la de un hipotecario por el mismo monto, y el concepto muestra cuánto habrá que pagar al final.</p>' },
     { q:'¿Cómo decide el programa el dictamen?', a:'<p>Evalúa cada condición del banco con los datos del cliente. Si una condición determinante no se cumple (edad, reportes negativos, gravámenes graves, licencia…), el dictamen es <b>No viable</b>. Si lo que no se cumple se arregla con menos monto, es <b>Viable con monto ajustado</b>, con el monto máximo. Si hay observaciones o datos por confirmar, <b>Viable con condiciones</b>. Si todo se cumple, <b>Viable</b>.</p>' },
     { q:'¿Cómo calcula el monto aprobable de una persona natural?', a:'<p>Toma el menor de dos montos: el que permite la capacidad de pago (la cuota disponible es la menor entre el tope de cuota/ingreso y el endeudamiento total menos las cuotas actuales) y el que permite la garantía (porcentaje de financiación del banco y de la Ley 546 sobre el valor del inmueble). El plazo se limita por la edad máxima al terminar.</p>' },
     { q:'¿Y en el crédito constructor?', a:'<p>Mide preventas frente al punto de equilibrio, financiación del costo del proyecto, aporte propio, margen, cobertura de las ventas sobre el crédito, licencia, fiducia, experiencia y los indicadores de la empresa (razón corriente, endeudamiento, años de constitución).</p>' },
@@ -7065,10 +7262,16 @@ const AYUDA_CONTENIDO = {
   ],
   normas:[
     { q:'¿Qué exige la Ley 546 de 1999 para vivienda?', a:'<p>Plazo entre 5 y 30 años; la primera cuota no puede superar el 30 % de los ingresos familiares; la financiación llega hasta el 80 % del valor del inmueble en vivienda de interés social y hasta el 70 % en las demás. Los bancos pueden exigir más.</p>' },
-    { q:'¿Qué es VIS y cuál es su tope?', a:'<p>Vivienda de interés social: la que no supera 150 salarios mínimos mensuales (90 en la VIP). El tope se recalcula con el SMMLV de Configuración › Parámetros.</p>' },
+    { q:'¿Qué es VIS y cuál es su tope?', a:'<p>Vivienda de interés social: la que no supera 135 salarios mínimos mensuales, o 150 en Bogotá, Medellín, Cali, Barranquilla, Cartagena, Bucaramanga, Cúcuta y sus áreas (90 en la VIP). El programa usa la ciudad del inmueble del perfil (o la casilla «Tope VIS especial») y el SMMLV de Configuración › Parámetros (2026: $ 1.750.905, Decreto 1469 de 2025).</p>' },
     { q:'¿En qué se diferencian hipotecario y leasing habitacional?', a:'<p>En el hipotecario el cliente es dueño desde la escritura y el banco tiene la hipoteca. En el leasing el banco compra el inmueble, se lo entrega en arriendo financiero y el cliente queda como dueño al ejercer la opción de compra.</p>' }
   ],
   roles:[
+    { q:'¿Los datos de los clientes están protegidos en el equipo?', a:'<p>Sí. Clientes, documentos, conceptos, auditoría y archivos se guardan <b>cifrados</b> (AES-GCM de 256 bits). La llave se abre con la contraseña de cada usuario al ingresar y se suelta al salir. Los respaldos también van cifrados.</p>' },
+    { q:'Un usuario dice que «no tiene acceso a los datos cifrados»', a:'<p>Pasa con los usuarios creados antes de que el programa cifrara los datos. Un administrador entra a Administración › Usuarios y pulse «Restablecer contraseña»: con la contraseña temporal el usuario queda habilitado.</p>' },
+    { q:'Olvidé la contraseña', a:'<p>Pida a un administrador que se la restablezca. Si nadie con rol de administrador recuerda la suya, los datos cifrados no se pueden abrir: por eso conviene tener dos administradores.</p>' },
+    { q:'¿Por qué se cerró la sesión en otra pestaña?', a:'<p>Solo puede haber una sesión abierta por navegador: al ingresar en una pestaña, las demás se cierran para que los cambios de una no pisen los de la otra.</p>' },
+    { q:'Me dice «Demasiados intentos fallidos»', a:'<p>Después de 5 contraseñas equivocadas seguidas el ingreso espera 30 segundos, y la espera crece con cada nuevo error (hasta 15 minutos). Cierre y vuelva a abrir el programa si necesita reintentar ya.</p>' },
+    { q:'¿Funciona en Firefox abriendo el archivo con doble clic?', a:'<p>Sí, pero Firefox guarda los datos de cada archivo abierto desde el disco por separado y, según su configuración, puede borrarlos al cerrarse. Use siempre el mismo archivo en la misma carpeta, descargue respaldos y, si puede, prefiera Chrome o Edge.</p>' },
     { q:'¿Qué puede hacer cada rol?', a:'<p>La matriz completa está en <b>Administración › Usuarios y roles</b>. En resumen: el asesor crea clientes y carga documentos; el analista además lee, analiza y emite conceptos; el director también mantiene bancos y parámetros; el administrador maneja usuarios y respaldos; consulta solo ve y exporta.</p>' },
     { q:'¿Cómo llevo los datos a otro equipo?', a:'<p>Descargue un respaldo en Administración › Respaldos y restáurelo en el otro equipo. El respaldo trae los archivos de los documentos y un manifiesto con sus huellas SHA-256.</p>' },
     { q:'¿Se puede borrar la auditoría?', a:'<p>No. La auditoría solo agrega registros.</p>' }
@@ -7096,7 +7299,8 @@ const AYUDA_CONTENIDO = {
     { q:'SMMLV', a:'Salario mínimo mensual legal vigente.' },
     { q:'Subrogación', a:'Cuando el comprador de una unidad toma su parte del crédito constructor como su crédito de vivienda.' },
     { q:'Tasa E.A.', a:'Tasa efectiva anual. La mensual equivalente es (1 + E.A.)^(1/12) − 1.' },
-    { q:'VIS / VIP', a:'Vivienda de interés social (hasta 150 SMMLV) y prioritaria (hasta 90 SMMLV).' }
+    { q:'VIS / VIP', a:'Vivienda de interés social (hasta 135 SMMLV, o 150 en las ciudades con tope especial) y prioritaria (hasta 90 SMMLV).' },
+    { q:'Ingreso soportado', a:'El ingreso que prueban los documentos leídos (certificado laboral, desprendibles, renta). Si es menor que el declarado, el análisis usa el soportado.' }
   ]
 };
 
@@ -7847,13 +8051,13 @@ const ArkoUI = (function(){
     'Trabajo sin internet y sin inteligencia artificial externa: todo pasa aquí, en su equipo, y cada acción queda en la auditoría con su usuario.</p>' });
   INTENCION.capacidades = () => ({ html:'<p>Esto es lo que puedo hacer. Pídamelo con sus palabras:</p>' + lista([
       '<b>Clientes:</b> «crea un cliente asalariado llamado Ana Ruiz, cédula 52123456, quiere hipotecario», «abre a Laura», «busca a Ríos».',
-      '<b>Registrar datos:</b> «gana 8 millones y medio, el inmueble vale 350 y pide 250 a 20 años», «su puntaje es 780», «nació el 15/03/1980», «teléfono 3001234567».',
-      '<b>Estados y notas:</b> «marca como radicado en Bancolombia», «anota que traerá el extracto el lunes».',
+      '<b>Registrar datos:</b> «gana 8 millones y medio, el inmueble vale 350 y pide 250 a 20 años», «su puntaje es 780», «tiene 45 años», «la cuota inicial es de 80 millones», «el codeudor gana 4 millones», «no tiene reportes», «teléfono 3001234567».',
+      '<b>Estados y notas:</b> «marca como radicado en Bancolombia», «anota que traerá el extracto el lunes», «elimina la nota».',
       '<b>Análisis:</b> «¿cuál es la mejor opción?», «¿es viable en Davivienda?», «¿cuánto le prestan?», «emite el concepto».',
       '<b>Documentos:</b> «¿qué le falta?», «¿qué documentos pide un leasing para independiente?».',
-      '<b>Cálculos:</b> «simula 200 millones a 20 años al 12 %», «¿qué banco tiene la mejor tasa en hipotecario?».',
+      '<b>Cálculos:</b> «simula 200 millones a 20 años al 12 %», «¿qué banco tiene la mejor tasa en hipotecario?», «sube la tasa de Davivienda hipotecario a 13 %», «¿cuál es el salario mínimo?».',
       '<b>Cartera:</b> «¿qué tengo pendiente hoy?», «clientes viables en el FNA», «¿cuántos están aprobados?».',
-      '<b>Programa:</b> «ir a documentos», «haz un respaldo», «deshacer», «¿qué hice hoy?», «¿qué es DSCR?», «¿cómo emito un concepto?».'
+      '<b>Programa:</b> «ir a documentos», «haz un respaldo», «imprime el concepto», «exporta los clientes a Excel», «deshacer», «¿qué hice hoy?», «¿qué es DSCR?», «¿cómo emito un concepto?».'
     ]) + '<p class="small muted">Atajo: Ctrl + K abre y cierra este panel. Con ↑ recupera lo último que escribió.</p>',
     botones:[b('¿Qué tengo pendiente hoy?', '¿qué tengo pendiente hoy?'), b('Crear un cliente', 'crear un cliente nuevo')] });
   INTENCION.confirmar = () => ({ html:'<p>No tengo nada pendiente por confirmar. ¿Qué necesita?</p>' });
@@ -8506,7 +8710,7 @@ const App = (function(){
     if (r.enMemoria) UI.marcaGuardado('memoria');
     aplicarApariencia();
     $('#gAnio').textContent = new Date().getFullYear();
-    conectarIngreso(); conectarBarra(); conectarEscenario();
+    conectarIngreso(); conectarBarra(); conectarEscenario(); conectarPestanas();
     const u = (S.usuarios || []).find(x => x.usuario === 'admin');
     if (u && u.debeCambiar && S.usuarios.length === 1) $('#gHint').textContent = 'Primer ingreso: admin / arken';
     if (r.enMemoria) mostrarErrorIngreso('Este navegador no permite guardar datos (IndexedDB). Puede usar el programa, pero lo que haga se pierde al cerrar: descargue un respaldo antes de salir.', 'warn');
@@ -8524,6 +8728,29 @@ const App = (function(){
     } catch(e){ RegistroTecnico.anotar('pdf.js', e); }
   }
 
+  /* ── Una sola sesión abierta por navegador ──
+     Dos pestañas con el programa abierto guardarían cada una su copia en memoria y la
+     última escritura pisaría a la otra. Al ingresar en una pestaña, las demás cierran su
+     sesión. BroadcastChannel, y si el navegador no lo tiene, el evento «storage». */
+  const ID_PESTANA = Util.uid('tab');
+  let canal = null;
+  function avisarIngreso(){
+    const m = { tipo:'ingreso', tab:ID_PESTANA, t:Date.now() };
+    try { if (canal) canal.postMessage(m); } catch(e){}
+    try { localStorage.setItem('arken-bank-ingreso', JSON.stringify(m)); } catch(e){}
+  }
+  function alOtroIngreso(m){
+    if (!m || m.tipo !== 'ingreso' || m.tab === ID_PESTANA || !Sesion.usuario) return;
+    salir('Se ingresó a ARKEN BANK en otra pestaña o ventana de este navegador. Aquí se cerró la sesión para que los cambios no se pisen.');
+  }
+  function conectarPestanas(){
+    try { canal = new BroadcastChannel('arken-bank-sesion'); canal.onmessage = ev => alOtroIngreso(ev.data); } catch(e){ canal = null; }
+    window.addEventListener('storage', ev => {
+      if (canal || ev.key !== 'arken-bank-ingreso' || !ev.newValue) return;
+      try { alOtroIngreso(JSON.parse(ev.newValue)); } catch(e){}
+    });
+  }
+
   /* ── Ingreso ── */
   function mostrarErrorIngreso(msg, tipo){ $('#gateErr').innerHTML = msg ? '<div class="alert ' + (tipo || 'bad') + '">' + esc(msg) + '</div>' : ''; }
   function conectarIngreso(){
@@ -8537,7 +8764,10 @@ const App = (function(){
     if (b.disabled) return;
     b.disabled = true;
     try {
-      const u = await Usuarios.ingresar($('#gUser').value.trim(), $('#gPass').value);
+      let u;
+      /* Lo legible (usuarios, bancos, ajustes) se relee: otra pestaña pudo cambiarlo. */
+      try { if (!Sesion.usuario) await Almacen.recargarLegibles(); u = await Usuarios.ingresar($('#gUser').value.trim(), $('#gPass').value); }
+      catch(e){ mostrarErrorIngreso(e.message); $('#gPass').select(); return; }
       if (!u){ mostrarErrorIngreso('Usuario o contraseña incorrectos.'); $('#gPass').select(); return; }
       mostrarErrorIngreso('');
       if (u.debeCambiar) cambioObligatorio(u); else await entrar(u);
@@ -8564,16 +8794,19 @@ const App = (function(){
     ['#topbar', '#ledger', '#shell'].forEach(s => $(s).style.display = '');
     $('#gPass').value = '';
     Inactividad.iniciar();
+    avisarIngreso();
     await Auditoria.registrar('ingresar', 'sesión', u.usuario);
     let ultimo = null;
-    try { ultimo = localStorage.getItem('arken-bank-cliente'); } catch(e){}
+    try { ultimo = localStorage.getItem('arken-bank-cliente:' + u.usuario); } catch(e){}
     Sesion.clienteActivo = Modelo.cliente(ultimo) ? ultimo : null;
     Sesion.modulo = '00';
     ArkoUI.alEntrar(u);
     render();
   }
   function salir(mensaje){
-    if (Sesion.usuario) Auditoria.registrar('salir', 'sesión', Sesion.usuario.usuario + (mensaje ? ' · ' + mensaje : ''));
+    /* La llave se suelta después de anotar la salida en la auditoría (que va cifrada). */
+    const anotado = Sesion.usuario && Almacen.abierto() ? Auditoria.registrar('salir', 'sesión', Sesion.usuario.usuario + (mensaje ? ' · ' + mensaje : '')).catch(e => RegistroTecnico.anotar('salir', e)) : Promise.resolve();
+    anotado.then(() => { if (!Sesion.usuario) Almacen.bloquear(); });
     Sesion.usuario = null; Sesion.pestanas = {}; Sesion.filtros = {}; Sesion.analisis = null; Sesion.simulador = null;
     Inactividad.detener();
     ArkoUI.alSalir();
@@ -8596,7 +8829,7 @@ const App = (function(){
     if (!f) return;
     Sesion.usuario = u;
     try { await Respaldo.restaurar(f, () => { mostrarErrorIngreso('Respaldo restaurado. Ingrese con un usuario del respaldo.', 'ok'); }); }
-    finally { Sesion.usuario = null; aplicarApariencia(); }
+    finally { Sesion.usuario = null; Almacen.bloquear(); aplicarApariencia(); }
   }
   function recargar(){ Modelo.abrir(null); aplicarApariencia(); salir('Respaldo restaurado. Ingrese de nuevo con un usuario del respaldo.'); }
 
@@ -8607,7 +8840,10 @@ const App = (function(){
     $('#btnConfig').onclick = () => ir('config');
     $('#btnAyuda').onclick = () => ir('16');
     $('#btnNuevoCliente').onclick = () => FichaCliente.nuevo().catch(e => UI.error(e, 'Nuevo cliente'));
-    $('#tbCliente').onclick = () => { if (Modelo.activo()) ir('02'); else ir('01'); };
+    const abrirFicha = () => { if (Modelo.activo()) ir('02'); else ir('01'); };
+    $('#tbCliente').onclick = abrirFicha;
+    /* La zona del cliente abierto se anuncia como botón: también responde a Enter y a la barra espaciadora. */
+    $('.topbar-proj').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); abrirFicha(); } });
   }
   function pintarBarra(){
     const c = Modelo.activo();

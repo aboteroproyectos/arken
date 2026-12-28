@@ -120,11 +120,11 @@ Vistas['admin'] = function(){
       lista.slice(0, 500).map(a => '<tr><td class="small num">' + Util.fmtSello(a.fecha) + '</td><td>' + esc(a.usuario) + '</td><td>' + esc(a.accion) + '</td><td>' + esc(a.objeto) + '</td><td class="small">' + esc(a.detalle) + '</td><td class="small">' + esc((Modelo.cliente(a.clienteId) || {}).nombre || '') + '</td></tr>').join('') +
       '</tbody></table></div></div></div><p class="small muted">La auditoría solo agrega registros: no hay forma de editarlos ni de borrarlos.</p>';
   } else if (tab === 'respaldos'){
-    cuerpo = '<div class="grid g2"><div class="card"><div class="card-head"><h3>Descargar respaldo</h3></div><div class="card-body"><p class="small">Un .zip con los clientes, documentos, conceptos, bancos, usuarios y auditoría de este equipo, los archivos por su huella y un manifiesto con las huellas SHA-256 de cada parte.</p>' +
+    cuerpo = '<div class="grid g2"><div class="card"><div class="card-head"><h3>Descargar respaldo</h3></div><div class="card-body"><p class="small">Un .zip con los clientes, documentos, conceptos, bancos, usuarios y auditoría de este equipo, los archivos por su huella y un manifiesto con las huellas SHA-256 de cada parte. Los datos de los clientes van <b>cifrados</b>: para restaurarlos se pide la contraseña de un administrador de ese momento.</p>' +
       '<div class="btn-row">' + (Permisos.puede('respaldar') ? boton('descargar-respaldo', 'Descargar respaldo completo', 'primary') : '') + '</div></div></div>' +
       '<div class="card"><div class="card-head"><h3>Restaurar respaldo</h3></div><div class="card-body"><p class="small">Antes de restaurar, el programa muestra qué trae el respaldo y verifica cada huella. Nada se sobrescribe sin que usted escriba REEMPLAZAR.</p>' +
       '<div class="btn-row">' + (ed ? boton('restaurar-respaldo', 'Restaurar desde un .zip', 'danger') : '') + '</div></div></div></div>' +
-      '<div class="nota info">Los clientes y sus documentos viven en este navegador. Descargue un respaldo con frecuencia y guárdelo fuera del equipo.</div>';
+      '<div class="nota info">Los clientes y sus documentos viven en este navegador, cifrados con la llave de los usuarios. Descargue un respaldo con frecuencia y guárdelo fuera del equipo.</div>';
   } else if (tab === 'registro'){
     const e = RegistroTecnico.entradas().reverse();
     cuerpo = '<div class="card"><div class="card-head"><h3>Registro técnico de esta sesión</h3>' + boton('bajar-registro', 'Descargar', 'sm') + '</div><div class="card-body flush">' +
@@ -137,6 +137,7 @@ Vistas['admin'] = function(){
     cuerpo = '<div class="card"><div class="card-head"><h3>Usuarios</h3>' + (ed ? boton('nuevo-usuario', '+ Usuario', 'sm primary') : '') + '</div><div class="card-body flush"><div class="tw"><table class="t"><thead><tr><th>Usuario</th><th>Nombre</th><th>Roles</th><th>Estado</th><th></th></tr></thead><tbody>' +
       (S.usuarios || []).map(u => '<tr' + (u.activo === false ? ' style="opacity:.5"' : '') + '><td class="cod">' + esc(u.usuario) + '</td><td>' + esc(u.nombre) + '<div class="small muted">' + esc(u.cargo || '') + '</div></td><td class="small">' +
         (u.roles || []).map(r => UI.tag(Roles.nombre(r), r === 'administrador' ? 'brass' : 'info')).join(' ') + '</td><td>' + (u.activo === false ? UI.tag('inactivo', 'bad') : UI.tag('activo', 'ok')) + (u.debeCambiar ? ' ' + UI.tag('debe cambiar la contraseña', 'warn') : '') +
+        (!u.llave && (S.usuarios || []).some(x => x.llave) ? ' ' + UI.tag('sin acceso a los datos cifrados: restablezca su contraseña', 'bad') : '') +
         '</td><td class="act">' + (ed ? boton('editar-usuario', 'Editar', 'xs', ' data-id="' + u.id + '"') + ' ' + boton('clave-usuario', 'Restablecer contraseña', 'xs', ' data-id="' + u.id + '"') : '') + '</td></tr>').join('') +
       '</tbody></table></div></div></div>' +
       '<div class="card"><div class="card-head"><h3>Qué puede hacer cada rol</h3></div><div class="card-body flush"><div class="tw scroll"><table class="t"><thead><tr><th>Acción</th>' + Object.keys(Roles.LISTA).map(r => '<th class="small center">' + esc(Roles.nombre(r)) + '</th>').join('') + '</tr></thead><tbody>' +

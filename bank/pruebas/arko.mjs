@@ -52,7 +52,11 @@ const casos = [
   ['sí', 'confirmar'], ['dale', 'confirmar'], ['no', 'negar'], ['cancela', 'negar'], ['cerrar sesión', 'salir'],
   /* Con errores de escritura */
   ['¿es viable en bancolobia?', 'viable_banco'], ['qué documentos le faltn', 'docs_faltantes'], ['simla 200 millones a 20 años', 'simular'],
-  ['el ingrso es de 5 millones', 'registrar_dato']
+  ['el ingrso es de 5 millones', 'registrar_dato'],
+  /* Revisión 2026-12 */
+  ['el codeudor gana 4 millones', 'registrar_dato'], ['no tiene reportes', 'registrar_dato'], ['tiene 45 años', 'registrar_dato'],
+  ['elimina la nota', 'borrar_nota'], ['sube la tasa de davivienda hipotecario a 13%', 'actualizar_tasa'],
+  ['¿cuál es el salario mínimo?', 'parametros'], ['imprime el concepto', 'imprimir'], ['exporta los clientes a excel', 'imprimir']
 ];
 for (const [t, esperada] of casos) igual(E(t).intencion, esperada, `«${t}» → ${esperada}`);
 
@@ -94,6 +98,20 @@ r = E('anota que traerá el extracto el lunes');
 igual(r.notaTexto, 'traerá el extracto el lunes', 'texto de la nota');
 igual((Arko.parecidos('abre a laurra', ctx.clientes)[0] || {}).id, 'cli_demo_laura', '«laurra» sugiere a Laura');
 afirmar(!E('el lunes llamó a cargos').entidades.clientes.length, 'una palabra parecida a un nombre no abre a otro cliente');
+
+console.log('Datos de la revisión 2026-12');
+r = E('el codeudor gana 4 millones');
+igual(dato(r, 'ingresoCodeudor'), 4000000, '«el codeudor gana» va al ingreso del codeudor, no al del titular');
+igual(dato(r, 'ingresoMensual'), undefined, 'y no toca el ingreso del titular');
+r = E('tiene 45 años');
+afirmar(r.datos.some((d) => d.k === 'edad' && d.valor === 45), '«tiene 45 años» es la edad, no el plazo');
+igual(dato(r, 'plazoAnios'), undefined, 'y no cambia el plazo');
+r = E('nació en 1980');
+afirmar(r.datos.some((d) => d.k === 'fechaNacimiento' && d.soloAnio === 1980), '«nació en 1980» se toma como año de nacimiento');
+r = E('la cuota inicial es de 80 millones');
+igual(dato(r, 'cuotaInicial'), 80000000, 'cuota inicial');
+r = E('pide el 70% del valor');
+afirmar(r.datos.some((d) => d.k === 'montoSolicitado' && d.pctDelValor === 70), '«pide el 70 %» es un porcentaje del valor del inmueble');
 
 console.log('Ayuda');
 const I = Arko.indice([{ id: 'a', titulo: 'Emitir el concepto de viabilidad', texto: 'Abra Análisis y concepto y pulse Emitir concepto.' }, { id: 'b', titulo: 'Crear un usuario', texto: 'En Administración cree el usuario.' }]);

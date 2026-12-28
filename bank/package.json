@@ -14,7 +14,8 @@
     "prueba:lector": "node pruebas/lector.mjs",
     "prueba:arko": "node pruebas/arko.mjs",
     "prueba:humo": "node pruebas/humo.mjs",
-    "prueba": "npm run verificar-sin-datos && npm run comprobar && npm run prueba:unitarias && npm run prueba:lector && npm run prueba:arko && npm run prueba:humo"
+    "prueba:cifrado": "node pruebas/cifrado.mjs",
+    "prueba": "npm run verificar-sin-datos && npm run comprobar && npm run prueba:unitarias && npm run prueba:lector && npm run prueba:arko && npm run prueba:humo && npm run prueba:cifrado"
   },
   "devDependencies": {
     "@tesseract.js-data/spa": "1.0.0",

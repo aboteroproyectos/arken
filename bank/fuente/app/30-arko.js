@@ -522,13 +522,13 @@ const ArkoUI = (function(){
     'Trabajo sin internet y sin inteligencia artificial externa: todo pasa aquí, en su equipo, y cada acción queda en la auditoría con su usuario.</p>' });
   INTENCION.capacidades = () => ({ html:'<p>Esto es lo que puedo hacer. Pídamelo con sus palabras:</p>' + lista([
       '<b>Clientes:</b> «crea un cliente asalariado llamado Ana Ruiz, cédula 52123456, quiere hipotecario», «abre a Laura», «busca a Ríos».',
-      '<b>Registrar datos:</b> «gana 8 millones y medio, el inmueble vale 350 y pide 250 a 20 años», «su puntaje es 780», «nació el 15/03/1980», «teléfono 3001234567».',
-      '<b>Estados y notas:</b> «marca como radicado en Bancolombia», «anota que traerá el extracto el lunes».',
+      '<b>Registrar datos:</b> «gana 8 millones y medio, el inmueble vale 350 y pide 250 a 20 años», «su puntaje es 780», «tiene 45 años», «la cuota inicial es de 80 millones», «el codeudor gana 4 millones», «no tiene reportes», «teléfono 3001234567».',
+      '<b>Estados y notas:</b> «marca como radicado en Bancolombia», «anota que traerá el extracto el lunes», «elimina la nota».',
       '<b>Análisis:</b> «¿cuál es la mejor opción?», «¿es viable en Davivienda?», «¿cuánto le prestan?», «emite el concepto».',
       '<b>Documentos:</b> «¿qué le falta?», «¿qué documentos pide un leasing para independiente?».',
-      '<b>Cálculos:</b> «simula 200 millones a 20 años al 12 %», «¿qué banco tiene la mejor tasa en hipotecario?».',
+      '<b>Cálculos:</b> «simula 200 millones a 20 años al 12 %», «¿qué banco tiene la mejor tasa en hipotecario?», «sube la tasa de Davivienda hipotecario a 13 %», «¿cuál es el salario mínimo?».',
       '<b>Cartera:</b> «¿qué tengo pendiente hoy?», «clientes viables en el FNA», «¿cuántos están aprobados?».',
-      '<b>Programa:</b> «ir a documentos», «haz un respaldo», «deshacer», «¿qué hice hoy?», «¿qué es DSCR?», «¿cómo emito un concepto?».'
+      '<b>Programa:</b> «ir a documentos», «haz un respaldo», «imprime el concepto», «exporta los clientes a Excel», «deshacer», «¿qué hice hoy?», «¿qué es DSCR?», «¿cómo emito un concepto?».'
     ]) + '<p class="small muted">Atajo: Ctrl + K abre y cierra este panel. Con ↑ recupera lo último que escribió.</p>',
     botones:[b('¿Qué tengo pendiente hoy?', '¿qué tengo pendiente hoy?'), b('Crear un cliente', 'crear un cliente nuevo')] });
   INTENCION.confirmar = () => ({ html:'<p>No tengo nada pendiente por confirmar. ¿Qué necesita?</p>' });
