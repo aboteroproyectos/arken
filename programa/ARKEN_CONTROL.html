@@ -33955,6 +33955,9 @@ function tabContratos(p, cont){
         '<td><span class="tag ' + (k.estado==='vigente'?'ok':k.estado==='liquidado'?'brass':'warn') + '">' + esc(k.estado) + '</span></td>' +
         '<td class="act">' + btnAbrir('contratos', k) + '<button class="btn xs" data-cver="' + k.id + '" type="button">Ver</button> ' +
         '<button class="btn xs" data-ced="' + k.id + '" type="button">Editar</button> ' +
+        '<button class="btn xs' + ((p.liquidacionesContrato||[]).some(z => z.idContrato === k.id && !z.anulada) ? ' primary' : '') +
+          '" data-cliq="' + k.id + '" type="button" title="Liquidación final y paz y salvo">' +
+          ((p.liquidacionesContrato||[]).some(z => z.idContrato === k.id && !z.anulada) ? 'Liquidación' : 'Liquidar') + '</button> ' +
         '<button class="btn xs" data-clock="' + k.id + '" type="button">' + (k.cerrado?'Abrir':'Cerrar') + '</button> ' +
         (k.cerrado ? '<button class="btn xs' + ((k.otrosies||[]).length ? ' primary' : '') + '" data-cos="' + k.id + '" type="button">Otrosí' +
           ((k.otrosies||[]).length ? ' (' + k.otrosies.length + ')' : '') + '</button> ' : '') +
@@ -33968,6 +33971,7 @@ function tabContratos(p, cont){
   $$('[data-cver]').forEach(b => b.onclick = () => Documentos.previsualizar(docContrato(p, Modelo.contrato(p, b.dataset.cver))));
   $$('[data-ced]').forEach(b => b.onclick = () => editarContrato(p, b.dataset.ced));
   $$('[data-cos]').forEach(b => b.onclick = () => otroSiContrato(p, b.dataset.cos));
+  $$('[data-cliq]').forEach(b => b.onclick = () => liquidarContrato(p, b.dataset.cliq));
   $$('[data-clock]').forEach(b => b.onclick = async () => {
     const k = Modelo.contrato(p, b.dataset.clock);
     if (k.cerrado){
@@ -54783,6 +54787,13 @@ const Ayuda = (function(){
     'contratado ni lo presupuestado. La columna <b>Deducciones</b> suma retenido de obra, retefuente, ICA, IVA, ' +
     'descuento de obra y otras retenciones en una sola cifra, junto a las columnas de Retenido y Retefuente que ya ' +
     'se muestran por separado.</p>' +
+    '<h4>Liquidación final y paz y salvo</h4><p>En la pestaña Contratos, el botón <b>Liquidar</b> de cada contrato arma el acta de liquidación: ' +
+    'valor inicial, otrosíes, lo ejecutado en cortes, lo que no se ejecutó, los cortes sin pagar, el retenido por devolver, el anticipo sin amortizar ' +
+    'y los descuentos que se escriban en el acta (daños, materiales, multas). El resultado es el <b>saldo a favor</b> del contratista o del contratante. ' +
+    'Debajo va la lista de paz y salvo (obra recibida, salarios, PILA, equipos, aseo, SG-SST, terceros y póliza de estabilidad): ' +
+    'si un requisito queda <b>pendiente</b>, el acta sale «con salvedades» y no declara paz y salvo total. ' +
+    'Al guardar recibe consecutivo LQ-0001 y, si se deja marcado, el contrato pasa a <b>liquidado</b> y queda cerrado. ' +
+    'El botón cambia a <b>Liquidación</b> para ver el acta o anularla.</p>' +
     '<h4>Devolución de retenido</h4><p>Siempre atada a un contrato, con serie de consecutivos propia, y nunca ' +
     'superior al saldo de retenido acumulado en los cortes.</p>' +
     '<h4>Anticipos</h4><p>El anticipo se puede causar tanto en un <b>corte de obra</b> como en un <b>documento de pago</b>, con el mismo tratamiento: se registra el anticipo pactado, lo pagado, lo amortizado en ese documento, el amortizado acumulado (de todos los documentos y cortes) y el saldo pendiente por amortizar. Un corte puede crearse <b>sin actividades de obra si y sólo si es para el pago de un anticipo</b>. El botón <b>Resumen de contratos</b> —en negro, junto a «Devolución de retenido»— muestra, por cada contrato, el anticipo pagado, lo amortizado, lo que falta por amortizar y el total de deducciones de sus cortes.</p>';
@@ -63797,9 +63808,10 @@ adPUC = function(c){
    segunda fórmula— y cada indicador se calcula aislado: si un dato falta,
    ese indicador muestra «—» y el resto del tablero sigue en pie.
    ════════════════════════════════════════════════════════════════════════ */
-const ARKEN_VERSION = '20.6.0';
+const ARKEN_VERSION = '20.7.0';
 const ARKEN_VERSION_FECHA = '2026-11-08';
 const HISTORIAL_VERSIONES = [
+  ['20.7.0', '2026-12-30', 'Liquidación final y paz y salvo del contratista. En 05 Causaciones › Contratos, el botón «Liquidar» arma el acta con el balance del contrato, los cortes, el retenido por devolver, el anticipo sin amortizar, los descuentos del acta y el saldo final, más la lista de paz y salvo; con requisitos pendientes el acta sale con salvedades. Consecutivo LQ propio y el contrato queda liquidado y cerrado.'],
   ['20.6.0', '2026-12-28', 'Libros confiables. Cierre mensual de toda la empresa con libro sellado (huella SHA-256 encadenada mes a mes) y reapertura sólo con dos firmas; los cambios posteriores se ven como diferencia y se ajustan en un mes abierto. Anulación de comprobantes manuales con reversión, consecutivos propios por tipo de comprobante y bitácora encadenada con valores antes y después. Para cerrar un mes, todo renglón de cuentas por cobrar o por pagar debe tener tercero; la nómina se contabiliza por trabajador y los aportes por entidad. La nómina asignada a actividades suma al invertido de obra, una política de IVA por proyecto explica la diferencia entre obra y contabilidad, y los pagos del cliente se aplican a sus documentos de cobro.'],
   ['20.5.0', '2026-12-28', 'Vigencia 2027 y protección de la contabilidad. Nómina: valores oficiales 2027 (salario mínimo $1.927.746, Decreto 1985 de 2026; auxilio de transporte $294.254, Decreto 1986 de 2026; UVT del proyecto de la DIAN), nueva tabla de retención por salarios de la Ley 2646 de 2026 (9 % entre 65 y 95 UVT), topes de 630 y 1.180 UVT, exoneración de salud, SENA e ICBF hasta 3 salarios mínimos con aportes sobre el exceso, y recargo dominical del 100 % desde el 1 de julio de 2027. Contabilidad: botón para cargar las tarifas y bases del Decreto 572 de 2025 en 2026 y 2027, aviso cuando una fecha no tiene vigencia o la vigencia está en ceros, y base mínima de retención por concepto. No se pueden eliminar documentos, cortes ni nóminas pagados o cerrados; al marcar un pago se pide la fecha real del giro. Todo queda por validar con el contador.'],
   ['20.4.0', '2026-12-23', 'Librerías al día y más seguras: lector de PDF (pdf.js 6.5), lector de Excel (SheetJS 0.20.3) y reconocimiento de texto de fotos y escaneos (Tesseract 7). Se cierran las fallas de seguridad conocidas de las versiones anteriores y la lectura de archivos de Excel vuelve a correr aislada del resto del programa. Todo sigue funcionando sin internet y los PDF, el Formulario Único Nacional y los informes salen igual.'],
@@ -106811,6 +106823,321 @@ function imprimirFormularioUnico(p){ return FunOficial.imprimir(p); }
 
   window.ARKEN_V206 = { sha256, canon, verificarBitacora, sellados, diferenciasMes, todosVivos, sinTercero, cerrarHasta, reabrir, finMes, ivaEnObra, aplicarIngresos, registrarRastro };
 })();
+
+</script>
+<script id="v20-7-liquidacion">
+/* ══════════════════════════════════════════════════════════════════════════
+   ARKEN CONTROL 20.7 · LIQUIDACIÓN FINAL Y PAZ Y SALVO DEL CONTRATISTA
+   Módulo 05 Causaciones › Contratos › botón «Liquidar».
+   Cierra un contrato de obra con sus cifras reales: valor contratado y
+   otrosíes, cortes ejecutados, deducciones, retenido por devolver, anticipo
+   sin amortizar, cortes sin pagar y descuentos de la liquidación. Arma el
+   saldo final y la lista de paz y salvo; si algo queda pendiente el acta
+   sale «con salvedades» y no declara paz y salvo total.
+   Se guarda en p.liquidacionesContrato con consecutivo propio LQ-0001.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+const ITEMS_PAZ_SALVO = [
+  { k:'recibo',     n:'Obra recibida a satisfacción por la residencia o la interventoría' },
+  { k:'cantidades', n:'Cantidades finales conciliadas con los cortes de obra' },
+  { k:'salarios',   n:'Salarios y prestaciones sociales del personal del contratista pagados' },
+  { k:'pila',       n:'Aportes a seguridad social y parafiscales (PILA) del personal durante todo el contrato' },
+  { k:'equipos',    n:'Herramientas, equipos y materiales entregados por el contratante devueltos o descontados' },
+  { k:'aseo',       n:'Sobrantes y escombros retirados, zona de trabajo entregada limpia' },
+  { k:'sst',        n:'Sin accidentes ni incidentes de trabajo pendientes de reporte o investigación (SG-SST)' },
+  { k:'terceros',   n:'Sin reclamaciones de proveedores, subcontratistas o terceros del contratista' },
+  { k:'garantias',  n:'Póliza de estabilidad y calidad de la obra entregada y vigente' }
+];
+const ESTADOS_PAZ_SALVO = [ { v:'cumple', n:'Cumple' }, { v:'pendiente', n:'Pendiente' }, { v:'na', n:'No aplica' } ];
+
+/** Cifras de la liquidación de un contrato. `q` trae lo que se escribe en el acta (descuentos, fecha). */
+function cifrasLiquidacionContrato(p, k, q){
+  q = q || {};
+  const cortes = (p.cortes || []).filter(c => c.idContrato === k.id)
+    .slice().sort((a,b) => String(a.fecha).localeCompare(String(b.fecha)) || (Number(a.numeroCorte||0) - Number(b.numeroCorte||0)));
+  const filas = cortes.map(c => ({ c, l: Calculo.liquidacionCorte(p, c) }));
+  const suma = f => redondear(filas.reduce((t,x) => t + Number(f(x)||0), 0));
+  const valor = redondear(Calculo.totalContrato(k));
+  const valorOtrosies = redondear((k.otrosies || []).reduce((t,o) =>
+    t + (o.lineas || []).reduce((s,l) => s + Number(l.cantidad||0) * Number(l.precioUnitario||0), 0), 0));
+  const ejecutado = suma(x => x.l.total);
+  const noEjecutado = redondear(valor - ejecutado);
+  const retenido = suma(x => x.l.retenido);
+  const retenciones = suma(x => x.l.retefuente + x.l.reteica + x.l.reteiva);
+  const descuentosCortes = suma(x => x.l.descuento + x.l.otras);
+  const amortizado = suma(x => x.l.amortizacion);
+  const anticipoCortes = suma(x => x.l.pagoAnticipo);
+  const neto = suma(x => x.l.neto);
+  const pagado = suma(x => x.c.pagado ? x.l.neto : 0);
+  const porPagar = redondear(neto - pagado);
+  const devuelto = redondear(Calculo.retenidoDevuelto(p, k.id));
+  const saldoRetenido = redondear(Calculo.saldoRetenido(p, k.id));
+  const anticipoPagado = redondear(Calculo.anticiposPagados(p, k.idProveedor, k.id));
+  const anticipoAmortizado = redondear(Calculo.anticiposAmortizados(p, k.idProveedor, k.id));
+  const anticipoPendiente = Math.max(0, redondear(anticipoPagado - anticipoAmortizado));
+  const descuentos = (q.descuentos || []).filter(d => Number(d.valor||0) > 0);
+  const descuentosActa = redondear(descuentos.reduce((t,d) => t + Number(d.valor||0), 0));
+  const saldoFinal = redondear(porPagar + saldoRetenido - anticipoPendiente - descuentosActa);
+  return { cortes: filas, valor, valorInicial: redondear(valor - valorOtrosies), valorOtrosies, ejecutado, noEjecutado,
+    pctEjecutado: valor > 0 ? ejecutado / valor * 100 : 0, retenido, retenciones, descuentosCortes, amortizado, anticipoCortes,
+    neto, pagado, porPagar, devuelto, saldoRetenido, anticipoPagado, anticipoAmortizado, anticipoPendiente,
+    descuentos, descuentosActa, saldoFinal };
+}
+
+/** Cantidades finales por ítem: contratado, ejecutado y saldo que se libera. */
+function cantidadesFinalesContrato(p, k){
+  return (k.lineas || []).map(lc => {
+    const ins = Modelo.insumo(p, lc.idInsumo) || {};
+    const eje = (p.cortes || []).filter(c => c.idContrato === k.id).reduce((t,c) =>
+      t + (c.lineas || []).filter(x => x.idLineaContrato === lc.id).reduce((s,x) => s + Number(x.cantidad||0), 0), 0);
+    const pu = Number(lc.precioUnitario||0), con = Number(lc.cantidad||0);
+    return { nombre: ins.nombre || '—', unidad: ins.unidad || '', contratado: con, ejecutado: eje,
+      saldo: con - eje, pu, valorContratado: con * pu, valorEjecutado: eje * pu };
+  });
+}
+
+function pazSalvoCompleto(q){
+  return !ITEMS_PAZ_SALVO.some(it => ((q.pazSalvo || {})[it.k] || {}).estado === 'pendiente');
+}
+
+/** Documento del acta. `borrador` = vista previa sin consecutivo. */
+function docLiquidacionContrato(p, k, q, borrador){
+  const pv = Modelo.proveedor(p, k.idProveedor) || {};
+  const x = cifrasLiquidacionContrato(p, k, q);
+  const items = cantidadesFinalesContrato(p, k);
+  const completo = pazSalvoCompleto(q);
+  const der = { halign:'right' };
+  const consecutivo = borrador ? 'BORRADOR' : (q.consecutivo || '');
+  const ident = ((pv.tipoDocumento||'') + ' ' + (pv.identificacion||'') + (pv.dv ? '-' + pv.dv : '')).trim() || '—';
+  const nit = (S.empresa.nit || '—') + (S.empresa.dv ? '-' + S.empresa.dv : '');
+  const plazo = (k.fechaInicio || k.fechaFin)
+    ? ((k.fechaInicio ? fmtFecha(k.fechaInicio) : '—') + ' al ' + (k.fechaFin ? fmtFecha(k.fechaFin) : '—')) : 'No registrado';
+  const g = (typeof estadoGarantias === 'function') ? estadoGarantias(p, k) : null;
+  const estab = (k.polizas || []).find(z => z.tipo === 'estabilidad');
+  const ps = q.pazSalvo || {};
+  const saldoTxt = x.saldoFinal >= 0 ? 'Saldo a favor del contratista' : 'Saldo a favor del contratante';
+
+  return {
+    nombre: 'ARKEN_liquidacion_' + String(consecutivo || 'borrador').replace(/[^\w-]/g,''),
+    titulo: completo ? 'Acta de liquidación final y paz y salvo' : 'Acta de liquidación final con salvedades',
+    subtitulo: 'Contrato ' + (k.consecutivo || '') + ' · ' + (pv.razonSocial || '') + (k.objeto ? ' · ' + k.objeto : ''),
+    codigo: consecutivo,
+    destacado: { l: saldoTxt, v: money(Math.abs(x.saldoFinal)) },
+    documento: 'Liquidación ' + (borrador ? '(borrador)' : consecutivo),
+    archivo: { tipo: 'Liquidación y paz y salvo', consecutivo: borrador ? '' : consecutivo, tercero: pv.razonSocial || '' },
+    pestana: 'Contratos',
+    proyecto: p, orientacion: 'p',
+    bloques: [
+      { t:'sec', txt:'Partes y contrato' },
+      { t:'kv', cols:3, pares:[
+        ['Contratante', S.empresa.razonSocial || '—'], ['NIT del contratante', nit], ['Fecha de la liquidación', fmtFecha(q.fecha)],
+        ['Contratista', pv.razonSocial || '—'], ['Identificación', ident], ['Recibo de la obra', q.fechaRecibo ? fmtFecha(q.fechaRecibo) : '—'],
+        ['Contrato', (k.consecutivo || '—') + ' del ' + fmtFecha(k.fecha)], ['Plazo', plazo],
+        ['Otrosíes', (k.otrosies || []).length ? String(k.otrosies.length) + ' · ' + money(x.valorOtrosies) : 'Ninguno'],
+        ['Objeto', k.objeto || '—'],
+        ['Cuenta para el pago', [k.banco, k.tipoCuenta, k.numeroCuenta].filter(Boolean).join(' ') || '—'],
+        ['Cortes de obra', String(x.cortes.length)] ] },
+
+      { t:'sec', txt:'Balance del contrato' },
+      { t:'totales', ancho:110, lineas:[
+        { lab:'Valor inicial del contrato', val: money(x.valorInicial) },
+        { lab:'(+) Otrosíes', val: money(x.valorOtrosies), tenue: !x.valorOtrosies },
+        { lab:'Valor final del contrato', val: money(x.valor), fuerte:true },
+        { lab:'Valor ejecutado en cortes (' + pct(x.pctEjecutado) + ')', val: money(x.ejecutado) },
+        { lab:'Valor no ejecutado — se libera del contrato', val: money(x.noEjecutado), tenue:true } ] },
+
+      { t:'sec', txt:'Cortes de obra' },
+      { t:'tabla', tam:6.6,
+        head:[[ 'Corte', 'Fecha', { content:'Valor', styles:der }, { content:'(+) Anticipo', styles:der }, { content:'Retenido', styles:der },
+          { content:'Retenciones', styles:der }, { content:'Amort. anticipo', styles:der },
+          { content:'Neto', styles:der }, 'Pago' ]],
+        body: x.cortes.length ? x.cortes.map(r => [
+          (r.c.consecutivo || '') + (r.c.numeroCorte ? ' · N.° ' + r.c.numeroCorte : ''), fmtFecha(r.c.fecha),
+          { content: money(r.l.total), styles:der }, { content: money(r.l.pagoAnticipo), styles:der }, { content: money(r.l.retenido), styles:der },
+          { content: money(r.l.retefuente + r.l.reteica + r.l.reteiva + r.l.descuento + r.l.otras), styles:der },
+          { content: money(r.l.amortizacion), styles:der }, { content: money(r.l.neto), styles:der },
+          r.c.pagado ? ('Pagado' + (r.c.fechaPago ? ' ' + fmtFecha(r.c.fechaPago) : '')) : 'POR PAGAR' ])
+          : [['Sin cortes', '', '', '', '', '', '', '', '']],
+        foot:[[ { content:'TOTALES', colSpan:2 }, { content: money(x.ejecutado), styles:der },
+          { content: money(x.anticipoCortes), styles:der }, { content: money(x.retenido), styles:der }, { content: money(x.retenciones + x.descuentosCortes), styles:der },
+          { content: money(x.amortizado), styles:der }, { content: money(x.neto), styles:der }, '' ]] },
+
+      { t:'sec', txt:'Liquidación del saldo' },
+      { t:'totales', ancho:132, lineas:[
+        { lab:'Neto de cortes de obra (incluye anticipo girado en cortes)', val: money(x.neto) },
+        { lab:'(−) Cortes ya pagados', val: money(-x.pagado) },
+        { lab:'Cortes pendientes de pago', val: money(x.porPagar) },
+        { lab:'(+) Retenido por devolver: ' + money(x.retenido) + ' retenido − ' + money(x.devuelto) + ' devuelto', val: money(x.saldoRetenido) },
+        { lab:'(−) Anticipo sin amortizar (pagado ' + money(x.anticipoPagado) + ')', val: money(-x.anticipoPendiente) },
+        ...x.descuentos.map(d => ({ lab:'(−) ' + (d.concepto || 'Descuento'), val: money(-Number(d.valor||0)) })),
+        { lab: saldoTxt.toUpperCase(), val: money(x.saldoFinal), fuerte:true } ] },
+      (x.saldoRetenido > 0 ? { t:'nota', txt:'El retenido por devolver se gira con el documento «Devolución de retenido» del módulo 05 Causaciones, una vez firmada esta acta.' } : null),
+      (x.saldoFinal < 0 ? { t:'nota', txt:'El saldo queda a favor del contratante: el contratista debe reintegrarlo antes de firmarse el paz y salvo.' } : null),
+
+      { t:'sec', txt:'Cantidades finales' },
+      { t:'tabla', tam:6.4,
+        head:[[ 'Ítem', 'Un', { content:'Contratado', styles:der }, { content:'Ejecutado', styles:der },
+          { content:'Saldo', styles:der }, { content:'V. unitario', styles:der }, { content:'Valor ejecutado', styles:der } ]],
+        anchos:{ 0:{ cellWidth:62 } },
+        body: items.length ? items.map(i => [ i.nombre, i.unidad,
+          { content: cant(i.contratado), styles:der }, { content: cant(i.ejecutado), styles:der },
+          { content: cant(i.saldo), styles:der }, { content: money2Imp(i.pu), styles:der },
+          { content: money2Imp(i.valorEjecutado), styles:der } ]) : [['Sin ítems', '', '', '', '', '', '']],
+        foot:[[ { content:'TOTAL EJECUTADO', colSpan:6 }, { content: money(x.ejecutado), styles:der } ]] },
+
+      { t:'sec', txt:'Paz y salvo' },
+      { t:'tabla', tam:6.8,
+        head:[[ 'Requisito', 'Estado', 'Observación' ]],
+        anchos:{ 0:{ cellWidth:92 }, 1:{ cellWidth:20 } },
+        body: ITEMS_PAZ_SALVO.map(it => {
+          const v = ps[it.k] || {};
+          let obs = v.obs || '';
+          if (it.k === 'garantias' && !obs){
+            obs = estab ? ('Póliza ' + (estab.numero || '') + ' ' + (estab.aseguradora || '') + ' vigente hasta ' + (estab.hasta ? fmtFecha(estab.hasta) : '—')).replace(/\s+/g,' ')
+                        : (g && g.valor < 20000000 ? 'Contrato menor a $20.000.000' : 'Sin póliza registrada');
+          }
+          return [ it.n, (ESTADOS_PAZ_SALVO.find(e => e.v === v.estado) || { n:'—' }).n.toUpperCase(), obs ];
+        }) },
+      (q.salvedades ? { t:'texto', txt:'Salvedades y constancias: ' + q.salvedades, tam:8 } : null),
+
+      { t:'sec', txt:'Declaraciones' },
+      { t:'texto', tam:7.6, txt: completo
+        ? ('Las partes aprueban las cifras de esta acta. Con el pago del saldo aquí liquidado, el contratista ' + (pv.razonSocial || '') +
+           ' y ' + (S.empresa.razonSocial || 'el contratante') + ' se declaran a paz y salvo por todo concepto derivado del contrato ' +
+           (k.consecutivo || '') + ' y sus otrosíes, incluidos obra ejecutada, mayores cantidades, retenidos, anticipos y reajustes. ' +
+           'Quedan vigentes las garantías de estabilidad y calidad de la obra y las obligaciones que por ley sobreviven a la terminación del contrato.')
+        : ('Las partes aprueban las cifras de esta acta. El paz y salvo total queda sujeto a que se cumplan los requisitos marcados como PENDIENTE ' +
+           'y las salvedades anotadas. Mientras tanto el contratante puede retener el saldo correspondiente. ' +
+           'Quedan vigentes las garantías de estabilidad y calidad de la obra y las obligaciones que por ley sobreviven a la terminación del contrato.') },
+      { t:'nota', txt:'Cifras tomadas de ARKEN CONTROL a la fecha de la liquidación: contrato, otrosíes, cortes de obra, devoluciones de retenido y anticipos del módulo 05. ' +
+        'Revise el acta con el área jurídica y contable antes de firmar.' },
+      { t:'firmas', firmas:[
+        { n: q.firmaContratante || 'Nombre y firma', s:'Contratante — ' + (S.empresa.razonSocial || '') },
+        { n: q.firmaInterventoria || 'Nombre y firma', s:'Residente o interventoría' },
+        { n: pv.razonSocial || '____________________', s:'Contratista — ' + ident } ] }
+    ].filter(Boolean)
+  };
+}
+
+/** Ventana para liquidar un contrato (o ver la liquidación ya guardada). */
+function liquidarContrato(p, idContrato){
+  const k = Modelo.contrato(p, idContrato); if (!k) return;
+  const pv = Modelo.proveedor(p, k.idProveedor) || {};
+  p.liquidacionesContrato = p.liquidacionesContrato || [];
+  const previa = p.liquidacionesContrato.filter(z => z.idContrato === k.id && !z.anulada).slice(-1)[0];
+  if (previa){
+    UI.modal({ titulo:'Liquidación ' + previa.consecutivo, eyebrow:'Módulo 05 · Contratos', ancho:'wide',
+      cuerpo:'<p>El contrato <b>' + esc(k.consecutivo) + '</b> de <b>' + esc(pv.razonSocial||'') + '</b> ya se liquidó el ' +
+        esc(fmtFecha(previa.fecha)) + ' con saldo final de <b>' + esc(money(previa.saldoFinal)) + '</b>.</p>' +
+        '<p class="muted small">Registró ' + esc(previa.usuario||'') + ' · ' + esc(fmtSello(previa.creado)) + '. ' +
+        'Para rehacerla, anule esta liquidación: el contrato vuelve a quedar vigente.</p>',
+      botones:[ { texto:'Cerrar' },
+        { texto:'Anular liquidación', clase:'danger', accion: async m => {
+          if (!Reglas.exigir('crearContratos', 'anular una liquidación')) return;
+          const ok = await UI.confirmar({ titulo:'Anular liquidación', mensaje:'La liquidación ' + previa.consecutivo + ' quedará anulada y el contrato volverá a estado vigente.', textoAceptar:'Anular' });
+          if (!ok) return;
+          previa.anulada = true; previa.anuladaPor = ((Sesion.usuario||{}).usuario||''); previa.fechaAnulacion = Date.now();
+          if (k.estado === 'liquidado') k.estado = 'vigente';
+          Modelo.auditar('anular', 'liquidación de contrato', previa.consecutivo + ' · ' + k.consecutivo, p.id);
+          m.cerrar(); App.guardar(); App.render(); } },
+        { texto:'Ver acta', clase:'primary', accion: m => { m.cerrar(); Documentos.previsualizar(docLiquidacionContrato(p, k, previa)); } } ] });
+    return;
+  }
+  if (!Reglas.exigir('crearContratos', 'liquidar un contrato')) return;
+  const q = { fecha: hoyISO(), fechaRecibo: k.fechaFin && k.fechaFin < hoyISO() ? k.fechaFin : hoyISO(),
+    descuentos: [], pazSalvo: {}, salvedades: '', firmaContratante: S.empresa.representanteLegal || S.empresa.representante || '', firmaInterventoria: '',
+    cerrarContrato: true };
+  const g = (typeof estadoGarantias === 'function') ? estadoGarantias(p, k) : null;
+  ITEMS_PAZ_SALVO.forEach(it => { q.pazSalvo[it.k] = { estado: 'cumple', obs: '' }; });
+  if (g && g.valor < 20000000 && !(k.polizas||[]).some(z => z.tipo === 'estabilidad')) q.pazSalvo.garantias.estado = 'na';
+  else if (!(k.polizas||[]).some(z => z.tipo === 'estabilidad')) q.pazSalvo.garantias.estado = 'pendiente';
+
+  const filaDesc = (d, i) => '<tr><td><input data-dc="' + i + '" value="' + esc(d.concepto||'') + '" placeholder="Concepto (daños, materiales, multas…)"></td>' +
+    '<td class="n"><input data-dv="' + i + '" type="number" min="0" step="1" value="' + (Number(d.valor)||'') + '" style="text-align:right"></td>' +
+    '<td><button class="btn xs danger" data-dx="' + i + '" type="button">✕</button></td></tr>';
+
+  let m; m = UI.modal({
+    titulo:'Liquidar contrato ' + k.consecutivo, eyebrow:'Módulo 05 · Liquidación y paz y salvo', ancho:'xwide', fijo:true,
+    cuerpo:
+      '<div class="muted small" style="margin-bottom:8px">' + esc(pv.razonSocial||'') + ' · ' + esc(k.objeto||'') + '</div>' +
+      '<div class="grid g4">' +
+        '<div class="field"><label>Fecha de la liquidación *</label><input id="lqFecha" type="date" value="' + q.fecha + '"></div>' +
+        '<div class="field"><label>Recibo de la obra</label><input id="lqRecibo" type="date" value="' + q.fechaRecibo + '"></div>' +
+        '<div class="field"><label>Firma por el contratante</label><input id="lqFirmaC" value="' + esc(q.firmaContratante) + '" placeholder="Nombre del representante"></div>' +
+        '<div class="field"><label>Residente o interventoría</label><input id="lqFirmaI" value="" placeholder="Nombre"></div>' +
+      '</div>' +
+      '<div id="lqCifras"></div>' +
+      '<div class="p-sec">Descuentos de la liquidación</div>' +
+      '<div class="tw"><table class="t" id="lqDesc"><thead><tr><th>Concepto</th><th class="n" style="width:180px">Valor</th><th></th></tr></thead><tbody></tbody></table></div>' +
+      '<div class="btn-row" style="margin:6px 0 10px"><button class="btn sm" id="lqAddDesc" type="button">+ Agregar descuento</button></div>' +
+      '<div class="p-sec">Paz y salvo</div>' +
+      '<div class="tw"><table class="t"><thead><tr><th>Requisito</th><th style="width:130px">Estado</th><th>Observación</th></tr></thead><tbody>' +
+        ITEMS_PAZ_SALVO.map(it => '<tr><td class="small">' + esc(it.n) + '</td><td><select data-pe="' + it.k + '">' +
+          UI.selectOpts(ESTADOS_PAZ_SALVO, q.pazSalvo[it.k].estado) + '</select></td>' +
+          '<td><input data-po="' + it.k + '" value="" placeholder="Soporte o comentario"></td></tr>').join('') +
+      '</tbody></table></div>' +
+      '<div class="field" style="margin-top:10px"><label>Salvedades y constancias</label><textarea id="lqSalv" rows="2" placeholder="Lo que alguna de las partes deja anotado"></textarea></div>' +
+      '<label class="small" style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" id="lqCerrar" checked> Al guardar, marcar el contrato como <b>liquidado</b> y cerrarlo</label>',
+    botones:[
+      { texto:'Cancelar' },
+      { texto:'Vista previa', accion: () => { leer(); Documentos.previsualizar(docLiquidacionContrato(p, k, q, true)); } },
+      { texto:'Guardar liquidación', clase:'primary', accion: async mm => {
+        leer();
+        if (!q.fecha){ UI.toast('Escriba la fecha de la liquidación', 'bad'); return; }
+        if (typeof dentroCierreContable === 'function' && dentroCierreContable(p, q.fecha)){ UI.toast('Esa fecha está en un periodo contable cerrado', 'bad'); return; }
+        const x = cifrasLiquidacionContrato(p, k, q);
+        const ok = await UI.confirmar({ titulo:'Guardar liquidación', eyebrow:'Queda registrado en auditoría',
+          mensaje:'Se guardará la liquidación del contrato ' + k.consecutivo + ' con saldo final de ' + money(x.saldoFinal) +
+            (pazSalvoCompleto(q) ? ' y paz y salvo total.' : ' y salvedades (hay requisitos pendientes).'),
+          textoAceptar:'Guardar' });
+        if (!ok) return;
+        const reg = Object.assign({}, q, {
+          id: uid('lq'), consecutivo: Modelo.siguienteConsecutivo(p, 'liquidacionContrato', 'LQ'),
+          idContrato: k.id, idProveedor: k.idProveedor, saldoFinal: x.saldoFinal, valor: x.valor, ejecutado: x.ejecutado,
+          pazSalvoTotal: pazSalvoCompleto(q), usuario: ((Sesion.usuario||{}).usuario||''), creado: Date.now() });
+        delete reg.cerrarContrato;
+        p.liquidacionesContrato.push(reg);
+        if (q.cerrarContrato){ k.estado = 'liquidado'; k.cerrado = true; }
+        Modelo.auditar('liquidar', 'contrato', k.consecutivo + ' · ' + reg.consecutivo + ' · saldo ' + money(x.saldoFinal), p.id);
+        App.guardar(); mm.cerrar(); App.render();
+        Documentos.previsualizar(docLiquidacionContrato(p, k, reg));
+      } }
+    ]
+  });
+
+  function leer(){
+    const el = m.el;
+    q.fecha = $('#lqFecha', el).value; q.fechaRecibo = $('#lqRecibo', el).value;
+    q.firmaContratante = $('#lqFirmaC', el).value.trim(); q.firmaInterventoria = $('#lqFirmaI', el).value.trim();
+    q.salvedades = $('#lqSalv', el).value.trim(); q.cerrarContrato = $('#lqCerrar', el).checked;
+    $$('[data-pe]', el).forEach(s => { q.pazSalvo[s.dataset.pe].estado = s.value; });
+    $$('[data-po]', el).forEach(s => { q.pazSalvo[s.dataset.po].obs = s.value.trim(); });
+  }
+  function pintaCifras(){
+    const x = cifrasLiquidacionContrato(p, k, q);
+    $('#lqCifras', m.el).innerHTML =
+      '<div class="grid g4" style="margin:10px 0">' +
+        [['Valor del contrato', x.valor], ['Ejecutado en cortes', x.ejecutado], ['Cortes por pagar', x.porPagar],
+         ['Retenido por devolver', x.saldoRetenido], ['Anticipo sin amortizar', -x.anticipoPendiente],
+         ['Descuentos del acta', -x.descuentosActa], ['No ejecutado (se libera)', x.noEjecutado],
+         [x.saldoFinal >= 0 ? 'SALDO A FAVOR DEL CONTRATISTA' : 'SALDO A FAVOR DEL CONTRATANTE', x.saldoFinal]]
+        .map((c,i) => '<div class="card" style="padding:8px 10px' + (i === 7 ? ';border-color:#C9A86E' : '') + '"><div class="muted small">' + esc(c[0]) +
+          '</div><div style="font-size:' + (i === 7 ? '18px;font-weight:600' : '15px') + '">' + esc(money(c[1])) + '</div></div>').join('') +
+      '</div>';
+  }
+  function pintaDesc(){
+    const tb = $('#lqDesc tbody', m.el);
+    tb.innerHTML = q.descuentos.length ? q.descuentos.map(filaDesc).join('') : '<tr><td colspan="3" class="muted small">Sin descuentos adicionales.</td></tr>';
+    $$('[data-dc]', tb).forEach(e => e.oninput = () => { q.descuentos[+e.dataset.dc].concepto = e.value; });
+    $$('[data-dv]', tb).forEach(e => e.oninput = () => { q.descuentos[+e.dataset.dv].valor = Math.max(0, Number(e.value)||0); pintaCifras(); });
+    $$('[data-dx]', tb).forEach(b => b.onclick = () => { q.descuentos.splice(+b.dataset.dx, 1); pintaDesc(); pintaCifras(); });
+  }
+  setTimeout(() => {
+    $('#lqAddDesc', m.el).onclick = () => { q.descuentos.push({ concepto:'', valor:0 }); pintaDesc(); };
+    $$('[data-po]', m.el).forEach(s => { s.value = q.pazSalvo[s.dataset.po].obs; });
+    pintaDesc(); pintaCifras();
+  }, 0);
+}
 
 </script>
 </body></html>
