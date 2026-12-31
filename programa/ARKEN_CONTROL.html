@@ -23429,6 +23429,7 @@ const Modelo = (function(){
       accion, entidad, detalle: detalle || '',
       proyecto: idProyecto || Sesion.proyectoActivo || ''
     });
+    if (typeof v206Encadenar === 'function') v206Encadenar(S.auditoria[0], arguments[4]);
     // La auditoría es la memoria del sistema: conserva más de cincuenta mil
     // eventos antes de recortar los más antiguos.
     if (S.auditoria.length > MAX_AUDITORIA) S.auditoria.length = MAX_AUDITORIA;
@@ -23528,6 +23529,7 @@ const Calculo = (function(){
         c.inv.set(lc.idActividad, (c.inv.get(lc.idActividad)||0) + v);
       });
     });
+    if (typeof v206InvertidoNomina === 'function') v206InvertidoNomina(p, c.inv);
     // Cantidad contratada por insumo (contratos vigentes y suspendidos; no liquidados anulados)
     c.qContratada = new Map();
     (p.contratos||[]).forEach(k => {
@@ -33953,6 +33955,9 @@ function tabContratos(p, cont){
         '<td><span class="tag ' + (k.estado==='vigente'?'ok':k.estado==='liquidado'?'brass':'warn') + '">' + esc(k.estado) + '</span></td>' +
         '<td class="act">' + btnAbrir('contratos', k) + '<button class="btn xs" data-cver="' + k.id + '" type="button">Ver</button> ' +
         '<button class="btn xs" data-ced="' + k.id + '" type="button">Editar</button> ' +
+        '<button class="btn xs' + ((p.liquidacionesContrato||[]).some(z => z.idContrato === k.id && !z.anulada) ? ' primary' : '') +
+          '" data-cliq="' + k.id + '" type="button" title="Liquidación final y paz y salvo">' +
+          ((p.liquidacionesContrato||[]).some(z => z.idContrato === k.id && !z.anulada) ? 'Liquidación' : 'Liquidar') + '</button> ' +
         '<button class="btn xs" data-clock="' + k.id + '" type="button">' + (k.cerrado?'Abrir':'Cerrar') + '</button> ' +
         (k.cerrado ? '<button class="btn xs' + ((k.otrosies||[]).length ? ' primary' : '') + '" data-cos="' + k.id + '" type="button">Otrosí' +
           ((k.otrosies||[]).length ? ' (' + k.otrosies.length + ')' : '') + '</button> ' : '') +
@@ -33966,6 +33971,7 @@ function tabContratos(p, cont){
   $$('[data-cver]').forEach(b => b.onclick = () => Documentos.previsualizar(docContrato(p, Modelo.contrato(p, b.dataset.cver))));
   $$('[data-ced]').forEach(b => b.onclick = () => editarContrato(p, b.dataset.ced));
   $$('[data-cos]').forEach(b => b.onclick = () => otroSiContrato(p, b.dataset.cos));
+  $$('[data-cliq]').forEach(b => b.onclick = () => liquidarContrato(p, b.dataset.cliq));
   $$('[data-clock]').forEach(b => b.onclick = async () => {
     const k = Modelo.contrato(p, b.dataset.clock);
     if (k.cerrado){
@@ -54781,6 +54787,13 @@ const Ayuda = (function(){
     'contratado ni lo presupuestado. La columna <b>Deducciones</b> suma retenido de obra, retefuente, ICA, IVA, ' +
     'descuento de obra y otras retenciones en una sola cifra, junto a las columnas de Retenido y Retefuente que ya ' +
     'se muestran por separado.</p>' +
+    '<h4>Liquidación final y paz y salvo</h4><p>En la pestaña Contratos, el botón <b>Liquidar</b> de cada contrato arma el acta de liquidación: ' +
+    'valor inicial, otrosíes, lo ejecutado en cortes, lo que no se ejecutó, los cortes sin pagar, el retenido por devolver, el anticipo sin amortizar ' +
+    'y los descuentos que se escriban en el acta (daños, materiales, multas). El resultado es el <b>saldo a favor</b> del contratista o del contratante. ' +
+    'Debajo va la lista de paz y salvo (obra recibida, salarios, PILA, equipos, aseo, SG-SST, terceros y póliza de estabilidad): ' +
+    'si un requisito queda <b>pendiente</b>, el acta sale «con salvedades» y no declara paz y salvo total. ' +
+    'Al guardar recibe consecutivo LQ-0001 y, si se deja marcado, el contrato pasa a <b>liquidado</b> y queda cerrado. ' +
+    'El botón cambia a <b>Liquidación</b> para ver el acta o anularla.</p>' +
     '<h4>Devolución de retenido</h4><p>Siempre atada a un contrato, con serie de consecutivos propia, y nunca ' +
     'superior al saldo de retenido acumulado en los cortes.</p>' +
     '<h4>Anticipos</h4><p>El anticipo se puede causar tanto en un <b>corte de obra</b> como en un <b>documento de pago</b>, con el mismo tratamiento: se registra el anticipo pactado, lo pagado, lo amortizado en ese documento, el amortizado acumulado (de todos los documentos y cortes) y el saldo pendiente por amortizar. Un corte puede crearse <b>sin actividades de obra si y sólo si es para el pago de un anticipo</b>. El botón <b>Resumen de contratos</b> —en negro, junto a «Devolución de retenido»— muestra, por cada contrato, el anticipo pagado, lo amortizado, lo que falta por amortizar y el total de deducciones de sus cortes.</p>';
@@ -54860,7 +54873,10 @@ const Ayuda = (function(){
     'cuando los meses están marcados en el control de declaraciones.</p>' +
     '<h4>Parámetros tributarios</h4><p><b>Ninguna tarifa está escrita en el código.</b> Todas viven en una tabla ' +
     'editable con vigencias fechadas, en el panel de administración. El botón «Cargar valores oficiales 2026–2027» precarga las tarifas y bases del Decreto 572 de 2025 y la UVT de cada año (la de 2027, del proyecto de la DIAN, hasta que salga la resolución definitiva); quedan «por validar» hasta que el contador las revise. Si un documento tiene una fecha que no cae en ninguna vigencia, los módulos 05 y 10 lo avisan.</p>' +
-    '<h4>Protección de lo pagado y cerrado</h4><p>Desde la versión 20.5 no se pueden eliminar documentos de pago, cortes ni nóminas que estén pagados, cerrados o dentro de un periodo contable cerrado: el intento queda en la auditoría. Al marcar un pago en el módulo 07 se pide la <b>fecha real del giro</b> y su referencia, y con esa fecha se registra el egreso en contabilidad.</p>';
+    '<h4>Protección de lo pagado y cerrado</h4><p>Desde la versión 20.5 no se pueden eliminar documentos de pago, cortes ni nóminas que estén pagados, cerrados o dentro de un periodo contable cerrado: el intento queda en la auditoría. Al marcar un pago en el módulo 07 se pide la <b>fecha real del giro</b> y su referencia, y con esa fecha se registra el egreso en contabilidad.</p>' +
+    '<h4>Cierre mensual y libros sellados</h4><p>En la pestaña «Cierres y libros sellados» el Administrador general o el contador cierra el mes de <b>toda la empresa</b>. Antes de cerrar, cada comprobante debe cuadrar y cada renglón de cuentas por cobrar o por pagar (13, 22, 23, 25, 26 y 28) debe tener el NIT o la cédula del tercero. Al cerrar, el libro del mes queda <b>sellado</b> con una huella SHA-256 encadenada con la del mes anterior: el diario, el mayor y el balance de ese mes ya no cambian aunque se edite un documento. Un cambio posterior aparece como diferencia y se lleva con «Registrar ajuste» en un mes abierto. Sólo el último mes cerrado se reabre, con la firma (usuario y contraseña) de dos personas autorizadas, una de ellas el Administrador general.</p>' +
+    '<h4>Anulación, consecutivos y bitácora</h4><p>Un comprobante manual no se borra: al anularlo se registra una <b>reversión</b> con los valores al revés en la fecha que se indique. Los comprobantes automáticos tienen consecutivo propio por tipo (CP-00001, EG-00001…) y conservan el número del documento de origen. La «Bitácora encadenada» muestra cada cambio con sus valores antes y después; cada evento lleva la huella del anterior, y «Verificar sellos y bitácora» avisa si alguien alteró algo.</p>' +
+    '<h4>Nómina e IVA en obra y contabilidad</h4><p>La nómina se contabiliza por trabajador, y los aportes por EPS, fondo de pensiones, ARL, caja, SENA e ICBF (el NIT de cada entidad se escribe en «Cierres y libros sellados»). En el módulo 15, el botón «Obra» de cada nómina asigna a cada trabajador la actividad donde trabajó: su costo suma al invertido de obra. La pestaña «IVA obra y contabilidad» fija una política de IVA por proyecto y explica la diferencia entre el invertido de obra y el costo contable. En el módulo 03 › Ingresos, los pagos del cliente que no están ligados a un cobro se aplican con «Aplicar a los cobros».</p>';
 
   T.m11 =
     '<h3>Módulo 11 · SG-SST</h3>' +
@@ -63142,6 +63158,7 @@ const Conta = (function(){
       out.push(c);
     });
 
+    if (typeof v206Nomina === 'function') v206Nomina(p, out, { r, nuevo, mov }); else {
     /* Nómina: causación por subcuentas y pago (v11). Las incapacidades que reconocen la EPS o la ARL
        no son costo: quedan como cuenta por cobrar hasta su recobro. */
     (p.nominas || []).forEach(n => {
@@ -63188,6 +63205,8 @@ const Conta = (function(){
       }
     });
 
+    }
+    if (typeof v206Pila === 'function') v206Pila(p, out, { r, nuevo, mov }); else {
     /* Pago de la PILA: la parte de este proyecto, repartida por el IBC de cada trabajador. */
     Object.keys((S.nomina || {}).pila || {}).forEach(mes => {
       const pl = S.nomina.pila[mes];
@@ -63203,6 +63222,7 @@ const Conta = (function(){
       out.push(e);
     });
 
+    }
     /* Pago de prestaciones sociales (prima, cesantías, intereses, vacaciones). */
     ((S.nomina || {}).prestPagos || []).filter(x => x.proyecto === p.id).forEach(x => {
       const cta = { prima1:r.provPrima, prima2:r.provPrima, cesantias:r.provCesantias, intereses:r.provIntereses, vacaciones:r.provVacaciones }[x.tipo];
@@ -63287,7 +63307,8 @@ const Conta = (function(){
       }
     });
     const orden = { AP:0, CP:1, CO:2, SA:3, NO:4, LQ:5, RC:6, EG:7, DV:8, CM:9 };
-    return lista.sort((a,b) => String(a.fecha).localeCompare(String(b.fecha)) || (orden[a.tipo] - orden[b.tipo]) || String(a.numero).localeCompare(String(b.numero)));
+    const ordenada = lista.sort((a,b) => String(a.fecha).localeCompare(String(b.fecha)) || (orden[a.tipo] - orden[b.tipo]) || String(a.numero).localeCompare(String(b.numero)));
+    return typeof v206Libro === 'function' ? v206Libro(ordenada, ambito, p) : ordenada;
   }
   function enPeriodo(fecha, desde, hasta){
     const f = String(fecha || '');
@@ -63370,6 +63391,7 @@ const Conta = (function(){
           if (Math.abs(t.d - t.c) > 0.5){ UI.toast('El comprobante no cuadra: diferencia ' + money(t.d - t.c), 'bad'); return; }
           const px = d.idProyecto ? Modelo.proyecto(d.idProyecto) : null;
           if (px && !fechaPermitida(px, d.fecha, 'comprobantes contables')) return;
+          if (typeof v206MesSellado === 'function' && v206MesSellado(d.fecha)){ UI.toast('Ese mes está cerrado y sellado: use una fecha de un mes abierto', 'bad'); return; }
           Object.assign(reg, { tipo:d.tipo, fecha:d.fecha, idProyecto:d.idProyecto || '', concepto:d.concepto.trim(), soporte:d.soporte || '',
             usuario:Sesion.usuario ? Sesion.usuario.usuario : 'sistema', ts:Date.now() });
           reg.lineas.forEach(l => { l.debito = redondear(l.debito || 0); l.credito = redondear(l.credito || 0); l.tercero = terceros.get(l.nit) || l.tercero || ''; });
@@ -63786,9 +63808,11 @@ adPUC = function(c){
    segunda fórmula— y cada indicador se calcula aislado: si un dato falta,
    ese indicador muestra «—» y el resto del tablero sigue en pie.
    ════════════════════════════════════════════════════════════════════════ */
-const ARKEN_VERSION = '20.5.0';
+const ARKEN_VERSION = '20.7.0';
 const ARKEN_VERSION_FECHA = '2026-11-08';
 const HISTORIAL_VERSIONES = [
+  ['20.7.0', '2026-12-30', 'Liquidación final y paz y salvo del contratista. En 05 Causaciones › Contratos, el botón «Liquidar» arma el acta con el balance del contrato, los cortes, el retenido por devolver, el anticipo sin amortizar, los descuentos del acta y el saldo final, más la lista de paz y salvo; con requisitos pendientes el acta sale con salvedades. Consecutivo LQ propio y el contrato queda liquidado y cerrado.'],
+  ['20.6.0', '2026-12-28', 'Libros confiables. Cierre mensual de toda la empresa con libro sellado (huella SHA-256 encadenada mes a mes) y reapertura sólo con dos firmas; los cambios posteriores se ven como diferencia y se ajustan en un mes abierto. Anulación de comprobantes manuales con reversión, consecutivos propios por tipo de comprobante y bitácora encadenada con valores antes y después. Para cerrar un mes, todo renglón de cuentas por cobrar o por pagar debe tener tercero; la nómina se contabiliza por trabajador y los aportes por entidad. La nómina asignada a actividades suma al invertido de obra, una política de IVA por proyecto explica la diferencia entre obra y contabilidad, y los pagos del cliente se aplican a sus documentos de cobro.'],
   ['20.5.0', '2026-12-28', 'Vigencia 2027 y protección de la contabilidad. Nómina: valores oficiales 2027 (salario mínimo $1.927.746, Decreto 1985 de 2026; auxilio de transporte $294.254, Decreto 1986 de 2026; UVT del proyecto de la DIAN), nueva tabla de retención por salarios de la Ley 2646 de 2026 (9 % entre 65 y 95 UVT), topes de 630 y 1.180 UVT, exoneración de salud, SENA e ICBF hasta 3 salarios mínimos con aportes sobre el exceso, y recargo dominical del 100 % desde el 1 de julio de 2027. Contabilidad: botón para cargar las tarifas y bases del Decreto 572 de 2025 en 2026 y 2027, aviso cuando una fecha no tiene vigencia o la vigencia está en ceros, y base mínima de retención por concepto. No se pueden eliminar documentos, cortes ni nóminas pagados o cerrados; al marcar un pago se pide la fecha real del giro. Todo queda por validar con el contador.'],
   ['20.4.0', '2026-12-23', 'Librerías al día y más seguras: lector de PDF (pdf.js 6.5), lector de Excel (SheetJS 0.20.3) y reconocimiento de texto de fotos y escaneos (Tesseract 7). Se cierran las fallas de seguridad conocidas de las versiones anteriores y la lectura de archivos de Excel vuelve a correr aislada del resto del programa. Todo sigue funcionando sin internet y los PDF, el Formulario Único Nacional y los informes salen igual.'],
   ['20.3.0', '2026-12-18', 'Formulario Único Nacional en el formato oficial: el módulo 12 usa el PDF del Ministerio de Vivienda tal cual (cuatro hojas A4, con el anexo de construcción sostenible) y el usuario escribe sobre cada casilla y renglón. Guardar PDF escribe los datos sobre el PDF oficial y Imprimir lo imprime a tamaño real, sin cambiar el formato ni sus proporciones. Lo ya diligenciado en versiones anteriores pasa a su casilla; firmas en su cuadro; vista previa; sólo lectura para quien no puede editar.'],
@@ -82503,7 +82527,7 @@ const ARKO = (function(){
     if (UI.confirmarFuerte){ const cf = UI.confirmarFuerte; UI.confirmarFuerte = function(){ if (ejecutando) return Promise.resolve(false); return cf.apply(this, arguments); }; }
     // Lo que se guarda vía ARKO queda marcado en la auditoría.
     const au = Modelo.auditar;
-    Modelo.auditar = function(accion, entidad, detalle, idp){ if (ejecutando) detalle = (detalle || '') + ' · vía ARKO'; if (ejecutando && /^(eliminar|anular)$/i.test(accion)) console.warn('ARKO: acción de eliminación durante ARKO'); return au.call(this, accion, entidad, detalle, idp); };
+    Modelo.auditar = function(accion, entidad, detalle, idp){ if (ejecutando) detalle = (detalle || '') + ' · vía ARKO'; if (ejecutando && /^(eliminar|anular)$/i.test(accion)) console.warn('ARKO: acción de eliminación durante ARKO'); return au.apply(this, [accion, entidad, detalle, idp].concat([].slice.call(arguments, 4))); };
     const to = UI.toast;
     UI.toast = function(msg, tipo){ if (ejecutando && tipo === 'bad') toastsCapturados.push(String(msg)); return to.apply(this, arguments); };
   }
@@ -105876,6 +105900,1244 @@ function imprimirFormularioUnico(p){ return FunOficial.imprimir(p); }
 
   window.ARKEN_V205 = { retencion2646, EXONERACION_2027, CONCEPTOS_572, cargarOficiales, problemasVigencia, sinVigencia, liquidar2027 };
 })();
+
+</script>
+<script id="v20-6-libros-confiables">
+/* ══════════════════════════════════════════════════════════════════════════
+   ARKEN CONTROL 20.6 · Libros confiables
+   1. Cierre mensual de toda la empresa con libro sellado (huella SHA-256
+      encadenada mes a mes) y reapertura sólo con doble firma.
+   2. Anulación de comprobantes manuales con comprobante de reversión.
+   3. Consecutivos propios por tipo de comprobante automático.
+   4. Bitácora encadenada, con valores antes y después de cada cambio.
+   5. Terceros obligatorios para cerrar el mes; nómina por trabajador y
+      aportes por entidad (EPS, fondo, ARL, caja, SENA, ICBF).
+   6. F1: la nómina llega al costo de obra por actividad.
+      F2: una política de IVA por proyecto, visible en obra y contabilidad.
+      F7: los pagos del cliente se aplican a sus documentos de cobro.
+   ══════════════════════════════════════════════════════════════════════════ */
+(function(){
+  'use strict';
+  const num = x => Number(x) || 0;
+  const redo = x => Math.round(num(x));
+
+  /* ───────────── SHA-256 síncrono (para huellas y cadena) ───────────── */
+  const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,
+    0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,
+    0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,
+    0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,
+    0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  function sha256(texto){
+    const b = new TextEncoder().encode(String(texto));
+    const l = b.length, n = ((l + 9 + 63) >> 6) << 6;
+    const m = new Uint8Array(n); m.set(b); m[l] = 0x80;
+    const dv = new DataView(m.buffer);
+    dv.setUint32(n - 4, (l * 8) >>> 0); dv.setUint32(n - 8, Math.floor(l / 0x20000000));
+    let h0=0x6a09e667,h1=0xbb67ae85,h2=0x3c6ef372,h3=0xa54ff53a,h4=0x510e527f,h5=0x9b05688c,h6=0x1f83d9ab,h7=0x5be0cd19;
+    const w = new Uint32Array(64);
+    const r = (x, k) => (x >>> k) | (x << (32 - k));
+    for (let o = 0; o < n; o += 64){
+      for (let i = 0; i < 16; i++) w[i] = dv.getUint32(o + i * 4);
+      for (let i = 16; i < 64; i++){
+        const s0 = r(w[i-15],7) ^ r(w[i-15],18) ^ (w[i-15] >>> 3), s1 = r(w[i-2],17) ^ r(w[i-2],19) ^ (w[i-2] >>> 10);
+        w[i] = (w[i-16] + s0 + w[i-7] + s1) >>> 0;
+      }
+      let a=h0,b2=h1,c=h2,d=h3,e=h4,f=h5,g=h6,h=h7;
+      for (let i = 0; i < 64; i++){
+        const t1 = (h + (r(e,6) ^ r(e,11) ^ r(e,25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) >>> 0;
+        const t2 = ((r(a,2) ^ r(a,13) ^ r(a,22)) + ((a & b2) ^ (a & c) ^ (b2 & c))) >>> 0;
+        h=g; g=f; f=e; e=(d + t1) >>> 0; d=c; c=b2; b2=a; a=(t1 + t2) >>> 0;
+      }
+      h0=(h0+a)>>>0; h1=(h1+b2)>>>0; h2=(h2+c)>>>0; h3=(h3+d)>>>0; h4=(h4+e)>>>0; h5=(h5+f)>>>0; h6=(h6+g)>>>0; h7=(h7+h)>>>0;
+    }
+    return [h0,h1,h2,h3,h4,h5,h6,h7].map(x => x.toString(16).padStart(8,'0')).join('');
+  }
+  /** JSON con claves ordenadas: la misma información da siempre la misma huella. */
+  function canon(o){
+    if (o === null || typeof o !== 'object') return JSON.stringify(o === undefined ? null : o);
+    if (Array.isArray(o)) return '[' + o.map(canon).join(',') + ']';
+    return '{' + Object.keys(o).filter(k => o[k] !== undefined).sort().map(k => JSON.stringify(k) + ':' + canon(o[k])).join(',') + '}';
+  }
+  const corta = h => String(h || '').slice(0, 4).toUpperCase() + '-' + String(h || '').slice(4, 8).toUpperCase() + '-' + String(h || '').slice(8, 12).toUpperCase();
+
+  function finMes(mes){
+    const m = /^(\d{4})-(\d{2})/.exec(String(mes || '')); if (!m) return '';
+    const d = new Date(Number(m[1]), Number(m[2]), 0);
+    return m[1] + '-' + m[2] + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function mesSiguiente(mes){
+    const [a, m] = String(mes).split('-').map(Number);
+    return m === 12 ? (a + 1) + '-01' : a + '-' + String(m + 1).padStart(2, '0');
+  }
+  const NOMBRE_MES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  const nomMes = mes => { const [a, m] = String(mes).split('-'); return (NOMBRE_MES[Number(m) - 1] || m) + ' de ' + a; };
+  const usuarioAct = () => Sesion.usuario ? Sesion.usuario.usuario : 'sistema';
+
+  function est(){
+    const c = Conta.estado();
+    if (!c.cierresEmpresa || typeof c.cierresEmpresa !== 'object') c.cierresEmpresa = {};
+    if (!c.numeracion || typeof c.numeracion !== 'object') c.numeracion = {};
+    if (!c.consecutivosAuto || typeof c.consecutivosAuto !== 'object') c.consecutivosAuto = {};
+    if (!c.entidadesNIT || typeof c.entidadesNIT !== 'object') c.entidadesNIT = {};
+    return c;
+  }
+  if (typeof TIPOS_COMPROBANTE === 'object' && !TIPOS_COMPROBANTE.AN) TIPOS_COMPROBANTE.AN = { n:'Anulación (reversión)' };
+
+  /* ═══════════════════ 4. Bitácora encadenada ═══════════════════ */
+  /** Cada evento lleva la huella del anterior: si alguien borra o cambia uno, la cadena se rompe y se ve. */
+  window.v206Encadenar = function(e, extra){
+    try {
+      if (!e || e.h) return;
+      if (extra && typeof extra === 'object'){
+        if ('antes' in extra) e.antes = extra.antes;
+        if ('despues' in extra) e.despues = extra.despues;
+      }
+      const prev = (S.auditoria || []).find((x, i) => i > 0 && x.h);
+      e.prev = prev ? prev.h : '';
+      e.h = sha256(e.prev + '|' + canon(contenidoEvento(e)));
+    } catch(err){ console.warn(err); }
+  };
+  function contenidoEvento(e){ const o = Object.assign({}, e); delete o.h; return o; }
+  function verificarBitacora(){
+    const l = (S.auditoria || []).slice().reverse();          // del más viejo al más nuevo
+    let sellados = 0, alterados = [], saltos = 0, sinSello = 0, ultimo = null;
+    l.forEach(e => {
+      if (!e.h){ sinSello++; return; }
+      sellados++;
+      if (sha256((e.prev || '') + '|' + canon(contenidoEvento(e))) !== e.h) alterados.push(e);
+      if (ultimo && e.prev !== ultimo.h) saltos++;
+      ultimo = e;
+    });
+    return { sellados, alterados, saltos, sinSello };
+  }
+
+  /* Valores antes y después: cada vez que se guarda, se comparan los registros que mueven cifras. */
+  const RASTRO = ['documentos','cortes','contratos','salidas','ingresos','documentosCobro','nominas','liquidaciones','devoluciones','proveedores','personal'];
+  const OMITIR = new Set(['documentos','adjuntos','archivo','archivos','foto','fotos','firma','firmas','imagen','imagenes','soportes','pdf','reaperturas','historial','qr','logo']);
+  const NOMBRE_COL = { documentos:'documento de pago', cortes:'corte de obra', contratos:'contrato', salidas:'salida de almacén', ingresos:'pago del cliente',
+    documentosCobro:'documento de cobro', nominas:'nómina', liquidaciones:'liquidación', devoluciones:'devolución de retenido', proveedores:'proveedor', personal:'trabajador' };
+  function plano(x){
+    const o = {};
+    Object.keys(x || {}).forEach(k => {
+      if (OMITIR.has(k) && typeof x[k] === 'object') return;
+      let v = x[k];
+      if (v && typeof v === 'object') v = JSON.stringify(v, (kk, vv) => typeof vv === 'string' && vv.length > 300 ? '[' + vv.length + ' caracteres]' : (OMITIR.has(kk) && typeof vv === 'object' ? undefined : vv));
+      if (typeof v === 'string' && v.length > 600) v = v.slice(0, 600) + '…';
+      o[k] = v;
+    });
+    return o;
+  }
+  let foto = null;
+  function tomarFoto(){
+    const f = new Map();
+    (S.proyectos || []).forEach(p => RASTRO.forEach(col => (p[col] || []).forEach(x => {
+      if (x && x.id) f.set(p.id + '|' + col + '|' + x.id, plano(x));
+    })));
+    (Conta.estado().comprobantes || []).forEach(x => { if (x && x.id) f.set('|comprobantes|' + x.id, plano(x)); });
+    return f;
+  }
+  function etiqueta(col, x){ return (x && (x.consecutivo || x.numero || x.razonSocial || [x.nombre, x.apellidos].filter(Boolean).join(' ') || x.documento || x.id)) || ''; }
+  function registrarRastro(){
+    if (!S || !S.auditoria) return;
+    const nueva = tomarFoto();
+    if (!foto){ foto = nueva; return; }
+    const cambios = [];
+    nueva.forEach((o, k) => {
+      const a = foto.get(k);
+      if (!a){ cambios.push({ k, tipo:'crear', antes:null, despues:o, obj:o }); return; }
+      const antes = {}, despues = {};
+      new Set(Object.keys(a).concat(Object.keys(o))).forEach(c => {
+        if (c === 'ts' || c === 'actualizado') return;
+        if (JSON.stringify(a[c]) !== JSON.stringify(o[c])){ antes[c] = a[c] === undefined ? null : a[c]; despues[c] = o[c] === undefined ? null : o[c]; }
+      });
+      if (Object.keys(antes).length) cambios.push({ k, tipo:'cambio', antes, despues, obj:o });
+    });
+    foto.forEach((a, k) => { if (!nueva.has(k)) cambios.push({ k, tipo:'eliminar', antes:a, despues:null, obj:a }); });
+    foto = nueva;
+    if (!cambios.length) return;
+    if (cambios.length > 60){
+      Modelo.auditar('cambio de datos', 'varios registros', cambios.length + ' registros cambiaron en un solo guardado (importación o ajuste masivo)', '', { antes:null, despues:{ registros:cambios.length } });
+      return;
+    }
+    cambios.forEach(c => {
+      const [pid, col, id] = c.k.split('|');
+      const obj = c.obj || {};
+      const que = col === 'comprobantes' ? 'comprobante contable' : (NOMBRE_COL[col] || col);
+      Modelo.auditar(c.tipo === 'crear' ? 'crear (rastro)' : c.tipo === 'eliminar' ? 'eliminar (rastro)' : 'cambiar', que,
+        etiqueta(col, obj) + (c.tipo === 'cambio' ? ' · ' + Object.keys(c.antes).join(', ') : ''), pid,
+        { antes: c.tipo === 'crear' ? null : (c.tipo === 'cambio' ? c.antes : { registro:id }), despues: c.tipo === 'eliminar' ? null : (c.tipo === 'cambio' ? c.despues : { registro:id }) });
+    });
+  }
+  const guardarOriginal = App.guardar;
+  App.guardar = function(){
+    try { registrarRastro(); } catch(e){ console.warn('rastro', e); }
+    return guardarOriginal.apply(this, arguments);
+  };
+  setTimeout(() => { try { if (S) foto = tomarFoto(); } catch(e){} }, 0);
+
+  /* ═══════════════════ 5. Terceros: entidades y nómina por trabajador ═══════════════════ */
+  const ENTIDADES_FIJAS = { SENA:'899999034', ICBF:'899999239' };
+  const normEnt = t => String(t || '').trim().toUpperCase().replace(/\s+/g, ' ');
+  function cajaDe(w){ return w.caja || w.cajaCompensacion || ((S.nomina || {}).config || {}).caja || ((S.empresa || {}).caja) || 'CAJA DE COMPENSACIÓN'; }
+  function arlDe(w){ return w.arl || ((S.nomina || {}).config || {}).arl || 'ARL'; }
+  function entidad(nombre){
+    const n = normEnt(nombre) || 'SIN ENTIDAD';
+    const nit = est().entidadesNIT[n] || ENTIDADES_FIJAS[n] || '';
+    return { nit, nombre:n };
+  }
+  function trabajador(w){
+    const nombre = [w.nombre, w.apellidos].filter(Boolean).join(' ') || 'Trabajador';
+    return { nit:String(w.identificacion || ''), nombre };
+  }
+  /** Actividad a la que se carga el costo de un trabajador en una nómina (F1). */
+  function actividadDe(n, w){ return ((n.asignacion || {})[w.id]) || w.idActividadObra || ''; }
+  function capituloDe(p, idAct){
+    if (!idAct) return '';
+    try { const a = Modelo.actividad(p, idAct); return a && a.cap ? a.cap.codigo + ' ' + a.cap.nombre : ''; } catch(e){ return ''; }
+  }
+  function liquidacionesNomina(p, n){
+    let v; try { v = parametrosNomina(S, n.hasta); } catch(e){ v = null; }
+    if (!v) return null;
+    const dp = Nomina.diasDelPeriodo(n);
+    return (n.renglones || []).map(rg => {
+      const w = (p.personal || []).find(x => x.id === rg.idTrabajador) || {};
+      return { w, l:Nomina.liquidar(rg, w, v, dp) };
+    });
+  }
+  /** Causación y pago de la nómina con un renglón por trabajador y los aportes por entidad. */
+  window.v206Nomina = function(p, out, h){
+    const { r, nuevo, mov } = h;
+    (p.nominas || []).forEach(n => {
+      if (n.anulado) return;
+      const ls = liquidacionesNomina(p, n); if (!ls) return;
+      if (!ls.reduce((t, x) => t + num(x.l.costoTotal), 0)) return;
+      const c = nuevo(p, 'NO', n.consecutivo, n.hasta, 'Nómina del ' + fmtFecha(n.desde) + ' al ' + fmtFecha(n.hasta), { clase:'nomina', id:n.id }, { nit:'', nombre:'Trabajadores de la obra' });
+      let netoTotal = 0;
+      ls.forEach(({ w, l }) => {
+        const e = l.empleador, de = l.deducciones, tw = trabajador(w);
+        const sub = capituloDe(p, actividadDe(n, w));
+        const ini = c.lineas.length;
+        const recEps = num(l.recobros && l.recobros.eps), recArl = num(l.recobros && l.recobros.arl);
+        mov(c, r.costoManoObra, num(l.costoTotal) - recEps - recArl, 0, 'Costo laboral · ' + tw.nombre, { tercero:tw, sub });
+        mov(c, r.incapacidadesCobrar, recEps, 0, 'Incapacidad por recobrar a la EPS · ' + tw.nombre, { tercero:entidad(w.eps) });
+        mov(c, r.incapacidadesCobrar, recArl, 0, 'Incapacidad por recobrar a la ARL · ' + tw.nombre, { tercero:entidad(arlDe(w)) });
+        mov(c, r.aportesSalud, 0, num(de.salud) + num(e.saludEmpleador), 'Salud · ' + tw.nombre, { tercero:entidad(w.eps) });
+        mov(c, r.aportesPension, 0, num(de.pension) + num(de.solidaridad) + num(e.pensionEmpleador), 'Pensión y solidaridad · ' + tw.nombre, { tercero:entidad(w.pension) });
+        mov(c, r.aportesARL, 0, e.arl, 'Riesgos laborales · ' + tw.nombre, { tercero:entidad(arlDe(w)) });
+        mov(c, r.aportesParafiscales, 0, e.caja, 'Caja de compensación · ' + tw.nombre, { tercero:entidad(cajaDe(w)) });
+        mov(c, r.aportesParafiscales, 0, e.sena, 'SENA · ' + tw.nombre, { tercero:entidad('SENA') });
+        mov(c, r.aportesParafiscales, 0, e.icbf, 'ICBF · ' + tw.nombre, { tercero:entidad('ICBF') });
+        mov(c, r.retencionNomina, 0, de.retencion || 0, 'Retención en la fuente', { tercero:tw });
+        mov(c, r.otrasDeducciones, 0, de.otras || 0, 'Otras deducciones', { tercero:tw });
+        mov(c, r.provCesantias, 0, e.cesantias, 'Provisión de cesantías', { tercero:tw });
+        mov(c, r.provIntereses, 0, e.interesesCesantias, 'Provisión de intereses sobre cesantías', { tercero:tw });
+        mov(c, r.provPrima, 0, e.prima, 'Provisión de prima de servicios', { tercero:tw });
+        mov(c, r.provVacaciones, 0, e.vacaciones, 'Provisión de vacaciones', { tercero:tw });
+        mov(c, r.salariosPorPagar, 0, l.neto, 'Neto a pagar', { tercero:tw });
+        netoTotal += redo(l.neto);
+        // El redondeo por renglón puede dejar un peso: se ajusta en el costo del mismo trabajador.
+        const nuevos = c.lineas.slice(ini);
+        const dif = nuevos.reduce((t, x) => t + x.credito - x.debito, 0);
+        const costo = nuevos.find(x => x.cuenta === r.costoManoObra);
+        if (costo && dif && Math.abs(dif) < 10) costo.debito += dif;
+      });
+      if (!c.lineas.length) return;
+      out.push(c);
+      if (n.cerrado && netoTotal){
+        const e = nuevo(p, 'EG', n.consecutivo, (n.pago || {}).fecha || n.fechaPago || n.hasta, 'Pago de nómina ' + (n.consecutivo || '') +
+          ((n.pago || {}).referencia ? ' · ' + n.pago.referencia : ''), { clase:'nomina', id:n.id, sufijo:'_pago' }, { nit:'', nombre:'Trabajadores de la obra' });
+        e.pagoInferido = !n.pago;
+        ls.forEach(({ w, l }) => mov(e, r.salariosPorPagar, l.neto, 0, 'Pago de la nómina', { tercero:trabajador(w) }));
+        mov(e, r.banco, 0, e.lineas.reduce((t, x) => t + x.debito, 0), 'Giro bancario');
+        out.push(e);
+      }
+    });
+  };
+  /** Pago de la PILA repartido por entidad, con el peso de cada una en las nóminas del mes. */
+  window.v206Pila = function(p, out, h){
+    const { r, nuevo, mov } = h;
+    Object.keys((S.nomina || {}).pila || {}).forEach(mes => {
+      const pl = S.nomina.pila[mes];
+      const z = pl && pl.pagada && (pl.porProyecto || {})[p.id];
+      if (!z || !z.total) return;
+      const e = nuevo(p, 'EG', 'PILA-' + mes, pl.fechaPago || finMes(mes), 'Pago de la planilla PILA ' + (pl.planilla || '') + ' · ' + mes,
+        { clase:'pila', id:'pila_' + mes + '_' + p.id }, { nit:'', nombre:'Operador PILA ' + (pl.operador || '') });
+      const peso = { salud:new Map(), pension:new Map(), arl:new Map(), para:new Map() };
+      const suma = (m, k, v) => { if (v) m.set(k, (m.get(k) || 0) + v); };
+      (p.nominas || []).filter(n => !n.anulado && String(n.hasta || '').slice(0, 7) === mes).forEach(n => (liquidacionesNomina(p, n) || []).forEach(({ w, l }) => {
+        const de = l.deducciones, em = l.empleador;
+        suma(peso.salud, normEnt(w.eps), num(de.salud) + num(em.saludEmpleador));
+        suma(peso.pension, normEnt(w.pension), num(de.pension) + num(de.solidaridad) + num(em.pensionEmpleador));
+        suma(peso.arl, normEnt(arlDe(w)), num(em.arl));
+        suma(peso.para, normEnt(cajaDe(w)), num(em.caja)); suma(peso.para, 'SENA', num(em.sena)); suma(peso.para, 'ICBF', num(em.icbf));
+      }));
+      const repartir = (cuenta, total, m, det) => {
+        total = redo(total); if (!total) return;
+        const t = [...m.values()].reduce((a, b) => a + b, 0);
+        if (!t){ mov(e, cuenta, total, 0, det); return; }
+        let resto = total; const ks = [...m.keys()];
+        ks.forEach((k, i) => { const v = i === ks.length - 1 ? resto : redo(total * m.get(k) / t); resto -= v; mov(e, cuenta, v, 0, det + ' · ' + k, { tercero:entidad(k) }); });
+      };
+      repartir(r.aportesSalud, z.salud, peso.salud, 'Salud');
+      repartir(r.aportesPension, z.pension, peso.pension, 'Pensión y fondo de solidaridad');
+      repartir(r.aportesARL, z.arl, peso.arl, 'Riesgos laborales');
+      repartir(r.aportesParafiscales, z.parafiscales, peso.para, 'Caja, SENA e ICBF');
+      mov(e, r.banco, 0, z.total, 'Pago por el operador');
+      out.push(e);
+    });
+  };
+
+  /** Cuentas que exigen tercero con NIT o cédula para cerrar el mes. */
+  const CUENTAS_TERCERO = ['13', '22', '23', '25', '26', '28'];
+  function sinTercero(lista){
+    const out = [];
+    lista.forEach(c => c.lineas.forEach(l => {
+      if (CUENTAS_TERCERO.some(x => String(l.cuenta).startsWith(x)) && !String(l.nit || '').trim()) out.push({ c, l });
+    }));
+    return out;
+  }
+
+  /* ═══════════════════ 3. Consecutivos propios y 1. libro sellado ═══════════════════ */
+  const ORDEN = { AP:0, CP:1, CO:2, SA:3, NO:4, LQ:5, RC:6, EG:7, DV:8, CM:9, AN:10 };
+  const ordenar = l => l.sort((a,b) => String(a.fecha).localeCompare(String(b.fecha)) || ((ORDEN[a.tipo] || 0) - (ORDEN[b.tipo] || 0)) || String(a.numero).localeCompare(String(b.numero)));
+
+  /** Comprobantes manuales anulados desde la 20.6: el original sigue en su mes y la reversión entra en el mes de la anulación. */
+  function anulaciones(filtro){
+    const out = [];
+    (Conta.estado().comprobantes || []).forEach(m => {
+      if (!m.anulado || !m.anulado.fecha || !filtro(m)) return;
+      const px = m.idProyecto ? Modelo.proyecto(m.idProyecto) : null;
+      const cc = px ? px.nombre : 'Empresa';
+      const lineas = (m.lineas || []).map(l => Object.assign({ cc }, l, { debito:redo(l.debito), credito:redo(l.credito) }));
+      out.push(Object.assign({}, m, { automatico:false, anuladoV206:true, proyecto:cc, concepto:'[ANULADO] ' + m.concepto, lineas }));
+      out.push({ id:'rev_' + m.id, tipo:'AN', numero:'', fecha:m.anulado.fecha, idProyecto:m.idProyecto || '', proyecto:cc, automatico:true,
+        concepto:'Reversión de ' + m.numero + ' · ' + (m.anulado.motivo || ''), origen:{ clase:'anulacion', id:m.id }, tercero:{ nit:'', nombre:'' },
+        lineas:lineas.map(l => Object.assign({}, l, { debito:l.credito, credito:l.debito, detalle:'Reversión · ' + (l.detalle || '') })) });
+    });
+    return out;
+  }
+  function todosVivos(){
+    let l = [];
+    (S.proyectos || []).forEach(x => { l = l.concat(Conta.comprobantesProyecto(x)); });
+    (Conta.estado().comprobantes || []).forEach(m => {
+      if (m.anulado) return;
+      const px = m.idProyecto ? Modelo.proyecto(m.idProyecto) : null;
+      l.push(Object.assign({}, m, { automatico:false, proyecto: px ? px.nombre : 'Empresa',
+        lineas:(m.lineas || []).map(l2 => Object.assign({ cc: px ? px.nombre : 'Empresa' }, l2, { debito:redo(l2.debito), credito:redo(l2.credito) })) }));
+    });
+    l = l.concat(anulaciones(() => true));
+    return ordenar(l);
+  }
+  let guardarPendiente = false;
+  function numerar(lista){
+    const e = est(), N = e.numeracion;
+    if (lista.some(c => c.automatico && !N[c.id])){
+      todosVivos().forEach(c => {
+        if (!c.automatico || N[c.id]) return;
+        e.consecutivosAuto[c.tipo] = (e.consecutivosAuto[c.tipo] || 0) + 1;
+        N[c.id] = c.tipo + '-' + String(e.consecutivosAuto[c.tipo]).padStart(5, '0');
+      });
+      if (!guardarPendiente){ guardarPendiente = true; setTimeout(() => { guardarPendiente = false; try { guardarOriginal(false); } catch(err){} }, 50); }
+    }
+    lista.forEach(c => {
+      if (!c.automatico || !N[c.id] || c.documento !== undefined) return;
+      c.documento = c.numero; c.numero = N[c.id];
+      if (c.documento && c.documento !== '—' && c.documento !== c.numero && c.concepto.indexOf(c.documento) < 0) c.concepto += ' · doc. ' + c.documento;
+    });
+    return lista;
+  }
+  function sellados(){
+    const ce = est().cierresEmpresa;
+    return Object.keys(ce).filter(m => ce[m] && ce[m].activo).sort();
+  }
+  window.v206MesSellado = function(fecha){
+    const m = String(fecha || '').slice(0, 7);
+    const ce = est().cierresEmpresa;
+    return !!(m && ce[m] && ce[m].activo);
+  };
+  function firma(c){ return canon({ f:c.fecha, l:(c.lineas || []).map(l => [l.cuenta, l.nit || '', l.cc || '', redo(l.debito), redo(l.credito)]) }); }
+
+  /** Se llama al final de Conta.comprobantes: numera, agrega las reversiones y pone el libro sellado en los meses cerrados. */
+  window.v206Libro = function(lista, ambito, p){
+    try {
+      const ids = ambito === 'empresa' ? new Set((S.proyectos || []).filter(x => Reglas.veProyecto(x.id)).map(x => x.id)) : null;
+      const enAmbito = m => ambito === 'empresa' ? (!m.idProyecto || ids.has(m.idProyecto)) : m.idProyecto === (p && p.id);
+      lista = lista.concat(anulaciones(enAmbito));
+      numerar(lista);
+      const meses = sellados();
+      if (!meses.length) return ordenar(lista);
+      const ce = est().cierresEmpresa, ms = new Set(meses);
+      const vivos = lista.filter(c => ms.has(String(c.fecha).slice(0, 7)));
+      const resto = lista.filter(c => !ms.has(String(c.fecha).slice(0, 7)));
+      let libro = [];
+      meses.forEach(m => (ce[m].comprobantes || []).forEach(c => { if (enAmbito(c)) libro.push(Object.assign({}, c, { sellado:m })); }));
+      return ordenar(resto.concat(libro));
+    } catch(e){ console.warn('v206Libro', e); return lista; }
+  };
+
+  /** Diferencias entre lo que hoy dirían los documentos y el libro sellado, por cuenta, tercero y centro de costo. */
+  function clave(l){ return [l.cuenta, l.nit || '', l.cc || ''].join('|'); }
+  function acumular(map, lista, signo){
+    lista.forEach(c => (c.lineas || []).forEach(l => {
+      const k = clave(l), x = map.get(k) || { cuenta:l.cuenta, nit:l.nit || '', tercero:l.tercero || '', cc:l.cc || '', v:0 };
+      x.v += signo * (redo(l.debito) - redo(l.credito)); if (!x.tercero && l.tercero) x.tercero = l.tercero;
+      map.set(k, x);
+    }));
+  }
+  function diferenciasMes(m, vivos){
+    const c = est().cierresEmpresa[m];
+    const vivosMes = vivos.filter(x => String(x.fecha).slice(0, 7) === m);
+    const s = new Map((c.comprobantes || []).map(x => [x.id, x]));
+    const v = new Map(vivosMes.map(x => [x.id, x]));
+    const nuevos = vivosMes.filter(x => !s.has(x.id));
+    const quitados = (c.comprobantes || []).filter(x => !v.has(x.id));
+    const cambiados = vivosMes.filter(x => s.has(x.id) && firma(x) !== firma(s.get(x.id)));
+    const neto = new Map();
+    acumular(neto, vivosMes, 1); acumular(neto, c.comprobantes || [], -1);
+    (c.ajustes || []).forEach(a => acumular(neto, [{ lineas:a.lineas }], -1));
+    const pendiente = [...neto.values()].filter(x => Math.abs(x.v) >= 1);
+    return { nuevos, quitados, cambiados, pendiente };
+  }
+
+  /* ───────────── Fechas protegidas por el cierre de empresa ───────────── */
+  function asegurarCierre(p){
+    const ms = sellados(); if (!ms.length || !p) return;
+    const f = finMes(ms[ms.length - 1]);
+    if (!p.cierreContable || !p.cierreContable.activo || String(p.cierreContable.fecha) < f){
+      p.cierreContable = { activo:true, fecha:f, nota:'Cierre mensual de la empresa · ' + nomMes(ms[ms.length - 1]), usuario:usuarioAct(), ts:Date.now(), documentos:0, empresa:true };
+    }
+  }
+  const dentroOriginal = dentroCierreContable;
+  dentroCierreContable = function(p, fecha){
+    if (dentroOriginal(p, fecha)) return true;
+    if (window.v206MesSellado(fecha) || (sellados().length && String(fecha || '') <= finMes(sellados().slice(-1)[0]))){ asegurarCierre(p); return true; }
+    return false;
+  };
+  const revertirOriginal = revertirCierreContable;
+  revertirCierreContable = function(p){
+    if (p && p.cierreContable && p.cierreContable.empresa && sellados().length){
+      UI.aviso('Cierre de la empresa', '<p>Este periodo quedó cerrado por el <b>cierre mensual de la empresa</b>, con el libro sellado.</p>' +
+        '<p>Para reabrirlo vaya a <b>Contabilidad › Cierres y libros sellados</b>: la reapertura exige la firma de dos usuarios autorizados y queda en la bitácora.</p>');
+      return;
+    }
+    return revertirOriginal(p);
+  };
+
+  /* ═══════════════════ Cierre y sellado ═══════════════════ */
+  function mesesConMovimiento(vivos){
+    const s = new Set(vivos.map(c => String(c.fecha).slice(0, 7)).filter(x => /^\d{4}-\d{2}$/.test(x)));
+    Object.keys(est().cierresEmpresa).forEach(m => s.add(m));
+    return [...s].sort();
+  }
+  function revisarMes(m, vivos){
+    const l = vivos.filter(c => String(c.fecha).slice(0, 7) === m);
+    const desc = l.filter(c => { const t = Conta.totales(c); return Math.abs(t.d - t.c) > 0.5; });
+    return { lista:l, descuadrados:desc, sinNit:sinTercero(l), inferidos:l.filter(c => c.pagoInferido).length };
+  }
+  function puedeCerrar(){
+    const u = Sesion.usuario;
+    return !!u && (Reglas.esAdmin(u) || u.rol === 'contador') && !u.soloLectura;
+  }
+  function cerrarHasta(hasta, vivos){
+    if (!puedeCerrar()){ UI.aviso('Sin permiso', '<p>Sólo el Administrador general o el contador cierran el mes de la empresa.</p>'); return; }
+    const ms = sellados(), ultimo = ms[ms.length - 1] || '';
+    const todos = mesesConMovimiento(vivos).filter(m => m > ultimo && m <= hasta);
+    if (!todos.length){ UI.toast('No hay meses abiertos hasta ' + nomMes(hasta), 'bad'); return; }
+    const rev = todos.map(m => Object.assign({ m }, revisarMes(m, vivos)));
+    const bloqueos = rev.filter(x => x.descuadrados.length || x.sinNit.length);
+    if (bloqueos.length){
+      const filas = [];
+      bloqueos.forEach(x => {
+        x.descuadrados.forEach(c => filas.push('<tr><td>' + esc(nomMes(x.m)) + '</td><td class="mono small">' + esc(c.tipo + ' ' + c.numero) + '</td><td colspan="2">Comprobante descuadrado</td></tr>'));
+        x.sinNit.slice(0, 80).forEach(({ c, l }) => filas.push('<tr><td>' + esc(nomMes(x.m)) + '</td><td class="mono small">' + esc(c.tipo + ' ' + c.numero) + '</td><td class="mono">' + esc(l.cuenta) +
+          '</td><td class="small">Falta NIT o cédula de <b>' + esc(l.tercero || c.tercero && c.tercero.nombre || 'tercero sin nombre') + '</b> · ' + esc(c.proyecto || '') + '</td></tr>'));
+      });
+      const n = bloqueos.reduce((t, x) => t + x.sinNit.length, 0);
+      UI.aviso('Falta completar antes de cerrar',
+        '<p>Un mes sólo se cierra si todos sus comprobantes cuadran y cada renglón de cuentas por cobrar o por pagar (13, 22, 23, 25, 26 y 28) tiene el NIT o la cédula del tercero.</p>' +
+        '<p><b>' + n + ' renglón(es) sin tercero.</b> Complete la identificación del proveedor en el módulo 05, del trabajador en el módulo 14 o de la entidad de seguridad social en esta misma pestaña.</p>' +
+        '<div class="tw scroll" style="max-height:340px"><table class="t"><thead><tr><th>Mes</th><th>Comprobante</th><th>Cuenta</th><th>Qué falta</th></tr></thead><tbody>' + filas.join('') + '</tbody></table></div>');
+      return;
+    }
+    const inf = rev.reduce((t, x) => t + x.inferidos, 0);
+    UI.modal({ titulo:'Cerrar y sellar ' + (todos.length > 1 ? 'de ' + nomMes(todos[0]) + ' a ' : '') + nomMes(hasta), eyebrow:'Cierre mensual de toda la empresa', ancho:'normal',
+      cuerpo:'<div class="alert warn"><div class="ic">🔒</div><div class="bd"><b>Es una decisión de la empresa.</b> Al cerrar:<ul class="lista">' +
+        '<li>Los libros de ' + (todos.length > 1 ? 'estos ' + todos.length + ' meses' : 'este mes') + ' quedan <b>sellados</b>: lo que muestran el diario, el mayor y el balance ya no cambia aunque alguien edite un documento.</li>' +
+        '<li>Todos los proyectos quedan cerrados hasta el ' + fmtFecha(finMes(hasta)) + ': el módulo 05 no acepta documentos con fecha anterior.</li>' +
+        '<li>Un cambio posterior en un documento de un mes cerrado aparece como <b>diferencia</b> y se registra con un ajuste en un mes abierto.</li>' +
+        '<li>Reabrir exige la firma de dos usuarios autorizados.</li></ul></div></div>' +
+        '<table class="t"><thead><tr><th>Mes</th><th class="n">Comprobantes</th><th class="n">Débitos</th></tr></thead><tbody>' +
+        rev.map(x => '<tr><td>' + esc(nomMes(x.m)) + '</td><td class="n">' + x.lista.length + '</td><td class="n">' + money(x.lista.reduce((t, c) => t + Conta.totales(c).d, 0)) + '</td></tr>').join('') + '</tbody></table>' +
+        (inf ? '<p class="small muted">' + inf + ' egreso(s) tienen la fecha de pago tomada de la marca de pagado, no de una fecha real. Revíselos con el extracto antes de cerrar si puede.</p>' : '') +
+        UI.formHTML([{ k:'nota', lab:'Nota del cierre', tipo:'text', val:'Cierre mensual', col:4 }], 4),
+      botones:[{ texto:'Cancelar' }, { texto:'Cerrar y sellar', clase:'primary', accion: m => {
+        const nota = String(UI.leerForm(m.el).nota || '').trim();
+        const ce = est().cierresEmpresa, u = usuarioAct();
+        rev.forEach(x => {
+          const prev = sellados().slice(-1)[0];
+          const comps = x.lista.map(c => JSON.parse(JSON.stringify({ id:c.id, tipo:c.tipo, numero:c.numero, documento:c.documento, fecha:c.fecha, idProyecto:c.idProyecto || '',
+            proyecto:c.proyecto, concepto:c.concepto, tercero:c.tercero, automatico:!!c.automatico, origen:c.origen, lineas:c.lineas })));
+          const anterior = ce[x.m] || {};
+          const huellaAnterior = prev ? ce[prev].huella : '';
+          const reg = { mes:x.m, activo:true, ts:Date.now(), usuario:u, nota, comprobantes:comps, huellaAnterior,
+            totales:{ comprobantes:comps.length, debitos:comps.reduce((t, c) => t + Conta.totales(c).d, 0) },
+            ajustes:anterior.ajustes || [], historial:(anterior.historial || []), reaperturas:anterior.reaperturas || [] };
+          reg.huella = sha256(huellaAnterior + '|' + x.m + '|' + canon(comps));
+          ce[x.m] = reg;
+          Modelo.auditar('cerrar y sellar mes', 'contabilidad de la empresa', nomMes(x.m) + ' · ' + comps.length + ' comprobantes · huella ' + corta(reg.huella), '',
+            { antes:{ estado: anterior.mes ? 'reabierto' : 'abierto' }, despues:{ estado:'sellado', huella:reg.huella, comprobantes:comps.length } });
+        });
+        // Todos los proyectos quedan cerrados hasta el fin del último mes sellado, y sus documentos también.
+        const f = finMes(hasta);
+        (S.proyectos || []).forEach(p => {
+          let n = 0;
+          Object.keys(COLECCIONES_CERRABLES).forEach(k => {
+            const meta = COLECCIONES_CERRABLES[k];
+            const l = meta.en ? ((p[meta.en] || {})[k] || []) : (p[k] || []);
+            l.forEach(doc => { if (doc.cerrado || String(doc[meta.campoFecha] || '') > f) return;
+              doc.cerrado = true; doc.cerradoPor = u; doc.fechaCierre = hoyISO(); doc.notaCierre = 'Cierre mensual de la empresa'; n++; });
+          });
+          p.cierreContable = { activo:true, fecha:f, nota:'Cierre mensual de la empresa · ' + nomMes(hasta), usuario:u, ts:Date.now(), documentos:n, empresa:true };
+        });
+        m.cerrar(); App.guardar(); App.render();
+        UI.toast(nomMes(hasta) + ' cerrado y sellado', 'ok');
+      } }] });
+  }
+
+  /** Reapertura del último mes sellado: dos usuarios distintos, con su contraseña, y al menos uno Administrador general. */
+  function reabrir(mes){
+    const ms = sellados(), ce = est().cierresEmpresa;
+    if (mes !== ms[ms.length - 1]){ UI.aviso('Reabrir en orden', '<p>Sólo se puede reabrir el último mes cerrado (' + esc(nomMes(ms[ms.length - 1])) + '). Para llegar a uno anterior, reabra primero los siguientes.</p>'); return; }
+    const autorizados = (S.usuarios || []).filter(u => u.activo && ['administrador','gerencia','contador'].includes(u.rol));
+    if (autorizados.length < 2){ UI.aviso('Se necesitan dos firmas', '<p>Reabrir un mes sellado exige dos usuarios activos con rol de administrador, gerencia o contador. Hoy hay ' + autorizados.length + '. Cree el segundo usuario en Administración › Usuarios.</p>'); return; }
+    const opts = autorizados.map(u => ({ v:u.usuario, n:(u.nombre + ' ' + (u.apellidos || '')).trim() + ' · ' + u.rol }));
+    UI.modal({ titulo:'Reabrir ' + nomMes(mes), eyebrow:'Reapertura con doble firma', ancho:'normal',
+      cuerpo:'<div class="alert warn"><div class="ic">!</div><div class="bd">El libro sellado de ' + esc(nomMes(mes)) + ' (huella <b class="mono">' + corta(ce[mes].huella) + '</b>) se guarda en el historial ' +
+        'y el mes vuelve a calcularse con los documentos actuales. Firman dos usuarios distintos y al menos uno es <b>Administrador general</b>.</div></div>' +
+        UI.formHTML([
+          { k:'motivo', lab:'Motivo de la reapertura', tipo:'textarea', val:'', req:true, col:4 },
+          { k:'u1', lab:'Primera firma: usuario', tipo:'select', val:usuarioAct(), opts, col:2 }, { k:'c1', lab:'Contraseña', tipo:'password', val:'', col:2 },
+          { k:'u2', lab:'Segunda firma: usuario', tipo:'select', val:'', opts:[{ v:'', n:'— elija —' }].concat(opts), col:2 }, { k:'c2', lab:'Contraseña', tipo:'password', val:'', col:2 }
+        ], 4),
+      botones:[{ texto:'Cancelar' }, { texto:'Reabrir con dos firmas', clase:'primary', accion: async m => {
+        const d = UI.leerForm(m.el);
+        if (String(d.motivo || '').trim().length < 10){ UI.toast('Explique el motivo (al menos 10 caracteres)', 'bad'); return; }
+        if (!d.u1 || !d.u2 || d.u1 === d.u2){ UI.toast('Se necesitan dos usuarios distintos', 'bad'); return; }
+        const a = autorizados.find(u => u.usuario === d.u1), b = autorizados.find(u => u.usuario === d.u2);
+        if (!a || !b){ UI.toast('Usuario no autorizado', 'bad'); return; }
+        if (!Reglas.esAdmin(a) && !Reglas.esAdmin(b)){ UI.toast('Una de las dos firmas debe ser del Administrador general', 'bad'); return; }
+        const va = await verificarClave(a, d.c1 || ''), vb = await verificarClave(b, d.c2 || '');
+        if (!va.ok || !vb.ok){
+          Modelo.auditar('firma rechazada', 'reapertura de ' + nomMes(mes), (!va.ok ? d.u1 : d.u2) + ' · contraseña incorrecta', '');
+          App.guardar(); UI.toast('Una de las contraseñas no es correcta', 'bad'); return;
+        }
+        const c = ce[mes], u = usuarioAct();
+        const reap = { ts:Date.now(), firmas:[d.u1, d.u2], motivo:String(d.motivo).trim(), huella:c.huella, registradoPor:u };
+        c.historial = (c.historial || []).concat([{ ts:c.ts, usuario:c.usuario, huella:c.huella, huellaAnterior:c.huellaAnterior, comprobantes:c.comprobantes, totales:c.totales }]);
+        c.reaperturas = (c.reaperturas || []).concat([reap]);
+        c.activo = false; c.comprobantes = [];
+        const quedan = sellados();
+        (S.proyectos || []).forEach(p => {
+          if (!p.cierreContable || !p.cierreContable.empresa) return;
+          if (quedan.length) p.cierreContable = Object.assign({}, p.cierreContable, { fecha:finMes(quedan[quedan.length - 1]), nota:'Cierre mensual de la empresa · ' + nomMes(quedan[quedan.length - 1]) });
+          else p.cierreContable = Object.assign({}, p.cierreContable, { activo:false, revertido:{ ts:Date.now(), usuario:u, motivo:'Reapertura con doble firma: ' + reap.motivo } });
+        });
+        Modelo.auditar('reabrir mes con doble firma', 'contabilidad de la empresa', nomMes(mes) + ' · firman ' + d.u1 + ' y ' + d.u2 + ' · ' + reap.motivo, '',
+          { antes:{ estado:'sellado', huella:reap.huella }, despues:{ estado:'reabierto' } });
+        try { Alertas.documentoTocado('reabierto', { proyecto:Modelo.activo(), consecutivo:'Mes ' + mes, tipo:'Cierre mensual de la empresa', modulo:'10 Contabilidad', motivo:reap.motivo }); } catch(e){}
+        m.cerrar(); App.guardar(); App.render();
+        UI.toast(nomMes(mes) + ' reabierto', 'ok');
+      } }] });
+  }
+
+  function verificarSellos(){
+    const ce = est().cierresEmpresa, ms = sellados();
+    const filas = ms.map((m, i) => {
+      const c = ce[m];
+      const ok = sha256((c.huellaAnterior || '') + '|' + m + '|' + canon(c.comprobantes || [])) === c.huella;
+      const cadena = i === 0 || c.huellaAnterior === ce[ms[i - 1]].huella;
+      return { m, ok, cadena };
+    });
+    const b = verificarBitacora();
+    UI.aviso('Verificación de sellos y bitácora',
+      '<table class="t"><thead><tr><th>Mes</th><th>Contenido</th><th>Encadenado con el anterior</th></tr></thead><tbody>' +
+      (filas.length ? filas.map(f => '<tr><td>' + esc(nomMes(f.m)) + '</td><td>' + (f.ok ? '<span class="tag ok">Intacto</span>' : '<span class="tag bad">Alterado</span>') +
+        '</td><td>' + (f.cadena ? '<span class="tag ok">Sí</span>' : '<span class="tag bad">Roto</span>') + '</td></tr>').join('') : '<tr><td colspan="3" class="muted">No hay meses sellados.</td></tr>') +
+      '</tbody></table>' +
+      '<p style="margin-top:12px"><b>Bitácora:</b> ' + b.sellados + ' eventos sellados' + (b.alterados.length ? ', <span class="tag bad">' + b.alterados.length + ' alterados</span>' : ', ninguno alterado') +
+      (b.saltos ? ', ' + b.saltos + ' salto(s) en la cadena (puede pasar al unir datos de dos equipos)' : '') + '. ' + b.sinSello + ' eventos anteriores a la 20.6 no tienen sello.</p>');
+    Modelo.auditar('verificar sellos', 'contabilidad de la empresa', filas.filter(f => f.ok && f.cadena).length + ' de ' + filas.length + ' meses intactos · bitácora ' + (b.alterados.length ? b.alterados.length + ' alterados' : 'intacta'), '');
+    App.guardar();
+  }
+
+  function registrarAjuste(mes, dif){
+    if (!puedeCerrar()){ UI.aviso('Sin permiso', '<p>Sólo el Administrador general o el contador registran el ajuste.</p>'); return; }
+    const ms = sellados(), desde = ms.length ? mesSiguiente(ms[ms.length - 1]) + '-01' : hoyISO();
+    UI.pedir({ titulo:'Ajuste por cambios después del cierre de ' + nomMes(mes), cols:2,
+      intro:'<p class="small">Se crea un comprobante manual con la diferencia neta por cuenta, tercero y centro de costo (' + dif.length + ' renglones). El libro sellado de ' + esc(nomMes(mes)) + ' no cambia.</p>',
+      campos:[{ k:'fecha', lab:'Fecha del ajuste (mes abierto)', tipo:'date', val: hoyISO() < desde ? desde : hoyISO(), req:true }],
+      textoAceptar:'Registrar ajuste',
+      validar: x => window.v206MesSellado(x.fecha) || x.fecha < desde ? 'La fecha debe estar en un mes abierto (desde el ' + fmtFecha(desde) + ')' : '' }).then(d => {
+      if (!d) return;
+      const pnom = new Map((S.proyectos || []).map(p => [p.nombre, p.id]));
+      const porCC = new Map();
+      dif.forEach(x => { const k = x.cc || 'Empresa'; if (!porCC.has(k)) porCC.set(k, []); porCC.get(k).push(x); });
+      const e = est(), creados = [];
+      porCC.forEach((ls, cc) => {
+        const lineas = ls.map(x => ({ cuenta:x.cuenta, nit:x.nit, tercero:x.tercero, detalle:'Cambio posterior al cierre de ' + mes, debito:x.v > 0 ? redo(x.v) : 0, credito:x.v < 0 ? redo(-x.v) : 0 }));
+        const t = lineas.reduce((a, l) => a + l.debito - l.credito, 0);
+        if (t) lineas.push({ cuenta:'', nit:'', tercero:'', detalle:'Descuadre', debito:t < 0 ? -t : 0, credito:t > 0 ? t : 0 });
+        if (lineas.some(l => !l.cuenta)) return;
+        e.consecutivos.CM = (e.consecutivos.CM || 0) + 1;
+        const reg = { id:uid('cm'), tipo:'CM', numero:'CM-' + String(e.consecutivos.CM).padStart(4, '0'), fecha:d.fecha, idProyecto:pnom.get(cc) || '',
+          concepto:'Ajuste por cambios posteriores al cierre de ' + nomMes(mes), soporte:'Cierre ' + mes, lineas, usuario:usuarioAct(), ts:Date.now(), ajusteDe:mes };
+        e.comprobantes.push(reg); creados.push(reg.numero);
+        e.cierresEmpresa[mes].ajustes = (e.cierresEmpresa[mes].ajustes || []).concat([{ ts:Date.now(), numero:reg.numero, lineas:lineas.map(l => Object.assign({ cc }, l)) }]);
+      });
+      Modelo.auditar('ajuste por cierre', 'contabilidad de la empresa', nomMes(mes) + ' · ' + creados.join(', '), '', { antes:{ pendientes:dif.length }, despues:{ comprobantes:creados } });
+      App.guardar(); App.render(); UI.toast('Ajuste registrado: ' + creados.join(', '), 'ok');
+    });
+  }
+
+  function exportarSellado(mes, formato){
+    const c = est().cierresEmpresa[mes]; if (!c) return;
+    const filas = [['Fecha','Comprobante','Documento','Concepto','Centro de costo','Cuenta','Nombre de la cuenta','NIT','Tercero','Detalle','Débito','Crédito']];
+    (c.comprobantes || []).forEach(x => x.lineas.forEach(l => filas.push([x.fecha, x.tipo + ' ' + x.numero, x.documento || '', x.concepto, l.cc || x.proyecto, l.cuenta, Conta.nombreCuenta(l.cuenta) || '', l.nit || '', l.tercero || '', l.detalle || '', l.debito, l.credito])));
+    const tit = 'Libro diario sellado · ' + nomMes(mes) + ' · huella ' + c.huella;
+    if (formato === 'xlsx') Documentos.excel('ARKEN_libro_sellado_' + mes, [{ nombre:'Diario sellado', titulo:tit, filas, anchos:[11,13,12,40,20,10,30,13,28,30,14,14] }]);
+    else Documentos.previsualizar({ nombre:'ARKEN_libro_sellado_' + mes, titulo:'LIBRO DIARIO SELLADO', subtitulo:nomMes(mes) + ' · huella ' + corta(c.huella), documento:'Contabilidad', proyecto:null, textoProyecto:'Empresa', orientacion:'l',
+      bloques:[{ t:'p', texto:'Cerrado el ' + new Date(c.ts).toLocaleString('es-CO') + ' por ' + c.usuario + '. Huella SHA-256: ' + c.huella + (c.huellaAnterior ? ' · mes anterior: ' + c.huellaAnterior : '') },
+        { t:'tabla', tam:5.6, head:[filas[0].filter((x, i) => i !== 6)], body:filas.slice(1).map(f => f.filter((x, i) => i !== 6).map((v, i) => i >= 9 ? (v ? money(v) : '') : (i === 0 ? fmtFecha(v) : String(v)))),
+          anchos:{ 9:{ halign:'right' }, 10:{ halign:'right' } } }] });
+  }
+
+  /* ═══════════════════ Pestañas del módulo 10 ═══════════════════ */
+  if (Array.isArray(VISTAS_10) && !VISTAS_10.some(v => v.k === 'cierres')){
+    VISTAS_10.push({ k:'cierres', n:'Cierres y libros sellados' }, { k:'bitacora10', n:'Bitácora encadenada' }, { k:'politicaiva', n:'IVA obra y contabilidad' });
+  }
+  if (typeof TEXTO_VISTA_10 === 'object'){
+    TEXTO_VISTA_10.cierres = 'Cierre mensual de toda la empresa: el libro de cada mes cerrado queda sellado con una huella que no cambia, y reabrirlo exige dos firmas.';
+    TEXTO_VISTA_10.bitacora10 = 'Bitácora encadenada: cada evento lleva la huella del anterior y los valores antes y después del cambio.';
+    TEXTO_VISTA_10.politicaiva = 'Una sola política de IVA por proyecto para obra y contabilidad, y la diferencia que explica cuando son distintas.';
+  }
+  function tabCierres(cont){
+    const vivos = todosVivos();
+    const ce = est().cierresEmpresa, ms = sellados();
+    const meses = mesesConMovimiento(vivos);
+    const actual = hoyISO().slice(0, 7);
+    const abiertos = meses.filter(m => m > (ms[ms.length - 1] || '') && m <= actual);
+    const fila = m => {
+      const c = ce[m];
+      const l = vivos.filter(x => String(x.fecha).slice(0, 7) === m);
+      if (c && c.activo){
+        const d = diferenciasMes(m, vivos);
+        const nd = d.pendiente.length;
+        return '<tr><td><b>' + esc(nomMes(m)) + '</b></td><td><span class="tag brass">🔒 Sellado</span></td><td class="n">' + (c.comprobantes || []).length + '</td>' +
+          '<td class="n">' + money(c.totales.debitos) + '</td><td class="small">' + fmtFecha(new Date(c.ts).toISOString().slice(0, 10)) + ' · ' + esc(c.usuario) + '<div class="mono muted">' + corta(c.huella) + '</div></td>' +
+          '<td class="small">' + (nd ? '<span class="tag warn">' + (d.nuevos.length + d.cambiados.length + d.quitados.length) + ' cambio(s) después del cierre</span>' : '<span class="tag ok">Sin cambios</span>') + '</td>' +
+          '<td class="act"><button class="btn xs" data-v6x="' + m + '" type="button">Excel</button> <button class="btn xs" data-v6p="' + m + '" type="button">PDF</button>' +
+            (nd ? ' <button class="btn xs" data-v6d="' + m + '" type="button">Ver cambios</button>' : '') +
+            (m === ms[ms.length - 1] ? ' <button class="btn xs danger" data-v6r="' + m + '" type="button">Reabrir</button>' : '') + '</td></tr>';
+      }
+      const r = revisarMes(m, vivos);
+      return '<tr><td><b>' + esc(nomMes(m)) + '</b></td><td><span class="tag warn">Abierto</span>' + (c && (c.reaperturas || []).length ? ' <span class="tag">reabierto ' + c.reaperturas.length + '×</span>' : '') + '</td><td class="n">' + l.length + '</td>' +
+        '<td class="n">' + money(l.reduce((t, x) => t + Conta.totales(x).d, 0)) + '</td><td class="small muted">—</td>' +
+        '<td class="small">' + (r.descuadrados.length ? '<span class="tag bad">' + r.descuadrados.length + ' descuadrado(s)</span> ' : '') +
+          (r.sinNit.length ? '<span class="tag warn">' + r.sinNit.length + ' renglón(es) sin tercero</span>' : (r.descuadrados.length ? '' : '<span class="tag ok">Listo para cerrar</span>')) + '</td>' +
+        '<td class="act">' + (m <= actual ? '<button class="btn xs primary" data-v6c="' + m + '" type="button">Cerrar hasta aquí</button>' : '') + '</td></tr>';
+    };
+    // Entidades de seguridad social usadas en las nóminas
+    const ents = new Set(['SENA', 'ICBF']);
+    (S.proyectos || []).forEach(p => (p.personal || []).forEach(w => [w.eps, w.pension, arlDe(w), cajaDe(w)].forEach(x => { if (x) ents.add(normEnt(x)); })));
+    const tabla = est().entidadesNIT;
+    cont.innerHTML =
+      '<div class="grid g4" style="margin-bottom:var(--gap)">' +
+        '<div class="stat"><div class="lab">Meses sellados</div><div class="val">' + ms.length + '</div><div class="foot">' + (ms.length ? 'hasta ' + esc(nomMes(ms[ms.length - 1])) : 'ninguno todavía') + '</div></div>' +
+        '<div class="stat"><div class="lab">Meses abiertos</div><div class="val">' + abiertos.length + '</div><div class="foot">con movimiento hasta hoy</div></div>' +
+        '<div class="stat"><div class="lab">Comprobantes de la empresa</div><div class="val">' + vivos.length + '</div><div class="foot">todos los proyectos</div></div>' +
+        '<div class="stat"><div class="lab">Renglones sin tercero</div><div class="val">' + sinTercero(vivos).length + '</div><div class="foot">en cuentas 13, 22, 23, 25, 26, 28</div></div>' +
+      '</div>' +
+      '<div class="toolbar"><button class="btn" id="v6Ver" type="button">Verificar sellos y bitácora</button>' +
+        '<span class="small muted">El cierre es de toda la empresa (todos los proyectos). Mientras un mes no se cierre, sus libros se recalculan con los documentos.</span></div>' +
+      '<div class="card"><div class="tw scroll"><table class="t" id="tV6"><thead><tr><th>Mes</th><th>Estado</th><th class="n">Comprobantes</th><th class="n">Débitos</th><th>Cerrado</th><th>Revisión</th><th></th></tr></thead><tbody>' +
+        (meses.length ? meses.slice().reverse().map(fila).join('') : '<tr><td colspan="7" class="muted small" style="padding:18px">Todavía no hay comprobantes.</td></tr>') +
+      '</tbody></table></div></div>' +
+      '<div class="card" style="margin-top:var(--gap)"><div class="card-head"><h3>NIT de las entidades de seguridad social</h3><span class="small muted">La nómina y la PILA se registran por entidad: sin su NIT el mes no cierra.</span></div>' +
+        '<div class="tw"><table class="t"><thead><tr><th>Entidad (como está en la ficha del trabajador)</th><th>NIT</th></tr></thead><tbody>' +
+        [...ents].sort().map(n => '<tr><td>' + esc(n) + '</td><td><input data-v6n="' + esc(n) + '" value="' + esc(tabla[n] || ENTIDADES_FIJAS[n] || '') + '" placeholder="NIT sin dígito" style="width:160px"></td></tr>').join('') +
+        '</tbody></table></div></div>';
+    $('#v6Ver', cont).onclick = verificarSellos;
+    $$('[data-v6c]', cont).forEach(b => b.onclick = () => cerrarHasta(b.dataset.v6c, vivos));
+    $$('[data-v6r]', cont).forEach(b => b.onclick = () => reabrir(b.dataset.v6r));
+    $$('[data-v6x]', cont).forEach(b => b.onclick = () => exportarSellado(b.dataset.v6x, 'xlsx'));
+    $$('[data-v6p]', cont).forEach(b => b.onclick = () => exportarSellado(b.dataset.v6p, 'pdf'));
+    $$('[data-v6d]', cont).forEach(b => b.onclick = () => verCambios(b.dataset.v6d, vivos));
+    $$('[data-v6n]', cont).forEach(i => i.onchange = () => {
+      const antes = tabla[i.dataset.v6n] || '';
+      const v = i.value.replace(/[^\d]/g, '');
+      if (v) tabla[i.dataset.v6n] = v; else delete tabla[i.dataset.v6n];
+      Modelo.auditar('cambiar', 'NIT de entidad', i.dataset.v6n, '', { antes:{ nit:antes }, despues:{ nit:v } });
+      App.guardar();
+    });
+  }
+  function verCambios(mes, vivos){
+    const d = diferenciasMes(mes, vivos);
+    const li = (t, l) => l.length ? '<h4>' + t + '</h4><ul class="lista">' + l.slice(0, 40).map(c => '<li class="small">' + esc(c.tipo + ' ' + c.numero + ' · ' + fmtFecha(c.fecha) + ' · ' + c.concepto) + '</li>').join('') + '</ul>' : '';
+    UI.modal({ titulo:'Cambios después del cierre de ' + nomMes(mes), eyebrow:'El libro sellado no cambia', ancho:'wide',
+      cuerpo:'<p class="small">Estos documentos se crearon, cambiaron o borraron después de sellar el mes. El libro de ' + esc(nomMes(mes)) + ' sigue igual; la diferencia se lleva con un ajuste en un mes abierto.</p>' +
+        li('Comprobantes nuevos', d.nuevos) + li('Comprobantes que cambiaron', d.cambiados) + li('Comprobantes que ya no existen', d.quitados) +
+        (d.pendiente.length ? '<h4>Diferencia neta pendiente de ajustar</h4><div class="tw"><table class="t"><thead><tr><th>Cuenta</th><th>Tercero</th><th>Centro de costo</th><th class="n">Débito</th><th class="n">Crédito</th></tr></thead><tbody>' +
+          d.pendiente.map(x => '<tr><td class="mono">' + esc(x.cuenta) + '</td><td class="small">' + esc(x.tercero || x.nit) + '</td><td class="small">' + esc(x.cc) + '</td><td class="n">' + (x.v > 0 ? money(x.v) : '') + '</td><td class="n">' + (x.v < 0 ? money(-x.v) : '') + '</td></tr>').join('') +
+          '</tbody></table></div>' : '<p class="small"><span class="tag ok">Ya ajustado</span></p>'),
+      botones:[{ texto:'Cerrar' }].concat(d.pendiente.length ? [{ texto:'Registrar ajuste', clase:'primary', accion: m => { m.cerrar(); registrarAjuste(mes, d.pendiente); } }] : []) });
+  }
+  function tabBitacora(cont){
+    const b = verificarBitacora();
+    const malos = new Set(b.alterados.map(e => e.id));
+    const l = (S.auditoria || []).slice(0, 400);
+    const fmtV = o => o == null ? '' : Object.keys(o).map(k => '<div><span class="muted">' + esc(k) + ':</span> ' + esc(typeof o[k] === 'string' ? o[k] : JSON.stringify(o[k])) + '</div>').join('');
+    cont.innerHTML =
+      '<div class="grid g4" style="margin-bottom:var(--gap)">' +
+        '<div class="stat"><div class="lab">Eventos sellados</div><div class="val">' + b.sellados + '</div><div class="foot">desde la 20.6</div></div>' +
+        '<div class="stat' + (b.alterados.length ? ' accent' : '') + '"><div class="lab">Alterados</div><div class="val">' + b.alterados.length + '</div><div class="foot">' + (b.alterados.length ? 'alguien cambió un evento' : 'la cadena está intacta') + '</div></div>' +
+        '<div class="stat"><div class="lab">Saltos en la cadena</div><div class="val">' + b.saltos + '</div><div class="foot">al unir datos de dos equipos</div></div>' +
+        '<div class="stat"><div class="lab">Sin sello</div><div class="val">' + b.sinSello + '</div><div class="foot">eventos de versiones anteriores</div></div>' +
+      '</div>' +
+      '<div class="toolbar"><div class="field grow"><input id="v6Bus" type="search" placeholder="Buscar en la bitácora…"></div><span class="small muted">Últimos 400 eventos. La lista completa está en Administración › Auditoría.</span></div>' +
+      '<div class="card"><div class="tw scroll" style="max-height:640px"><table class="t" id="tV6b"><thead><tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>Qué</th><th>Detalle</th><th>Antes</th><th>Después</th><th>Sello</th></tr></thead><tbody>' +
+      l.map(e => '<tr' + (malos.has(e.id) ? ' class="over"' : '') + '><td class="small">' + esc(new Date(e.ts).toLocaleString('es-CO')) + '</td><td class="small">' + esc(e.usuario) + '</td><td class="small">' + esc(e.accion) +
+        '</td><td class="small">' + esc(e.entidad) + '</td><td class="small">' + esc(e.detalle) + '</td><td class="small">' + fmtV(e.antes) + '</td><td class="small">' + fmtV(e.despues) +
+        '</td><td class="mono small">' + (e.h ? (malos.has(e.id) ? '<span class="tag bad">alterado</span>' : corta(e.h)) : '<span class="muted">—</span>') + '</td></tr>').join('') +
+      '</tbody></table></div></div>';
+    UI.conectarBusqueda('#v6Bus', '#tV6b');
+  }
+
+  /* ───────────── F2: política de IVA por proyecto ───────────── */
+  function ivaEnObra(p){
+    let sal = 0, cor = 0;
+    (p.salidas || []).forEach(s => { if (s.anulado) return; (s.lineas || []).forEach(l => {
+      const q = num(l.cantidad), pu = num(l.precioUnitario), ps = l.precioSinIVA != null ? num(l.precioSinIVA) : pu / (1 + num(l.tarifaIVA) / 100);
+      sal += q * (pu - ps); }); });
+    (p.cortes || []).forEach(co => { if (co.anulado) return; try { cor += num(Calculo.liquidacionCorte(p, co).iva); } catch(e){} });
+    return { salidas:redo(sal), cortes:redo(cor), total:redo(sal + cor) };
+  }
+  window.v206IvaObra = ivaEnObra;
+  function tabPoliticaIva(cont){
+    const r = Conta.reglas();
+    const filas = (S.proyectos || []).filter(p => Reglas.veProyecto(p.id)).map(p => {
+      const k = r.ivaCostoProyectos[p.id];
+      const costo = Conta.ivaEsCosto(p);
+      const iv = ivaEnObra(p);
+      return '<tr><td><b>' + esc(p.nombre) + '</b></td><td><select data-v6iva="' + p.id + '"><option value=""' + (k === undefined ? ' selected' : '') + '>Como la regla general (' + (r.tratamientoIVA === 'costo' ? 'costo' : 'descontable') + ')</option>' +
+        '<option value="costo"' + (k === true ? ' selected' : '') + '>Costo de la obra (como el presupuesto)</option><option value="descontable"' + (k === false ? ' selected' : '') + '>Descontable (cuenta 2408)</option></select></td>' +
+        '<td class="n">' + money(iv.salidas) + '</td><td class="n">' + money(iv.cortes) + '</td><td>' + (costo ? '<span class="tag ok">Obra y contabilidad coinciden</span>'
+          : '<span class="tag warn">Obra incluye ' + money(iv.total) + ' de IVA que contabilidad lleva a 2408</span>') + '</td></tr>';
+    });
+    cont.innerHTML = '<div class="alert info"><div class="ic">ℹ</div><div class="bd">El presupuesto y el invertido de obra (módulos 03, 08 y 09) llevan los materiales <b>con IVA</b>. ' +
+      'Si el IVA es <b>costo</b>, contabilidad lo suma al costo de la obra y las dos cifras coinciden. Si es <b>descontable</b>, contabilidad lo lleva a la cuenta 2408 y el costo contable es menor que el invertido de obra exactamente en el IVA que se muestra aquí. ' +
+      'Elija una política por proyecto con su contador: aplica a los meses abiertos; los meses sellados no cambian.</div></div>' +
+      '<div class="card"><div class="tw"><table class="t"><thead><tr><th>Proyecto</th><th>Política de IVA de compras</th><th class="n">IVA en salidas</th><th class="n">IVA en cortes</th><th>Obra frente a contabilidad</th></tr></thead><tbody>' +
+      filas.join('') + '</tbody></table></div></div>';
+    $$('[data-v6iva]', cont).forEach(s => s.onchange = () => {
+      if (!puedeCerrar()){ UI.toast('Sólo el Administrador general o el contador cambian la política de IVA', 'bad'); App.render(); return; }
+      const g = Conta.estado().reglas; g.ivaCostoProyectos = Object.assign({}, g.ivaCostoProyectos || {});
+      const antes = g.ivaCostoProyectos[s.dataset.v6iva];
+      if (!s.value) delete g.ivaCostoProyectos[s.dataset.v6iva]; else g.ivaCostoProyectos[s.dataset.v6iva] = s.value === 'costo';
+      const px = Modelo.proyecto(s.dataset.v6iva);
+      Modelo.auditar('cambiar', 'política de IVA', (px ? px.nombre : '') + ' → ' + (s.value || 'regla general'), s.dataset.v6iva,
+        { antes:{ politica: antes === undefined ? 'regla general' : (antes ? 'costo' : 'descontable') }, despues:{ politica:s.value || 'regla general' } });
+      App.guardar(); App.render();
+    });
+  }
+  /** Aviso en obra cuando la política del proyecto es descontable. */
+  function avisoIvaObra(st){
+    try {
+      const p = Modelo.activo(); if (!p || Conta.ivaEsCosto(p) || st.querySelector('[data-v206="iva"]')) return;
+      const iv = ivaEnObra(p); if (iv.total < 1) return;
+      const h = '<div class="alert info" data-v206="iva"><div class="ic">ℹ</div><div class="bd">El invertido de este proyecto incluye <b>' + money(iv.total) + '</b> de IVA que contabilidad lleva como descontable (cuenta 2408). ' +
+        'Por eso el costo contable es menor que el invertido de obra en ese valor. La política se cambia en Contabilidad › IVA obra y contabilidad.</div></div>';
+      const primero = st.firstElementChild; if (primero) primero.insertAdjacentHTML('afterend', h); else st.insertAdjacentHTML('afterbegin', h);
+    } catch(e){ console.warn(e); }
+  }
+
+  const render10Original = Vistas.render10;
+  Vistas.render10 = function(st){
+    const v = Sesion.vista10;
+    const mia = v === 'cierres' || v === 'bitacora10' || v === 'politicaiva';
+    const r = render10Original.apply(this, arguments);
+    if (!mia) return r;
+    const cont = $('#c10'); if (!cont) return r;
+    try {
+      if (v === 'cierres') tabCierres(cont); else if (v === 'bitacora10') tabBitacora(cont); else tabPoliticaIva(cont);
+      const x = $('#c10Excel'), pd = $('#c10Pdf');
+      if (v === 'cierres'){ const ult = sellados().slice(-1)[0];
+        if (x) x.onclick = () => ult ? exportarSellado(ult, 'xlsx') : UI.toast('No hay meses sellados', 'bad');
+        if (pd) pd.onclick = () => ult ? exportarSellado(ult, 'pdf') : UI.toast('No hay meses sellados', 'bad'); }
+      else if (v === 'bitacora10'){
+        const filas = [['Fecha','Usuario','Acción','Qué','Detalle','Antes','Después','Huella','Huella anterior']].concat((S.auditoria || []).map(e =>
+          [new Date(e.ts).toLocaleString('es-CO'), e.usuario, e.accion, e.entidad, e.detalle, e.antes == null ? '' : JSON.stringify(e.antes), e.despues == null ? '' : JSON.stringify(e.despues), e.h || '', e.prev || '']));
+        if (x) x.onclick = () => Documentos.excel('ARKEN_bitacora_encadenada', [{ nombre:'Bitácora', titulo:'Bitácora encadenada', filas, anchos:[18,12,18,20,40,30,30,22,22] }]);
+        if (pd) pd.onclick = () => UI.toast('La bitácora se exporta a Excel', 'ok');
+      } else { if (x) x.onclick = () => UI.toast('Esta pestaña no tiene exportación', 'ok'); if (pd) pd.onclick = x && x.onclick; }
+    } catch(e){ console.warn(e); cont.innerHTML = '<div class="alert bad"><div class="bd">' + esc(e.message) + '</div></div>'; }
+    return r;
+  };
+  ['03', '08', '09'].forEach(m => {
+    const o = Vistas['render' + m]; if (typeof o !== 'function') return;
+    Vistas['render' + m] = function(st){ const r = o.apply(this, arguments); avisoIvaObra(st); return r; };
+  });
+
+  /* ═══════════════════ 2. Anulación con reversión ═══════════════════ */
+  document.addEventListener('click', async e => {
+    const b = e.target && e.target.closest ? e.target.closest('[data-cx],[data-ce]') : null;
+    if (!b || !$('#tCm')) return;
+    const id = b.dataset.cx || b.dataset.ce;
+    const x = (Conta.estado().comprobantes || []).find(y => y.id === id); if (!x) return;
+    if (b.dataset.ce){
+      if (window.v206MesSellado(x.fecha)){ e.preventDefault(); e.stopImmediatePropagation();
+        UI.aviso('Mes sellado', '<p>El comprobante ' + esc(x.numero) + ' está en ' + esc(nomMes(String(x.fecha).slice(0, 7))) + ', un mes cerrado y sellado. No se edita: anúlelo (la reversión entra en un mes abierto) o registre un ajuste.</p>'); }
+      return;
+    }
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (!Conta.puedeContabilizar()){ UI.toast('Sin permiso para anular comprobantes', 'bad'); return; }
+    if (x.anulado){ UI.toast('El comprobante ya está anulado', 'bad'); return; }
+    const px = x.idProyecto ? Modelo.proyecto(x.idProyecto) : null;
+    const cerrado = f => window.v206MesSellado(f) || (px && dentroCierreContable(px, f));
+    const fIni = cerrado(x.fecha) ? hoyISO() : x.fecha;
+    const d = await UI.pedir({ titulo:'Anular ' + x.numero, eyebrow:'Anulación con reversión', cols:2,
+      intro:'<p class="small">El comprobante <b>no se borra</b>: se marca como anulado y se registra un comprobante de reversión con los mismos valores al revés, en la fecha que indique. ' +
+        'Si el comprobante está en un mes cerrado, la reversión debe ir en un mes abierto.</p>',
+      campos:[{ k:'fecha', lab:'Fecha de la reversión', tipo:'date', val:fIni, req:true }, { k:'motivo', lab:'Motivo de la anulación', tipo:'text', val:'', req:true }],
+      textoAceptar:'Anular y revertir',
+      validar: y => !String(y.motivo || '').trim() ? 'Escriba el motivo' : (y.fecha < x.fecha ? 'La reversión no puede ser anterior al comprobante' : (cerrado(y.fecha) ? 'Esa fecha está en un periodo cerrado' : '')) });
+    if (!d) return;
+    x.anulado = { ts:Date.now(), usuario:usuarioAct(), motivo:String(d.motivo).trim(), fecha:d.fecha, reversion:true };
+    Modelo.auditar('anular con reversión', 'comprobante contable', x.numero + ' · reversión del ' + d.fecha + ' · ' + x.anulado.motivo, x.idProyecto,
+      { antes:{ estado:'vigente' }, despues:{ estado:'anulado', reversion:d.fecha } });
+    App.guardar(); App.render();
+    UI.toast(x.numero + ' anulado con reversión', 'ok');
+  }, true);
+
+  /* ═══════════════════ F1: la nómina llega al costo de la obra ═══════════════════ */
+  /** Costo de cada nómina por actividad (los trabajadores sin actividad no se reparten). */
+  window.v206InvertidoNomina = function(p, inv){
+    try {
+      (p.nominas || []).forEach(n => {
+        if (n.anulado) return;
+        const ls = liquidacionesNomina(p, n); if (!ls) return;
+        ls.forEach(({ w, l }) => {
+          const a = actividadDe(n, w); if (!a) return;
+          const v = num(l.costoTotal) - num(l.recobros && l.recobros.eps) - num(l.recobros && l.recobros.arl);
+          inv.set(a, (inv.get(a) || 0) + v);
+        });
+      });
+    } catch(e){ console.warn('nómina a obra', e); }
+  };
+  function opcionesActividad(p, sel){
+    const o = ['<option value="">— sin actividad (gasto general) —</option>'];
+    Modelo.recorrerActividades(p, (a, s, c) => o.push('<option value="' + esc(a.id) + '"' + (a.id === sel ? ' selected' : '') + '>' + esc((a.codigo || '') + ' ' + (a.nombre || a.descripcion || '') + ' · ' + (c.nombre || '')) + '</option>'));
+    return o.join('');
+  }
+  function asignarNomina(p, n){
+    if (dentroCierreContable(p, n.hasta)){ UI.aviso('Periodo cerrado', '<p>La nómina ' + esc(n.consecutivo) + ' está en un periodo cerrado: su costo ya quedó registrado.</p>'); return; }
+    const ls = liquidacionesNomina(p, n) || [];
+    UI.modal({ titulo:'Costo de la nómina ' + (n.consecutivo || '') + ' en la obra', eyebrow:'Módulo 15 · Nómina → invertido de obra', ancho:'wide',
+      cuerpo:'<p class="small">Elija la actividad del presupuesto donde trabajó cada persona. Su costo total (salario, prestaciones y aportes) suma al <b>invertido</b> de esa actividad en los módulos 03, 08 y 09, y en contabilidad queda en el capítulo correspondiente. Lo que quede sin actividad es gasto general.</p>' +
+        '<div class="tw scroll" style="max-height:420px"><table class="t"><thead><tr><th>Trabajador</th><th class="n">Costo</th><th>Actividad</th></tr></thead><tbody>' +
+        ls.map(({ w, l }) => '<tr><td class="small">' + esc(trabajador(w).nombre) + '<div class="muted">' + esc(w.cargo || '') + '</div></td><td class="n">' + money(num(l.costoTotal)) + '</td>' +
+          '<td><select data-v6a="' + esc(w.id) + '" style="max-width:420px">' + opcionesActividad(p, actividadDe(n, w)) + '</select></td></tr>').join('') +
+        '</tbody></table></div><label class="small" style="display:block;margin-top:10px"><input type="checkbox" id="v6Def" checked> Usar estas actividades por defecto en las próximas nóminas</label>',
+      botones:[{ texto:'Cancelar' }, { texto:'Guardar', clase:'primary', accion: m => {
+        const antes = Object.assign({}, n.asignacion || {}), nueva = {};
+        $$('[data-v6a]', m.el).forEach(s => { if (s.value) nueva[s.dataset.v6a] = s.value; });
+        n.asignacion = nueva;
+        if ($('#v6Def', m.el).checked) (p.personal || []).forEach(w => { if (w.id in nueva || ls.some(x => x.w.id === w.id)) w.idActividadObra = nueva[w.id] || ''; });
+        Modelo.auditar('asignar nómina a obra', 'nómina', (n.consecutivo || '') + ' · ' + Object.keys(nueva).length + ' trabajador(es) con actividad', p.id, { antes, despues:nueva });
+        m.cerrar(); App.guardar(); App.render(); UI.toast('Costo de la nómina asignado a la obra', 'ok');
+      } }] });
+  }
+  const render15Original = Vistas.render15;
+  if (typeof render15Original === 'function') Vistas.render15 = function(st){
+    const r = render15Original.apply(this, arguments);
+    try {
+      const p = Modelo.activo();
+      $$('[data-nme]', st).forEach(b => {
+        if (b.parentNode.querySelector('[data-v6asig]')) return;
+        const n = (p.nominas || []).find(x => x.id === b.dataset.nme); if (!n) return;
+        const ok = (n.renglones || []).some(rg => { const w = (p.personal || []).find(x => x.id === rg.idTrabajador) || {}; return actividadDe(n, w); });
+        b.insertAdjacentHTML('afterend', ' <button class="btn xs' + (ok ? '' : ' brass') + '" data-v6asig="' + esc(n.id) + '" type="button" title="Cargar el costo a actividades de la obra">Obra</button>');
+      });
+      $$('[data-v6asig]', st).forEach(b => b.onclick = () => { const n = (p.nominas || []).find(x => x.id === b.dataset.v6asig); if (n) asignarNomina(p, n); });
+    } catch(e){ console.warn(e); }
+    return r;
+  };
+
+  /* ═══════════════════ F7: pagos del cliente aplicados a sus cobros ═══════════════════ */
+  function aplicarIngresos(p){
+    const cart = igCartera(p);
+    const cobros = cart.filas.filter(f => f.saldo > TOL && f.dc.valor > 0).sort((a, b) => String(a.dc.fecha).localeCompare(String(b.dc.fecha)));
+    const sin = cart.sinCobro.slice().sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+    // Propuesta: cada ingreso al cobro más antiguo con saldo, anterior o igual a su fecha cuando lo haya.
+    const saldo = new Map(cobros.map(f => [f.dc.id, f.saldo]));
+    const propuesta = new Map();
+    sin.forEach(ig => {
+      const c = cobros.find(f => saldo.get(f.dc.id) > TOL && String(f.dc.fecha) <= String(ig.fecha)) || cobros.find(f => saldo.get(f.dc.id) > TOL);
+      if (c){ propuesta.set(ig.id, c.dc.id); saldo.set(c.dc.id, saldo.get(c.dc.id) - num(ig.valor)); }
+    });
+    const opts = sel => '<option value="">— sin aplicar —</option>' + cart.filas.map(f => '<option value="' + esc(f.dc.id) + '"' + (f.dc.id === sel ? ' selected' : '') + '>' +
+      esc(f.dc.consecutivo + ' · ' + fmtFecha(f.dc.fecha) + ' · saldo ' + money(f.saldo)) + '</option>').join('');
+    UI.modal({ titulo:'Aplicar pagos del cliente a sus cobros', eyebrow:'Módulo 03 · Ingresos', ancho:'wide',
+      cuerpo:'<p class="small">Estos pagos no están ligados a ningún documento de cobro, así que la cartera por edad los muestra como deuda. Elija a qué cobro abona cada uno; el sistema propone el cobro más antiguo con saldo.</p>' +
+        '<div class="tw"><table class="t"><thead><tr><th>Fecha</th><th>Documento del pago</th><th class="n">Valor</th><th>Abona a</th></tr></thead><tbody>' +
+        sin.map(ig => '<tr><td class="small">' + fmtFecha(ig.fecha) + '</td><td class="small">' + esc(ig.documento || '—') + '</td><td class="n">' + money(num(ig.valor)) + '</td>' +
+          '<td><select data-v6ig="' + esc(ig.id) + '">' + opts(propuesta.get(ig.id) || '') + '</select></td></tr>').join('') + '</tbody></table></div>',
+      botones:[{ texto:'Cancelar' }, { texto:'Aplicar', clase:'primary', accion: m => {
+        let n = 0;
+        $$('[data-v6ig]', m.el).forEach(s => {
+          const ig = (p.ingresos || []).find(x => x.id === s.dataset.v6ig); if (!ig || !s.value) return;
+          const antes = ig.cobroId || '';
+          ig.cobroId = s.value; n++;
+          const dc = cart.filas.find(f => f.dc.id === s.value);
+          Modelo.auditar('aplicar pago a cobro', 'pago del cliente', (ig.documento || ig.id) + ' → ' + (dc ? dc.dc.consecutivo : s.value), p.id, { antes:{ cobro:antes }, despues:{ cobro:dc ? dc.dc.consecutivo : s.value } });
+        });
+        m.cerrar(); App.guardar(); App.render(); UI.toast(n + ' pago(s) aplicados', 'ok');
+      } }] });
+  }
+  if (typeof tabIngresosPresupuesto === 'function'){
+    const tabIngOriginal = tabIngresosPresupuesto;
+    tabIngresosPresupuesto = function(p, cont){
+      const r = tabIngOriginal.apply(this, arguments);
+      try {
+        const cart = igCartera(p);
+        if (cart.sinCobro.length && cart.filas.length && cont && !cont.querySelector('[data-v206="ing"]')){
+          const tot = cart.sinCobro.reduce((t, i) => t + num(i.valor), 0);
+          const h = '<div class="alert warn" data-v206="ing"><div class="ic">!</div><div class="bd"><b>' + cart.sinCobro.length + ' pago(s) del cliente por ' + money(tot) + ' no están aplicados a ningún documento de cobro.</b> ' +
+            'Mientras no se apliquen, la cartera por edad los cuenta como deuda. <button class="btn xs primary" id="v6Apl" type="button">Aplicar a los cobros</button></div></div>';
+          cont.insertAdjacentHTML('afterbegin', h);
+          cont.querySelector('#v6Apl').onclick = () => aplicarIngresos(p);
+        }
+      } catch(e){ console.warn(e); }
+      return r;
+    };
+  }
+
+  window.ARKEN_V206 = { sha256, canon, verificarBitacora, sellados, diferenciasMes, todosVivos, sinTercero, cerrarHasta, reabrir, finMes, ivaEnObra, aplicarIngresos, registrarRastro };
+})();
+
+</script>
+<script id="v20-7-liquidacion">
+/* ══════════════════════════════════════════════════════════════════════════
+   ARKEN CONTROL 20.7 · LIQUIDACIÓN FINAL Y PAZ Y SALVO DEL CONTRATISTA
+   Módulo 05 Causaciones › Contratos › botón «Liquidar».
+   Cierra un contrato de obra con sus cifras reales: valor contratado y
+   otrosíes, cortes ejecutados, deducciones, retenido por devolver, anticipo
+   sin amortizar, cortes sin pagar y descuentos de la liquidación. Arma el
+   saldo final y la lista de paz y salvo; si algo queda pendiente el acta
+   sale «con salvedades» y no declara paz y salvo total.
+   Se guarda en p.liquidacionesContrato con consecutivo propio LQ-0001.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+const ITEMS_PAZ_SALVO = [
+  { k:'recibo',     n:'Obra recibida a satisfacción por la residencia o la interventoría' },
+  { k:'cantidades', n:'Cantidades finales conciliadas con los cortes de obra' },
+  { k:'salarios',   n:'Salarios y prestaciones sociales del personal del contratista pagados' },
+  { k:'pila',       n:'Aportes a seguridad social y parafiscales (PILA) del personal durante todo el contrato' },
+  { k:'equipos',    n:'Herramientas, equipos y materiales entregados por el contratante devueltos o descontados' },
+  { k:'aseo',       n:'Sobrantes y escombros retirados, zona de trabajo entregada limpia' },
+  { k:'sst',        n:'Sin accidentes ni incidentes de trabajo pendientes de reporte o investigación (SG-SST)' },
+  { k:'terceros',   n:'Sin reclamaciones de proveedores, subcontratistas o terceros del contratista' },
+  { k:'garantias',  n:'Póliza de estabilidad y calidad de la obra entregada y vigente' }
+];
+const ESTADOS_PAZ_SALVO = [ { v:'cumple', n:'Cumple' }, { v:'pendiente', n:'Pendiente' }, { v:'na', n:'No aplica' } ];
+
+/** Cifras de la liquidación de un contrato. `q` trae lo que se escribe en el acta (descuentos, fecha). */
+function cifrasLiquidacionContrato(p, k, q){
+  q = q || {};
+  const cortes = (p.cortes || []).filter(c => c.idContrato === k.id)
+    .slice().sort((a,b) => String(a.fecha).localeCompare(String(b.fecha)) || (Number(a.numeroCorte||0) - Number(b.numeroCorte||0)));
+  const filas = cortes.map(c => ({ c, l: Calculo.liquidacionCorte(p, c) }));
+  const suma = f => redondear(filas.reduce((t,x) => t + Number(f(x)||0), 0));
+  const valor = redondear(Calculo.totalContrato(k));
+  const valorOtrosies = redondear((k.otrosies || []).reduce((t,o) =>
+    t + (o.lineas || []).reduce((s,l) => s + Number(l.cantidad||0) * Number(l.precioUnitario||0), 0), 0));
+  const ejecutado = suma(x => x.l.total);
+  const noEjecutado = redondear(valor - ejecutado);
+  const retenido = suma(x => x.l.retenido);
+  const retenciones = suma(x => x.l.retefuente + x.l.reteica + x.l.reteiva);
+  const descuentosCortes = suma(x => x.l.descuento + x.l.otras);
+  const amortizado = suma(x => x.l.amortizacion);
+  const anticipoCortes = suma(x => x.l.pagoAnticipo);
+  const neto = suma(x => x.l.neto);
+  const pagado = suma(x => x.c.pagado ? x.l.neto : 0);
+  const porPagar = redondear(neto - pagado);
+  const devuelto = redondear(Calculo.retenidoDevuelto(p, k.id));
+  const saldoRetenido = redondear(Calculo.saldoRetenido(p, k.id));
+  const anticipoPagado = redondear(Calculo.anticiposPagados(p, k.idProveedor, k.id));
+  const anticipoAmortizado = redondear(Calculo.anticiposAmortizados(p, k.idProveedor, k.id));
+  const anticipoPendiente = Math.max(0, redondear(anticipoPagado - anticipoAmortizado));
+  const descuentos = (q.descuentos || []).filter(d => Number(d.valor||0) > 0);
+  const descuentosActa = redondear(descuentos.reduce((t,d) => t + Number(d.valor||0), 0));
+  const saldoFinal = redondear(porPagar + saldoRetenido - anticipoPendiente - descuentosActa);
+  return { cortes: filas, valor, valorInicial: redondear(valor - valorOtrosies), valorOtrosies, ejecutado, noEjecutado,
+    pctEjecutado: valor > 0 ? ejecutado / valor * 100 : 0, retenido, retenciones, descuentosCortes, amortizado, anticipoCortes,
+    neto, pagado, porPagar, devuelto, saldoRetenido, anticipoPagado, anticipoAmortizado, anticipoPendiente,
+    descuentos, descuentosActa, saldoFinal };
+}
+
+/** Cantidades finales por ítem: contratado, ejecutado y saldo que se libera. */
+function cantidadesFinalesContrato(p, k){
+  return (k.lineas || []).map(lc => {
+    const ins = Modelo.insumo(p, lc.idInsumo) || {};
+    const eje = (p.cortes || []).filter(c => c.idContrato === k.id).reduce((t,c) =>
+      t + (c.lineas || []).filter(x => x.idLineaContrato === lc.id).reduce((s,x) => s + Number(x.cantidad||0), 0), 0);
+    const pu = Number(lc.precioUnitario||0), con = Number(lc.cantidad||0);
+    return { nombre: ins.nombre || '—', unidad: ins.unidad || '', contratado: con, ejecutado: eje,
+      saldo: con - eje, pu, valorContratado: con * pu, valorEjecutado: eje * pu };
+  });
+}
+
+function pazSalvoCompleto(q){
+  return !ITEMS_PAZ_SALVO.some(it => ((q.pazSalvo || {})[it.k] || {}).estado === 'pendiente');
+}
+
+/** Documento del acta. `borrador` = vista previa sin consecutivo. */
+function docLiquidacionContrato(p, k, q, borrador){
+  const pv = Modelo.proveedor(p, k.idProveedor) || {};
+  const x = cifrasLiquidacionContrato(p, k, q);
+  const items = cantidadesFinalesContrato(p, k);
+  const completo = pazSalvoCompleto(q);
+  const der = { halign:'right' };
+  const consecutivo = borrador ? 'BORRADOR' : (q.consecutivo || '');
+  const ident = ((pv.tipoDocumento||'') + ' ' + (pv.identificacion||'') + (pv.dv ? '-' + pv.dv : '')).trim() || '—';
+  const nit = (S.empresa.nit || '—') + (S.empresa.dv ? '-' + S.empresa.dv : '');
+  const plazo = (k.fechaInicio || k.fechaFin)
+    ? ((k.fechaInicio ? fmtFecha(k.fechaInicio) : '—') + ' al ' + (k.fechaFin ? fmtFecha(k.fechaFin) : '—')) : 'No registrado';
+  const g = (typeof estadoGarantias === 'function') ? estadoGarantias(p, k) : null;
+  const estab = (k.polizas || []).find(z => z.tipo === 'estabilidad');
+  const ps = q.pazSalvo || {};
+  const saldoTxt = x.saldoFinal >= 0 ? 'Saldo a favor del contratista' : 'Saldo a favor del contratante';
+
+  return {
+    nombre: 'ARKEN_liquidacion_' + String(consecutivo || 'borrador').replace(/[^\w-]/g,''),
+    titulo: completo ? 'Acta de liquidación final y paz y salvo' : 'Acta de liquidación final con salvedades',
+    subtitulo: 'Contrato ' + (k.consecutivo || '') + ' · ' + (pv.razonSocial || '') + (k.objeto ? ' · ' + k.objeto : ''),
+    codigo: consecutivo,
+    destacado: { l: saldoTxt, v: money(Math.abs(x.saldoFinal)) },
+    documento: 'Liquidación ' + (borrador ? '(borrador)' : consecutivo),
+    archivo: { tipo: 'Liquidación y paz y salvo', consecutivo: borrador ? '' : consecutivo, tercero: pv.razonSocial || '' },
+    pestana: 'Contratos',
+    proyecto: p, orientacion: 'p',
+    bloques: [
+      { t:'sec', txt:'Partes y contrato' },
+      { t:'kv', cols:3, pares:[
+        ['Contratante', S.empresa.razonSocial || '—'], ['NIT del contratante', nit], ['Fecha de la liquidación', fmtFecha(q.fecha)],
+        ['Contratista', pv.razonSocial || '—'], ['Identificación', ident], ['Recibo de la obra', q.fechaRecibo ? fmtFecha(q.fechaRecibo) : '—'],
+        ['Contrato', (k.consecutivo || '—') + ' del ' + fmtFecha(k.fecha)], ['Plazo', plazo],
+        ['Otrosíes', (k.otrosies || []).length ? String(k.otrosies.length) + ' · ' + money(x.valorOtrosies) : 'Ninguno'],
+        ['Objeto', k.objeto || '—'],
+        ['Cuenta para el pago', [k.banco, k.tipoCuenta, k.numeroCuenta].filter(Boolean).join(' ') || '—'],
+        ['Cortes de obra', String(x.cortes.length)] ] },
+
+      { t:'sec', txt:'Balance del contrato' },
+      { t:'totales', ancho:110, lineas:[
+        { lab:'Valor inicial del contrato', val: money(x.valorInicial) },
+        { lab:'(+) Otrosíes', val: money(x.valorOtrosies), tenue: !x.valorOtrosies },
+        { lab:'Valor final del contrato', val: money(x.valor), fuerte:true },
+        { lab:'Valor ejecutado en cortes (' + pct(x.pctEjecutado) + ')', val: money(x.ejecutado) },
+        { lab:'Valor no ejecutado — se libera del contrato', val: money(x.noEjecutado), tenue:true } ] },
+
+      { t:'sec', txt:'Cortes de obra' },
+      { t:'tabla', tam:6.6,
+        head:[[ 'Corte', 'Fecha', { content:'Valor', styles:der }, { content:'(+) Anticipo', styles:der }, { content:'Retenido', styles:der },
+          { content:'Retenciones', styles:der }, { content:'Amort. anticipo', styles:der },
+          { content:'Neto', styles:der }, 'Pago' ]],
+        body: x.cortes.length ? x.cortes.map(r => [
+          (r.c.consecutivo || '') + (r.c.numeroCorte ? ' · N.° ' + r.c.numeroCorte : ''), fmtFecha(r.c.fecha),
+          { content: money(r.l.total), styles:der }, { content: money(r.l.pagoAnticipo), styles:der }, { content: money(r.l.retenido), styles:der },
+          { content: money(r.l.retefuente + r.l.reteica + r.l.reteiva + r.l.descuento + r.l.otras), styles:der },
+          { content: money(r.l.amortizacion), styles:der }, { content: money(r.l.neto), styles:der },
+          r.c.pagado ? ('Pagado' + (r.c.fechaPago ? ' ' + fmtFecha(r.c.fechaPago) : '')) : 'POR PAGAR' ])
+          : [['Sin cortes', '', '', '', '', '', '', '', '']],
+        foot:[[ { content:'TOTALES', colSpan:2 }, { content: money(x.ejecutado), styles:der },
+          { content: money(x.anticipoCortes), styles:der }, { content: money(x.retenido), styles:der }, { content: money(x.retenciones + x.descuentosCortes), styles:der },
+          { content: money(x.amortizado), styles:der }, { content: money(x.neto), styles:der }, '' ]] },
+
+      { t:'sec', txt:'Liquidación del saldo' },
+      { t:'totales', ancho:132, lineas:[
+        { lab:'Neto de cortes de obra (incluye anticipo girado en cortes)', val: money(x.neto) },
+        { lab:'(−) Cortes ya pagados', val: money(-x.pagado) },
+        { lab:'Cortes pendientes de pago', val: money(x.porPagar) },
+        { lab:'(+) Retenido por devolver: ' + money(x.retenido) + ' retenido − ' + money(x.devuelto) + ' devuelto', val: money(x.saldoRetenido) },
+        { lab:'(−) Anticipo sin amortizar (pagado ' + money(x.anticipoPagado) + ')', val: money(-x.anticipoPendiente) },
+        ...x.descuentos.map(d => ({ lab:'(−) ' + (d.concepto || 'Descuento'), val: money(-Number(d.valor||0)) })),
+        { lab: saldoTxt.toUpperCase(), val: money(x.saldoFinal), fuerte:true } ] },
+      (x.saldoRetenido > 0 ? { t:'nota', txt:'El retenido por devolver se gira con el documento «Devolución de retenido» del módulo 05 Causaciones, una vez firmada esta acta.' } : null),
+      (x.saldoFinal < 0 ? { t:'nota', txt:'El saldo queda a favor del contratante: el contratista debe reintegrarlo antes de firmarse el paz y salvo.' } : null),
+
+      { t:'sec', txt:'Cantidades finales' },
+      { t:'tabla', tam:6.4,
+        head:[[ 'Ítem', 'Un', { content:'Contratado', styles:der }, { content:'Ejecutado', styles:der },
+          { content:'Saldo', styles:der }, { content:'V. unitario', styles:der }, { content:'Valor ejecutado', styles:der } ]],
+        anchos:{ 0:{ cellWidth:62 } },
+        body: items.length ? items.map(i => [ i.nombre, i.unidad,
+          { content: cant(i.contratado), styles:der }, { content: cant(i.ejecutado), styles:der },
+          { content: cant(i.saldo), styles:der }, { content: money2Imp(i.pu), styles:der },
+          { content: money2Imp(i.valorEjecutado), styles:der } ]) : [['Sin ítems', '', '', '', '', '', '']],
+        foot:[[ { content:'TOTAL EJECUTADO', colSpan:6 }, { content: money(x.ejecutado), styles:der } ]] },
+
+      { t:'sec', txt:'Paz y salvo' },
+      { t:'tabla', tam:6.8,
+        head:[[ 'Requisito', 'Estado', 'Observación' ]],
+        anchos:{ 0:{ cellWidth:92 }, 1:{ cellWidth:20 } },
+        body: ITEMS_PAZ_SALVO.map(it => {
+          const v = ps[it.k] || {};
+          let obs = v.obs || '';
+          if (it.k === 'garantias' && !obs){
+            obs = estab ? ('Póliza ' + (estab.numero || '') + ' ' + (estab.aseguradora || '') + ' vigente hasta ' + (estab.hasta ? fmtFecha(estab.hasta) : '—')).replace(/\s+/g,' ')
+                        : (g && g.valor < 20000000 ? 'Contrato menor a $20.000.000' : 'Sin póliza registrada');
+          }
+          return [ it.n, (ESTADOS_PAZ_SALVO.find(e => e.v === v.estado) || { n:'—' }).n.toUpperCase(), obs ];
+        }) },
+      (q.salvedades ? { t:'texto', txt:'Salvedades y constancias: ' + q.salvedades, tam:8 } : null),
+
+      { t:'sec', txt:'Declaraciones' },
+      { t:'texto', tam:7.6, txt: completo
+        ? ('Las partes aprueban las cifras de esta acta. Con el pago del saldo aquí liquidado, el contratista ' + (pv.razonSocial || '') +
+           ' y ' + (S.empresa.razonSocial || 'el contratante') + ' se declaran a paz y salvo por todo concepto derivado del contrato ' +
+           (k.consecutivo || '') + ' y sus otrosíes, incluidos obra ejecutada, mayores cantidades, retenidos, anticipos y reajustes. ' +
+           'Quedan vigentes las garantías de estabilidad y calidad de la obra y las obligaciones que por ley sobreviven a la terminación del contrato.')
+        : ('Las partes aprueban las cifras de esta acta. El paz y salvo total queda sujeto a que se cumplan los requisitos marcados como PENDIENTE ' +
+           'y las salvedades anotadas. Mientras tanto el contratante puede retener el saldo correspondiente. ' +
+           'Quedan vigentes las garantías de estabilidad y calidad de la obra y las obligaciones que por ley sobreviven a la terminación del contrato.') },
+      { t:'nota', txt:'Cifras tomadas de ARKEN CONTROL a la fecha de la liquidación: contrato, otrosíes, cortes de obra, devoluciones de retenido y anticipos del módulo 05. ' +
+        'Revise el acta con el área jurídica y contable antes de firmar.' },
+      { t:'firmas', firmas:[
+        { n: q.firmaContratante || 'Nombre y firma', s:'Contratante — ' + (S.empresa.razonSocial || '') },
+        { n: q.firmaInterventoria || 'Nombre y firma', s:'Residente o interventoría' },
+        { n: pv.razonSocial || '____________________', s:'Contratista — ' + ident } ] }
+    ].filter(Boolean)
+  };
+}
+
+/** Ventana para liquidar un contrato (o ver la liquidación ya guardada). */
+function liquidarContrato(p, idContrato){
+  const k = Modelo.contrato(p, idContrato); if (!k) return;
+  const pv = Modelo.proveedor(p, k.idProveedor) || {};
+  p.liquidacionesContrato = p.liquidacionesContrato || [];
+  const previa = p.liquidacionesContrato.filter(z => z.idContrato === k.id && !z.anulada).slice(-1)[0];
+  if (previa){
+    UI.modal({ titulo:'Liquidación ' + previa.consecutivo, eyebrow:'Módulo 05 · Contratos', ancho:'wide',
+      cuerpo:'<p>El contrato <b>' + esc(k.consecutivo) + '</b> de <b>' + esc(pv.razonSocial||'') + '</b> ya se liquidó el ' +
+        esc(fmtFecha(previa.fecha)) + ' con saldo final de <b>' + esc(money(previa.saldoFinal)) + '</b>.</p>' +
+        '<p class="muted small">Registró ' + esc(previa.usuario||'') + ' · ' + esc(fmtSello(previa.creado)) + '. ' +
+        'Para rehacerla, anule esta liquidación: el contrato vuelve a quedar vigente.</p>',
+      botones:[ { texto:'Cerrar' },
+        { texto:'Anular liquidación', clase:'danger', accion: async m => {
+          if (!Reglas.exigir('crearContratos', 'anular una liquidación')) return;
+          const ok = await UI.confirmar({ titulo:'Anular liquidación', mensaje:'La liquidación ' + previa.consecutivo + ' quedará anulada y el contrato volverá a estado vigente.', textoAceptar:'Anular' });
+          if (!ok) return;
+          previa.anulada = true; previa.anuladaPor = ((Sesion.usuario||{}).usuario||''); previa.fechaAnulacion = Date.now();
+          if (k.estado === 'liquidado') k.estado = 'vigente';
+          Modelo.auditar('anular', 'liquidación de contrato', previa.consecutivo + ' · ' + k.consecutivo, p.id);
+          m.cerrar(); App.guardar(); App.render(); } },
+        { texto:'Ver acta', clase:'primary', accion: m => { m.cerrar(); Documentos.previsualizar(docLiquidacionContrato(p, k, previa)); } } ] });
+    return;
+  }
+  if (!Reglas.exigir('crearContratos', 'liquidar un contrato')) return;
+  const q = { fecha: hoyISO(), fechaRecibo: k.fechaFin && k.fechaFin < hoyISO() ? k.fechaFin : hoyISO(),
+    descuentos: [], pazSalvo: {}, salvedades: '', firmaContratante: S.empresa.representanteLegal || S.empresa.representante || '', firmaInterventoria: '',
+    cerrarContrato: true };
+  const g = (typeof estadoGarantias === 'function') ? estadoGarantias(p, k) : null;
+  ITEMS_PAZ_SALVO.forEach(it => { q.pazSalvo[it.k] = { estado: 'cumple', obs: '' }; });
+  if (g && g.valor < 20000000 && !(k.polizas||[]).some(z => z.tipo === 'estabilidad')) q.pazSalvo.garantias.estado = 'na';
+  else if (!(k.polizas||[]).some(z => z.tipo === 'estabilidad')) q.pazSalvo.garantias.estado = 'pendiente';
+
+  const filaDesc = (d, i) => '<tr><td><input data-dc="' + i + '" value="' + esc(d.concepto||'') + '" placeholder="Concepto (daños, materiales, multas…)"></td>' +
+    '<td class="n"><input data-dv="' + i + '" type="number" min="0" step="1" value="' + (Number(d.valor)||'') + '" style="text-align:right"></td>' +
+    '<td><button class="btn xs danger" data-dx="' + i + '" type="button">✕</button></td></tr>';
+
+  let m; m = UI.modal({
+    titulo:'Liquidar contrato ' + k.consecutivo, eyebrow:'Módulo 05 · Liquidación y paz y salvo', ancho:'xwide', fijo:true,
+    cuerpo:
+      '<div class="muted small" style="margin-bottom:8px">' + esc(pv.razonSocial||'') + ' · ' + esc(k.objeto||'') + '</div>' +
+      '<div class="grid g4">' +
+        '<div class="field"><label>Fecha de la liquidación *</label><input id="lqFecha" type="date" value="' + q.fecha + '"></div>' +
+        '<div class="field"><label>Recibo de la obra</label><input id="lqRecibo" type="date" value="' + q.fechaRecibo + '"></div>' +
+        '<div class="field"><label>Firma por el contratante</label><input id="lqFirmaC" value="' + esc(q.firmaContratante) + '" placeholder="Nombre del representante"></div>' +
+        '<div class="field"><label>Residente o interventoría</label><input id="lqFirmaI" value="" placeholder="Nombre"></div>' +
+      '</div>' +
+      '<div id="lqCifras"></div>' +
+      '<div class="p-sec">Descuentos de la liquidación</div>' +
+      '<div class="tw"><table class="t" id="lqDesc"><thead><tr><th>Concepto</th><th class="n" style="width:180px">Valor</th><th></th></tr></thead><tbody></tbody></table></div>' +
+      '<div class="btn-row" style="margin:6px 0 10px"><button class="btn sm" id="lqAddDesc" type="button">+ Agregar descuento</button></div>' +
+      '<div class="p-sec">Paz y salvo</div>' +
+      '<div class="tw"><table class="t"><thead><tr><th>Requisito</th><th style="width:130px">Estado</th><th>Observación</th></tr></thead><tbody>' +
+        ITEMS_PAZ_SALVO.map(it => '<tr><td class="small">' + esc(it.n) + '</td><td><select data-pe="' + it.k + '">' +
+          UI.selectOpts(ESTADOS_PAZ_SALVO, q.pazSalvo[it.k].estado) + '</select></td>' +
+          '<td><input data-po="' + it.k + '" value="" placeholder="Soporte o comentario"></td></tr>').join('') +
+      '</tbody></table></div>' +
+      '<div class="field" style="margin-top:10px"><label>Salvedades y constancias</label><textarea id="lqSalv" rows="2" placeholder="Lo que alguna de las partes deja anotado"></textarea></div>' +
+      '<label class="small" style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" id="lqCerrar" checked> Al guardar, marcar el contrato como <b>liquidado</b> y cerrarlo</label>',
+    botones:[
+      { texto:'Cancelar' },
+      { texto:'Vista previa', accion: () => { leer(); Documentos.previsualizar(docLiquidacionContrato(p, k, q, true)); } },
+      { texto:'Guardar liquidación', clase:'primary', accion: async mm => {
+        leer();
+        if (!q.fecha){ UI.toast('Escriba la fecha de la liquidación', 'bad'); return; }
+        if (typeof dentroCierreContable === 'function' && dentroCierreContable(p, q.fecha)){ UI.toast('Esa fecha está en un periodo contable cerrado', 'bad'); return; }
+        const x = cifrasLiquidacionContrato(p, k, q);
+        const ok = await UI.confirmar({ titulo:'Guardar liquidación', eyebrow:'Queda registrado en auditoría',
+          mensaje:'Se guardará la liquidación del contrato ' + k.consecutivo + ' con saldo final de ' + money(x.saldoFinal) +
+            (pazSalvoCompleto(q) ? ' y paz y salvo total.' : ' y salvedades (hay requisitos pendientes).'),
+          textoAceptar:'Guardar' });
+        if (!ok) return;
+        const reg = Object.assign({}, q, {
+          id: uid('lq'), consecutivo: Modelo.siguienteConsecutivo(p, 'liquidacionContrato', 'LQ'),
+          idContrato: k.id, idProveedor: k.idProveedor, saldoFinal: x.saldoFinal, valor: x.valor, ejecutado: x.ejecutado,
+          pazSalvoTotal: pazSalvoCompleto(q), usuario: ((Sesion.usuario||{}).usuario||''), creado: Date.now() });
+        delete reg.cerrarContrato;
+        p.liquidacionesContrato.push(reg);
+        if (q.cerrarContrato){ k.estado = 'liquidado'; k.cerrado = true; }
+        Modelo.auditar('liquidar', 'contrato', k.consecutivo + ' · ' + reg.consecutivo + ' · saldo ' + money(x.saldoFinal), p.id);
+        App.guardar(); mm.cerrar(); App.render();
+        Documentos.previsualizar(docLiquidacionContrato(p, k, reg));
+      } }
+    ]
+  });
+
+  function leer(){
+    const el = m.el;
+    q.fecha = $('#lqFecha', el).value; q.fechaRecibo = $('#lqRecibo', el).value;
+    q.firmaContratante = $('#lqFirmaC', el).value.trim(); q.firmaInterventoria = $('#lqFirmaI', el).value.trim();
+    q.salvedades = $('#lqSalv', el).value.trim(); q.cerrarContrato = $('#lqCerrar', el).checked;
+    $$('[data-pe]', el).forEach(s => { q.pazSalvo[s.dataset.pe].estado = s.value; });
+    $$('[data-po]', el).forEach(s => { q.pazSalvo[s.dataset.po].obs = s.value.trim(); });
+  }
+  function pintaCifras(){
+    const x = cifrasLiquidacionContrato(p, k, q);
+    $('#lqCifras', m.el).innerHTML =
+      '<div class="grid g4" style="margin:10px 0">' +
+        [['Valor del contrato', x.valor], ['Ejecutado en cortes', x.ejecutado], ['Cortes por pagar', x.porPagar],
+         ['Retenido por devolver', x.saldoRetenido], ['Anticipo sin amortizar', -x.anticipoPendiente],
+         ['Descuentos del acta', -x.descuentosActa], ['No ejecutado (se libera)', x.noEjecutado],
+         [x.saldoFinal >= 0 ? 'SALDO A FAVOR DEL CONTRATISTA' : 'SALDO A FAVOR DEL CONTRATANTE', x.saldoFinal]]
+        .map((c,i) => '<div class="card" style="padding:8px 10px' + (i === 7 ? ';border-color:#C9A86E' : '') + '"><div class="muted small">' + esc(c[0]) +
+          '</div><div style="font-size:' + (i === 7 ? '18px;font-weight:600' : '15px') + '">' + esc(money(c[1])) + '</div></div>').join('') +
+      '</div>';
+  }
+  function pintaDesc(){
+    const tb = $('#lqDesc tbody', m.el);
+    tb.innerHTML = q.descuentos.length ? q.descuentos.map(filaDesc).join('') : '<tr><td colspan="3" class="muted small">Sin descuentos adicionales.</td></tr>';
+    $$('[data-dc]', tb).forEach(e => e.oninput = () => { q.descuentos[+e.dataset.dc].concepto = e.value; });
+    $$('[data-dv]', tb).forEach(e => e.oninput = () => { q.descuentos[+e.dataset.dv].valor = Math.max(0, Number(e.value)||0); pintaCifras(); });
+    $$('[data-dx]', tb).forEach(b => b.onclick = () => { q.descuentos.splice(+b.dataset.dx, 1); pintaDesc(); pintaCifras(); });
+  }
+  setTimeout(() => {
+    $('#lqAddDesc', m.el).onclick = () => { q.descuentos.push({ concepto:'', valor:0 }); pintaDesc(); };
+    $$('[data-po]', m.el).forEach(s => { s.value = q.pazSalvo[s.dataset.po].obs; });
+    pintaDesc(); pintaCifras();
+  }, 0);
+}
 
 </script>
 </body></html>
