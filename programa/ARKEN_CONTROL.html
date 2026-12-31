@@ -59550,6 +59550,7 @@ function ayudaInfoSoftware(){
         'reproducción, distribución, ingeniería inversa, modificación o copia, total o parcial, sin autorización ' +
         'expresa y escrita de ARKEN 360.</p>' +
         '<p>El uso no autorizado da lugar a las acciones civiles y penales a que haya lugar.</p>' +
+        '<p>Los Términos y condiciones, la Licencia de uso, la Política de tratamiento de datos personales y el Aviso de privacidad completos están en la pestaña <b>Documentos legales</b> de este módulo.</p>' +
       '</div>' +
 
       '<div class="ay-tecnica">' +
@@ -62584,6 +62585,16 @@ const Arranque = (function(){
       const ok = await cambioObligatorio(r.usuario);
       if (!ok){ Sesion.usuario = null; return; }
     }
+    // 20.8: documentos legales. Sin aceptarlos no se entra al programa.
+    if (typeof Legal !== 'undefined'){
+      let okLegal = false;
+      try { okLegal = await Legal.exigir(r.usuario); } catch(e){ console.error(e); okLegal = false; }
+      if (!okLegal){
+        Sesion.usuario = null; $('#gPass').value = '';
+        error('Para usar ARKEN CONTROL debe aceptar los documentos legales.');
+        return;
+      }
+    }
     abrirSistema();
   }
   function error(msg){ $('#gateErr').innerHTML = '<div class="gate-err">' + esc(msg) + '</div>'; }
@@ -63808,9 +63819,10 @@ adPUC = function(c){
    segunda fórmula— y cada indicador se calcula aislado: si un dato falta,
    ese indicador muestra «—» y el resto del tablero sigue en pie.
    ════════════════════════════════════════════════════════════════════════ */
-const ARKEN_VERSION = '20.7.0';
+const ARKEN_VERSION = '20.8.0';
 const ARKEN_VERSION_FECHA = '2026-11-08';
 const HISTORIAL_VERSIONES = [
+  ['20.8.0', '2026-12-31', 'Documentos legales y aceptación obligatoria. Al ingresar, cada usuario debe aceptar los Términos y condiciones con la Licencia de uso, la Política de tratamiento de datos personales (Ley 1581 de 2012), el Aviso de privacidad y el Aviso de responsabilidad técnica; el administrador acepta además a nombre de la empresa. Cada aceptación queda con fecha, hora, versión y huella SHA-256 del texto. Nueva pestaña Documentos legales en 16 Ayudas con PDF, constancias y registro, y formato de autorización de datos para trabajadores en 14 y 15.'],
   ['20.7.0', '2026-12-30', 'Liquidación final y paz y salvo del contratista. En 05 Causaciones › Contratos, el botón «Liquidar» arma el acta con el balance del contrato, los cortes, el retenido por devolver, el anticipo sin amortizar, los descuentos del acta y el saldo final, más la lista de paz y salvo; con requisitos pendientes el acta sale con salvedades. Consecutivo LQ propio y el contrato queda liquidado y cerrado.'],
   ['20.6.0', '2026-12-28', 'Libros confiables. Cierre mensual de toda la empresa con libro sellado (huella SHA-256 encadenada mes a mes) y reapertura sólo con dos firmas; los cambios posteriores se ven como diferencia y se ajustan en un mes abierto. Anulación de comprobantes manuales con reversión, consecutivos propios por tipo de comprobante y bitácora encadenada con valores antes y después. Para cerrar un mes, todo renglón de cuentas por cobrar o por pagar debe tener tercero; la nómina se contabiliza por trabajador y los aportes por entidad. La nómina asignada a actividades suma al invertido de obra, una política de IVA por proyecto explica la diferencia entre obra y contabilidad, y los pagos del cliente se aplican a sus documentos de cobro.'],
   ['20.5.0', '2026-12-28', 'Vigencia 2027 y protección de la contabilidad. Nómina: valores oficiales 2027 (salario mínimo $1.927.746, Decreto 1985 de 2026; auxilio de transporte $294.254, Decreto 1986 de 2026; UVT del proyecto de la DIAN), nueva tabla de retención por salarios de la Ley 2646 de 2026 (9 % entre 65 y 95 UVT), topes de 630 y 1.180 UVT, exoneración de salud, SENA e ICBF hasta 3 salarios mínimos con aportes sobre el exceso, y recargo dominical del 100 % desde el 1 de julio de 2027. Contabilidad: botón para cargar las tarifas y bases del Decreto 572 de 2025 en 2026 y 2027, aviso cuando una fecha no tiene vigencia o la vigencia está en ceros, y base mínima de retención por concepto. No se pueden eliminar documentos, cortes ni nóminas pagados o cerrados; al marcar un pago se pide la fecha real del giro. Todo queda por validar con el contador.'],
@@ -107138,6 +107150,487 @@ function liquidarContrato(p, idContrato){
     pintaDesc(); pintaCifras();
   }, 0);
 }
+
+</script>
+<script id="v20-8-textos-legales">
+/* ══════════════════════════════════════════════════════════════════════════
+   ARKEN CONTROL 20.8 · TEXTOS DE LOS DOCUMENTOS LEGALES
+   Cambiar un texto exige subir su versión (v): al subirla, todos los usuarios
+   deben aceptar otra vez en su siguiente ingreso.
+   Cada documento: k, n (nombre), v (versión), resumen, sec: [ [título, [párrafos]] ].
+   ══════════════════════════════════════════════════════════════════════════ */
+const LEGAL_TITULAR = {
+  nombre: 'Adolfo Botero Saldarriaga',
+  comercial: 'ARKEN 360',
+  calidad: 'persona natural que usa el nombre comercial ARKEN 360',
+  domicilio: 'Calle 28 Sur, Envigado, Antioquia, Colombia',
+  ciudad: 'Envigado, Antioquia',
+  correo: 'arkencontrol@gmail.com',
+  telefono: '300 609 2013',
+  atiende: 'Adolfo Botero Saldarriaga, titular de ARKEN 360'
+};
+const LEGAL_VIGENCIA = '2026-12-31';
+
+const LEGAL_DOCS = (function(){
+  const T = LEGAL_TITULAR;
+  const titular = T.nombre + ', ' + T.calidad + ', domiciliado en ' + T.ciudad;
+  const contacto = 'correo ' + T.correo + ', teléfono ' + T.telefono + ', dirección ' + T.domicilio;
+  return [
+  { k:'terminos', n:'Términos y condiciones de uso y licencia', v:'1.0', corto:'Términos y licencia',
+    resumen:'ARKEN CONTROL se licencia, no se vende. Sus datos quedan en sus equipos y usted responde por ellos y por sus copias de respaldo. ' +
+      'Los cálculos deben revisarlos sus profesionales. La responsabilidad de ARKEN 360 tiene un tope y los conflictos se resuelven en Medellín.',
+    sec:[
+      ['1. Partes', ['Estos términos son un contrato entre ' + titular + ', en adelante «el Titular», y la persona natural o jurídica que instala o usa ARKEN CONTROL, en adelante «el Cliente», junto con cada persona que el Cliente autoriza como usuario, en adelante «el Usuario».',
+        'Al marcar la casilla de aceptación, el Cliente y el Usuario aceptan estos términos por medio electrónico, con la misma validez de una firma, según la Ley 527 de 1999. El programa guarda constancia de cada aceptación.']],
+      ['2. Qué es ARKEN CONTROL', ['Es un programa de control de obra que funciona en el equipo del Cliente. Sirve para presupuesto, compras, causaciones, bitácora, facturación, contabilidad, SG-SST, recursos humanos, nómina y otras tareas de obra.',
+        'Los datos se guardan en el equipo del Cliente. Si el Cliente activa la sincronización entre equipos o el envío de correos, sus datos pasan, cifrados cuando el servicio lo permite, por los servicios de Firebase y Google Apps Script que administra el Titular.']],
+      ['3. Licencia', ['El Titular concede al Cliente una licencia de uso no exclusiva, intransferible y revocable, por el plazo, número de proyectos y número de usuarios que indique el archivo de licencia firmado. La licencia no transfiere la propiedad del programa.',
+        'Sin licencia válida, el programa funciona en modo de demostración y sus documentos llevan la marca DEMOSTRACIÓN.']],
+      ['4. Propiedad intelectual', ['El código, la estructura de datos, la interfaz, los logos, ARKO, los manuales y los formatos son obra protegida del Titular, según la Ley 23 de 1982, la Decisión Andina 351 de 1993 y el Decreto 1360 de 1989. Que una parte del código pueda verse en internet no concede ninguna licencia sobre él.',
+        'Los datos que el Cliente ingresa son del Cliente.']],
+      ['5. Lo que está prohibido', ['Copiar, vender, prestar, sublicenciar o distribuir el programa; hacer ingeniería inversa o descompilarlo; quitar o alterar la marca, la verificación de licencia o los avisos legales; fabricar o modificar archivos de licencia; y usarlo para actividades ilícitas.',
+        'Estas conductas pueden constituir delitos según los artículos 270 a 272 del Código Penal y la Ley 1273 de 2009, además de dar lugar a indemnización de perjuicios.']],
+      ['6. Obligaciones del Cliente', ['Dar acceso solo a personas autorizadas; asignar roles y permisos adecuados; guardar las contraseñas y la frase de cifrado; hacer copias de respaldo periódicas; mantener el programa actualizado; obtener la autorización de sus trabajadores, contratistas, proveedores y demás personas antes de ingresar sus datos personales; y revisar con sus profesionales los resultados que use para tomar decisiones.']],
+      ['7. Datos y copias de respaldo', ['Como los datos están en el equipo del Cliente, el Cliente es responsable de conservarlos. El Titular no puede recuperarlos si se pierde o daña el equipo, se borra el navegador, se olvida la frase de cifrado o se daña el archivo. El programa ofrece copias de respaldo y cifrado; usarlos es decisión del Cliente.']],
+      ['8. Servicios de terceros', ['La sincronización por Firebase, el correo por Gmail y Google Apps Script y cualquier otro servicio externo dependen de su proveedor y de sus condiciones. El Titular no responde por fallas, cambios, cobros o suspensiones de esos proveedores.']],
+      ['8A. Encargo del tratamiento en la sincronización', ['El Cliente es responsable de los datos personales que ingresa. Cuando usa la sincronización o el correo, el Titular actúa como encargado del tratamiento y se obliga a: tratar esos datos solo para guardarlos y pasarlos entre los equipos del Cliente o enviar los correos que el Cliente ordene; no leerlos, venderlos ni usarlos para otro fin; mantenerlos cifrados cuando el servicio lo permita y con acceso restringido; avisar al Cliente de cualquier incidente de seguridad; y borrarlos cuando el Cliente desactive el servicio o termine la licencia.',
+        'Esta cláusula vale como contrato de transmisión de datos personales según el artículo 2.2.2.25.5.2 del Decreto 1074 de 2015.']],
+      ['9. Garantía', ['El Titular entrega el programa en el estado en que se encuentra y corrige las fallas que se le reporten dentro de un plazo razonable. No garantiza que funcione sin interrupciones ni errores en todos los equipos, navegadores o sistemas operativos.']],
+      ['10. Límite de responsabilidad', ['El Titular no responde por lucro cesante, pérdida de datos, multas, sanciones, sobrecostos de obra ni daños indirectos. Su responsabilidad total por cualquier causa no superará lo pagado por el Cliente por la licencia en los doce meses anteriores al hecho que la origine.',
+        'Este límite no aplica a los daños causados con dolo o culpa grave del Titular, según el artículo 1522 del Código Civil.']],
+      ['11. Indemnidad', ['El Cliente mantendrá indemne al Titular frente a reclamos de terceros, incluidos sus trabajadores y contratistas, que provengan de datos ingresados sin autorización o de un uso del programa contrario a estos términos.']],
+      ['12. Suspensión y terminación', ['El Titular puede revocar la licencia si el Cliente incumple los numerales 5 o 6, avisándole por escrito. Al terminar, el Cliente puede exportar sus datos durante 60 días. Los numerales 4, 5, 10, 11 y 14 siguen vigentes después de la terminación.']],
+      ['13. Cambios', ['El Titular puede actualizar estos términos. La nueva versión se mostrará en el programa y se pedirá aceptarla otra vez. Si el Cliente no la acepta, puede seguir usando la versión anterior del programa hasta que venza su licencia.']],
+      ['14. Ley aplicable y conflictos', ['Estos términos se rigen por las leyes de la República de Colombia. Ante un desacuerdo, las partes intentarán un arreglo directo durante 30 días calendario y luego una conciliación. Si no hay acuerdo, decidirán los jueces de Medellín.']],
+      ['15. Contacto', [T.nombre + ' (' + T.comercial + '): ' + contacto + '.']]
+    ] },
+
+  { k:'politica', n:'Política de tratamiento de datos personales', v:'1.0', corto:'Política de datos',
+    resumen:'Explica qué datos recoge ARKEN 360, para qué, cómo los protege y cómo usted puede consultarlos, corregirlos o pedir que se borren. ' +
+      'Los datos que su empresa registra en el programa son responsabilidad de su empresa.',
+    sec:[
+      ['Marco legal', ['Esta política cumple la Ley Estatutaria 1581 de 2012 y el Decreto 1074 de 2015, capítulo 25, que recoge el Decreto 1377 de 2013.']],
+      ['1. Responsable', [T.nombre + ', ' + T.calidad + '. Domicilio: ' + T.domicilio + '. Correo: ' + T.correo + '. Teléfono: ' + T.telefono + '.']],
+      ['2. Dos clases de datos, dos responsables', ['Datos que el Titular recoge directamente: los de clientes, usuarios y contactos que piden licencias, soporte, capacitación o cotizaciones. De estos datos el Titular es responsable.',
+        'Datos que el Cliente ingresa en ARKEN CONTROL: los de sus trabajadores, contratistas, proveedores, clientes y demás personas de la obra. El responsable de esos datos es el Cliente, que debe tener su propia política y pedir la autorización de cada persona. Si el Cliente activa la sincronización entre equipos o el correo, esos datos pasan por servicios que administra el Titular; en eso el Titular actúa como encargado del Cliente, con las obligaciones del numeral 8A de los Términos.']],
+      ['3. Datos que recoge el Titular', ['Nombre, cédula o NIT, cargo, empresa, correo, teléfono, ciudad, datos de facturación, contenido de las solicitudes de soporte, y los datos técnicos de la licencia: NIT del cliente, identificación del equipo y versión del programa. Cuando un usuario acepta estos documentos, el programa guarda su usuario, nombre, rol, fecha y hora, y la versión aceptada.',
+        'El Titular no recoge datos sensibles ni datos de niños, niñas y adolescentes.']],
+      ['4. Finalidades', ['a) Emitir, renovar y verificar licencias de uso. b) Prestar soporte, capacitación y actualizaciones. c) Facturar, cobrar y cumplir obligaciones contables y tributarias. d) Enviar avisos sobre el programa, sus cambios y sus fallas de seguridad. e) Enviar información comercial, solo a quien lo autorice aparte, con opción de retirarse en cualquier momento. f) Atender requerimientos de autoridades y ejercer la defensa del Titular en procesos judiciales o administrativos. g) Prestar el servicio de sincronización y correo como encargado del Cliente.']],
+      ['5. Derechos de los titulares de los datos', ['Conocer, actualizar y rectificar sus datos; pedir prueba de la autorización; ser informado del uso que se les da; presentar quejas ante la Superintendencia de Industria y Comercio; revocar la autorización o pedir que se borren, cuando no exista un deber legal o contractual de conservarlos; y consultarlos de forma gratuita al menos una vez cada mes calendario. Son los derechos del artículo 8 de la Ley 1581 de 2012.']],
+      ['6. Cómo ejercerlos', ['Escriba a ' + T.correo + ' o envíe una carta a ' + T.domicilio + ', indicando su nombre, su identificación, lo que pide y un medio para responderle.',
+        'Consultas: se responden en máximo 10 días hábiles, prorrogables 5 días hábiles más avisando el motivo.',
+        'Reclamos: se responden en máximo 15 días hábiles, prorrogables 8 días hábiles más avisando el motivo. Si el reclamo está incompleto se pedirá completarlo dentro de los 5 días siguientes; si pasan 2 meses sin que se complete, se entenderá desistido.',
+        'Antes de acudir a la Superintendencia de Industria y Comercio, la persona debe haber agotado este trámite.']],
+      ['7. Quién atiende las peticiones', [T.atiende + ', en ' + T.correo + '.']],
+      ['8. Seguridad', ['El programa trae contraseñas protegidas con derivación PBKDF2, cifrado AES-256 opcional de los datos del archivo, cifrado de la sincronización, roles y permisos, bloqueo por intentos fallidos, cierre por inactividad y registro de auditoría. El Titular guarda sus propias bases con acceso restringido.',
+        'Si ocurre un incidente de seguridad con datos que administra el Titular, lo informará a los afectados y a la Superintendencia de Industria y Comercio dentro de los 15 días hábiles siguientes a conocerlo.']],
+      ['9. Transferencias y transmisiones', ['El Titular no vende ni cede datos personales. Puede usar proveedores de correo, nube o facturación electrónica, que pueden estar fuera de Colombia, solo con contratos que los obliguen a proteger los datos y en países con nivel adecuado de protección o con las garantías que exige la ley.']],
+      ['10. Conservación', ['Los datos se guardan mientras dure la relación comercial y después durante el tiempo que exijan las normas contables, tributarias y de prescripción de acciones, que para los soportes contables es de 10 años.']],
+      ['11. Vigencia', ['Esta política rige desde el 31 de diciembre de 2026. Los cambios importantes se informarán en el programa antes de aplicarse.']]
+    ] },
+
+  { k:'aviso', n:'Aviso de privacidad y autorización de tratamiento', v:'1.0', corto:'Aviso de privacidad',
+    resumen:'Es la versión corta de la política y el texto de la autorización que usted da al aceptar.',
+    sec:[
+      ['Aviso de privacidad', [T.nombre + ' (' + T.comercial + '), con domicilio en ' + T.ciudad + ', es responsable de los datos personales que usted le entrega para licencias, soporte, facturación y avisos sobre ARKEN CONTROL. Los usará solo para esas finalidades y para información comercial si usted lo autoriza aparte.',
+        'Usted puede conocer, actualizar, rectificar y pedir que se borren sus datos, y revocar su autorización, escribiendo a ' + T.correo + '. Los datos que su empresa registra dentro de ARKEN CONTROL son responsabilidad de su empresa. La Política de tratamiento completa está en 16 Ayudas › Documentos legales.']],
+      ['Autorización de tratamiento de datos', ['Autorizo de manera previa, expresa e informada a ' + T.nombre + ' (' + T.comercial + ') para tratar mis datos de identificación, contacto y uso de la licencia con las finalidades de la Política de tratamiento de datos personales. Sé que no estoy obligado a entregar datos sensibles, que puedo revocar esta autorización y que puedo ejercer mis derechos en ' + T.correo + '.',
+        'La autorización para recibir información comercial es opcional y no impide usar el programa.']]
+    ] },
+
+  { k:'responsabilidad', n:'Aviso de responsabilidad técnica, contable y tributaria', v:'1.0', corto:'Responsabilidad técnica',
+    resumen:'ARKEN CONTROL es una herramienta de apoyo. Los cálculos técnicos, contables, tributarios y laborales deben revisarlos y firmarlos sus profesionales.',
+    sec:[
+      ['1. Herramienta de apoyo', ['ARKEN CONTROL organiza y calcula con los datos y parámetros que el Cliente ingresa. No reemplaza al ingeniero, arquitecto, contador, revisor fiscal, abogado ni responsable del SG-SST del Cliente.']],
+      ['2. Parámetros editables', ['Las tarifas de retención, IVA, UVT, salario mínimo, auxilio de transporte, aportes, PUC y demás valores traen ejemplos que el Cliente debe revisar y actualizar con su contador en cada vigencia. El Titular no responde por sanciones de la DIAN, la UGPP u otra autoridad derivadas de parámetros no revisados.']],
+      ['3. Diseño y estructura', ['Cantidades de obra, APU, programación, memorias de cálculo, chequeos NSR-10 y formularios son ayudas. Los planos, diseños y memorias que se presenten a una curaduría, a una entidad o a un cliente deben ser revisados y firmados por el profesional con matrícula vigente.']],
+      ['4. Documentos oficiales', ['Los formularios que el programa llena, como el Formulario Único Nacional, la PILA, la nómina electrónica o los archivos para bancos y DIAN, deben verificarse antes de presentarlos.']],
+      ['5. ARKO', ['El asistente ARKO responde con reglas propias del programa, sin internet ni inteligencia artificial externa. Sus respuestas son orientación y no concepto profesional.']],
+      ['6. Decisiones del Cliente', ['Pagos, contratos, liquidaciones, nómina y cierres contables que el Cliente apruebe con base en el programa son decisión y responsabilidad del Cliente.']]
+    ] }
+  ];
+})();
+
+/** Formato para que la empresa cliente lo haga firmar a sus trabajadores y terceros. */
+function textoFormatoAutorizacionDatos(empresa, persona){
+  const e = empresa || {}, w = persona || {};
+  const nom = ((w.nombre || '') + ' ' + (w.apellidos || '')).trim();
+  const nit = e.nit ? (e.nit + (e.dv ? '-' + e.dv : '')) : '____________';
+  return [
+    'Yo, ' + (nom || '________________________________') + ', identificado(a) con ' + (w.tipoDocumento || 'C.C.') + ' N.° ' + (w.identificacion || '________________') +
+      ', autorizo de manera previa, expresa e informada a ' + (e.razonSocial || '________________________________') + ', NIT ' + nit +
+      ', con domicilio en ' + (e.direccion || '________________') + ', para tratar mis datos personales con estas finalidades: vinculación y ejecución del contrato; ' +
+      'nómina, pagos y certificaciones; afiliación y aportes a seguridad social y parafiscales; Sistema de Gestión de Seguridad y Salud en el Trabajo; ' +
+      'control de acceso a la obra y carné con código QR; contacto en caso de emergencia; y cumplimiento de obligaciones legales ante autoridades.',
+    'Entiendo que los datos de salud, incapacidades, exámenes médicos, huella y fotografía son datos sensibles; que no estoy obligado(a) a autorizarlos salvo cuando la ley los exige para la relación laboral o contractual; y que solo se usarán para las finalidades anteriores.',
+    'Sé que puedo conocer, actualizar, rectificar y pedir que se borren mis datos, y revocar esta autorización cuando no exista un deber legal de conservarlos, escribiendo a ' +
+      (e.correo || '________________') + ' o en la dirección de la empresa. La empresa responderá las consultas en 10 días hábiles y los reclamos en 15 días hábiles, según la Ley 1581 de 2012.',
+    'Mis datos se registran en el programa ARKEN CONTROL, que la empresa usa en sus propios equipos. La empresa es la responsable de su tratamiento.'
+  ];
+}
+
+</script>
+<script id="v20-8-legal">
+/* ══════════════════════════════════════════════════════════════════════════
+   ARKEN CONTROL 20.8 · DOCUMENTOS LEGALES Y ACEPTACIÓN OBLIGATORIA
+   - Ventana obligatoria al ingresar (Legal.exigir): sin aceptar no se entra.
+   - Constancia por usuario en S.legal.aceptaciones (versión + huella SHA-256).
+   - El administrador acepta además a nombre de la empresa cliente.
+   - 16 Ayudas › Documentos legales: textos, PDF, estado y registro.
+   - Formato de autorización de datos para trabajadores (14 y 15).
+   ══════════════════════════════════════════════════════════════════════════ */
+const Legal = (function(){
+  const DOCS = LEGAL_DOCS;
+  const huellas = {};
+
+  function datos(){
+    S.legal = S.legal || {};
+    S.legal.aceptaciones = S.legal.aceptaciones || [];
+    return S.legal;
+  }
+  function versiones(){ const o = {}; DOCS.forEach(d => o[d.k] = d.v); return o; }
+  function textoPlano(d){
+    return d.n + ' · versión ' + d.v + '\n' + d.sec.map(s => s[0] + '\n' + s[1].join('\n')).join('\n');
+  }
+  async function huella(d){
+    const key = d.k + '@' + d.v;
+    if (huellas[key]) return huellas[key];
+    let h = '';
+    try {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(textoPlano(d)));
+      h = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    } catch(e){ h = 'sin-huella'; }
+    huellas[key] = h;
+    return h;
+  }
+  async function todasHuellas(){ const o = {}; for (const d of DOCS) o[d.k] = await huella(d); return o; }
+
+  function esAdmin(u){ return !!u && u.rol === 'administrador'; }
+  function vigente(a){ return !!a && !a.anulada && DOCS.every(d => a.versiones && a.versiones[d.k] === d.v); }
+  function ultimaDe(u){
+    const l = datos().aceptaciones.filter(a => a.idUsuario === u.id);
+    return l.length ? l[l.length - 1] : null;
+  }
+  function aceptoUsuario(u){ return vigente(ultimaDe(u)); }
+  function aceptacionEmpresa(){
+    return datos().aceptaciones.filter(a => a.empresa && vigente(a)).slice(-1)[0] || null;
+  }
+  function pendiente(u){ return !aceptoUsuario(u) || (esAdmin(u) && !aceptacionEmpresa()); }
+
+  /* ─────────── Ventana obligatoria ─────────── */
+  function cuerpoDoc(d){
+    return '<div class="lg-res"><b>En resumen:</b> ' + esc(d.resumen) + '</div>' +
+      '<div class="lg-txt" data-lgtxt="' + d.k + '">' +
+        '<div class="lg-dn">' + esc(d.n) + ' · versión ' + esc(d.v) + ' · vigente desde ' + esc(fmtFecha(LEGAL_VIGENCIA)) + '</div>' +
+        d.sec.map(s => '<h4>' + esc(s[0]) + '</h4>' + s[1].map(p => '<p>' + esc(p) + '</p>').join('')).join('') +
+      '</div>';
+  }
+
+  function exigir(u){
+    if (!u || !pendiente(u)) return Promise.resolve(true);
+    const admin = esAdmin(u);
+    const yaUsuario = aceptoUsuario(u);
+    const previa = ultimaDe(u);
+    const cambio = previa && !vigente(previa);
+    return new Promise(res => {
+      let tab = DOCS[0].k, leido = {};
+      const emp = S.empresa || {};
+      const casillas = [
+        { k:'c1', req:true, html:'He leído y acepto los <b>Términos y condiciones</b> y la <b>Licencia de uso</b>.' },
+        { k:'c2', req:true, html:'He leído la <b>Política de tratamiento de datos personales</b> y el <b>Aviso de privacidad</b>, y autorizo el tratamiento de mis datos para las finalidades descritas.' },
+        { k:'c3', req:true, html:'Entiendo que ARKEN CONTROL es una <b>herramienta de apoyo</b> y que los cálculos técnicos, contables, tributarios y laborales deben ser revisados por un profesional competente.' }
+      ];
+      const marcadas = {};
+      const html =
+        '<div class="lg-intro">Usuario: <b>' + esc(u.usuario) + '</b>' + (u.nombre ? ' · ' + esc((u.nombre + ' ' + (u.apellidos||'')).trim()) : '') +
+          ' · Para usar el programa debe leer y aceptar estos documentos. Puede consultarlos luego en 16 Ayudas › Documentos legales.' +
+          (cambio ? '<div class="lg-cambio">Los documentos cambiaron desde su última aceptación: ' +
+            DOCS.filter(d => !previa.versiones || previa.versiones[d.k] !== d.v).map(d => esc(d.corto) + ' ' + esc(d.v)).join(', ') + '.</div>' : '') +
+        '</div>' +
+        '<div class="lg-tabs" role="tablist">' + DOCS.map(d => '<button type="button" class="lg-tab" data-lgtab="' + d.k + '">' + esc(d.corto) + '</button>').join('') + '</div>' +
+        '<div id="lgDoc"></div>' +
+        '<div class="lg-bar"><i id="lgBarI"></i></div><div class="lg-lb" id="lgLb"></div>' +
+        '<div class="lg-ck">' +
+          (yaUsuario ? '' : casillas.map(c => '<label class="lg-c"><input type="checkbox" data-lgc="' + c.k + '"><span>' + c.html + '</span></label>').join('') +
+            '<label class="lg-c lg-op"><input type="checkbox" id="lgCom"><span>Opcional: acepto recibir información comercial y novedades de ARKEN 360.</span></label>') +
+          (admin ? '<div class="lg-emp"><label class="lg-c"><input type="checkbox" data-lgc="c4"><span>Acepto en nombre de <b>' + esc(emp.razonSocial || 'la empresa') + '</b>' +
+              (emp.nit ? ', NIT ' + esc(emp.nit) : '') + ', de la cual soy representante legal o tengo facultad para obligarla.</span></label>' +
+            '<div class="grid g2" style="margin-top:6px"><div class="field"><label>Nombre de quien acepta por la empresa</label><input id="lgRep" type="text" autocomplete="name" value="' +
+              esc(((u.nombre||'') + ' ' + (u.apellidos||'')).trim()) + '"></div>' +
+            '<div class="field"><label>Cédula</label><input id="lgCed" type="text" inputmode="numeric" autocomplete="off"></div></div></div>' : '') +
+        '</div>';
+      const m = UI.modal({
+        titulo:'Documentos legales de ARKEN CONTROL', eyebrow:'Antes de continuar' + (cambio ? ' · Documentos actualizados' : ''),
+        ancho:'xwide', fijo:true, sinFoco:true, cuerpo: html,
+        alIntentarCerrar: () => false,
+        botones:[
+          { texto:'No acepto', accion: mm => {
+            try { Modelo.auditar('rechazar documentos legales', 'legal', 'El usuario no aceptó los documentos legales'); Store.guardar(true); } catch(e){}
+            mm.cerrar(); res(false);
+          } },
+          { texto:'Acepto y continúo', clase:'primary', deshabilitado:true, accion: async mm => {
+            if (!valido()) return;
+            const rep = admin ? ($('#lgRep', mm.el).value || '').trim() : '';
+            const ced = admin ? ($('#lgCed', mm.el).value || '').replace(/[^0-9A-Za-z]/g, '') : '';
+            const h = await todasHuellas();
+            const reg = {
+              id: uid('lg'), ts: Date.now(), fecha: new Date().toISOString(),
+              idUsuario: u.id, usuario: u.usuario, nombre: ((u.nombre||'') + ' ' + (u.apellidos||'')).trim(), rol: u.rol,
+              versiones: versiones(), huellas: h, programa: (typeof ARKEN_VERSION !== 'undefined' ? ARKEN_VERSION : ''),
+              equipo: equipo(), comercial: yaUsuario ? !!(previa && previa.comercial) : !!($('#lgCom', mm.el) || {}).checked,
+              empresa: admin ? { razonSocial: emp.razonSocial || '', nit: emp.nit ? emp.nit + (emp.dv ? '-' + emp.dv : '') : '', representante: rep, cedula: ced } : null
+            };
+            datos().aceptaciones.push(reg);
+            Modelo.auditar('aceptar documentos legales', 'legal',
+              'Versiones ' + DOCS.map(d => d.corto + ' ' + d.v).join(', ') + (reg.empresa ? ' · a nombre de ' + reg.empresa.razonSocial : ''));
+            Store.guardar(true);
+            mm.cerrar(); UI.toast('Documentos aceptados. Constancia guardada.', 'ok'); res(true);
+          } }
+        ]
+      });
+      m.el.classList.add('lg-ov');
+      function valido(){
+        const req = (yaUsuario ? [] : ['c1','c2','c3']).concat(admin ? ['c4'] : []);
+        if (!req.every(k => marcadas[k])) return false;
+        if (!yaUsuario && !leido[DOCS[0].k]) return false;
+        if (admin){
+          const rep = ($('#lgRep', m.el).value || '').trim(), ced = ($('#lgCed', m.el).value || '').replace(/\D/g, '');
+          if (rep.length < 5 || ced.length < 5) return false;
+        }
+        return true;
+      }
+      function refrescar(){
+        const b = $('.modal-foot [data-b="1"]', m.el);
+        if (b) b.disabled = !valido();
+        const l = !!leido[DOCS[0].k];
+        $('#lgBarI', m.el).style.width = (l ? 100 : (tab === DOCS[0].k ? Math.round((avance() || 0) * 100) : 0)) + '%';
+        $('#lgLb', m.el).innerHTML = l ? '✓ Términos leídos hasta el final'
+          : (yaUsuario ? '' : 'Baje hasta el final de los Términos y condiciones para poder aceptar.');
+        $('#lgLb', m.el).className = 'lg-lb' + (l ? ' ok' : '');
+      }
+      function avance(){
+        const t = $('#lgDoc .lg-txt', m.el); if (!t) return 0;
+        const max = t.scrollHeight - t.clientHeight;
+        return max <= 4 ? 1 : Math.min(1, t.scrollTop / max);
+      }
+      function pinta(){
+        $$('[data-lgtab]', m.el).forEach(b => b.classList.toggle('on', b.dataset.lgtab === tab));
+        const d = DOCS.find(x => x.k === tab);
+        $('#lgDoc', m.el).innerHTML = cuerpoDoc(d);
+        const t = $('#lgDoc .lg-txt', m.el);
+        const mira = () => { if (avance() > 0.97) leido[tab] = true; refrescar(); };
+        t.onscroll = mira; setTimeout(mira, 60);
+      }
+      $$('[data-lgtab]', m.el).forEach(b => b.onclick = () => { tab = b.dataset.lgtab; pinta(); });
+      $$('[data-lgc]', m.el).forEach(c => c.onchange = () => { marcadas[c.dataset.lgc] = c.checked; refrescar(); });
+      ['#lgRep','#lgCed'].forEach(s => { const i = $(s, m.el); if (i) i.oninput = refrescar; });
+      if (yaUsuario) leido[DOCS[0].k] = true;
+      pinta();
+    });
+  }
+
+  function equipo(){
+    try {
+      const ua = navigator.userAgent || '';
+      const so = /Windows/.test(ua) ? 'Windows' : /iPhone|iPad/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : 'Otro';
+      const nav = /Electron/.test(ua) ? 'app de escritorio' : /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : /Firefox\//.test(ua) ? 'Firefox' : 'navegador';
+      return so + ' · ' + nav;
+    } catch(e){ return ''; }
+  }
+
+  /* ─────────── PDF ─────────── */
+  function docPDF(d){
+    const bloques = [ { t:'texto', tam:8, gris:true, txt:'Versión ' + d.v + ' · vigente desde ' + fmtFecha(LEGAL_VIGENCIA) + ' · ' + LEGAL_TITULAR.nombre + ' (' + LEGAL_TITULAR.comercial + ')' } ];
+    d.sec.forEach(s => { bloques.push({ t:'sec', txt:s[0] }); s[1].forEach(p => bloques.push({ t:'texto', tam:8.6, txt:p })); });
+    return { titulo: d.n, documento: d.corto + ' v' + d.v, textoProyecto:'ARKEN CONTROL', orientacion:'p',
+      archivo: { tipo: d.corto, consecutivo: '', tercero: LEGAL_TITULAR.comercial }, pestana:'Documentos legales', bloques };
+  }
+  function constanciaPDF(a){
+    const filas = DOCS.map(d => [ d.n, (a.versiones||{})[d.k] || '—', ((a.huellas||{})[d.k] || '—') ]);
+    return { titulo:'Constancia de aceptación de documentos legales', documento:'Constancia ' + (a.usuario || ''), textoProyecto:'ARKEN CONTROL', orientacion:'p',
+      archivo: { tipo:'Constancia legal', consecutivo: String(a.fecha || '').slice(0,10), tercero: a.usuario || '' }, pestana:'Documentos legales',
+      bloques:[
+        { t:'sec', txt:'Quién aceptó' },
+        { t:'kv', cols:3, pares:[ ['Usuario', a.usuario || '—'], ['Nombre', a.nombre || '—'], ['Rol', (typeof rolNombre === 'function' ? rolNombre(a.rol) : a.rol) || '—'],
+          ['Fecha y hora', fmtFechaHora(a.ts)], ['Versión del programa', a.programa || '—'], ['Equipo', a.equipo || '—'],
+          ['Información comercial', a.comercial ? 'Sí autorizó' : 'No autorizó'] ] },
+        (a.empresa ? { t:'sec', txt:'Aceptación a nombre de la empresa' } : null),
+        (a.empresa ? { t:'kv', cols:3, pares:[ ['Empresa', a.empresa.razonSocial || '—'], ['NIT', a.empresa.nit || '—'],
+          ['Aceptó', (a.empresa.representante || '—') + (a.empresa.cedula ? ' · C.C. ' + a.empresa.cedula : '')] ] } : null),
+        { t:'sec', txt:'Documentos aceptados' },
+        { t:'tabla', tam:7, head:[[ 'Documento', 'Versión', 'Huella SHA-256 del texto aceptado' ]], anchos:{ 0:{ cellWidth:62 }, 1:{ cellWidth:16 } }, body: filas },
+        { t:'texto', tam:8, txt:'Declaraciones aceptadas: (1) los Términos y condiciones y la Licencia de uso; (2) la Política de tratamiento de datos personales y el Aviso de privacidad, con autorización del tratamiento de los datos del usuario; (3) que ARKEN CONTROL es una herramienta de apoyo y sus cálculos deben ser revisados por un profesional competente.' + (a.empresa ? ' (4) La aceptación en nombre de la empresa indicada.' : '') },
+        { t:'nota', txt:'Aceptación por medio electrónico según la Ley 527 de 1999. La huella SHA-256 identifica de forma única el texto que se aceptó: si una sola letra cambia, la huella cambia. Constancia generada por ARKEN CONTROL.' }
+      ].filter(Boolean) };
+  }
+  function fmtFechaHora(ts){
+    try { const d = new Date(ts); return fmtFecha(d.toISOString().slice(0,10)) + ' ' + d.toTimeString().slice(0,8); } catch(e){ return String(ts); }
+  }
+  function formatoPDF(p, w){
+    const emp = S.empresa || {};
+    const nom = w ? ((w.nombre||'') + ' ' + (w.apellidos||'')).trim() : '';
+    const bloques = [ { t:'sec', txt:'Autorización' } ];
+    textoFormatoAutorizacionDatos(emp, w || {}).forEach(t => bloques.push({ t:'texto', tam:9, txt:t }));
+    bloques.push({ t:'kv', cols:3, pares:[ ['Cargo', (w && w.cargo) || '________________'], ['Proyecto', p ? p.nombre : '________________'], ['Fecha', '____ / ____ / ________'] ] });
+    bloques.push({ t:'firmas', firmas:[ { n: nom || '________________________', s:'Firma del titular de los datos · ' + ((w && w.identificacion) ? 'C.C. ' + w.identificacion : 'C.C.') },
+      { n:'Nombre y firma', s:'Recibe por ' + (emp.razonSocial || 'la empresa') } ] });
+    bloques.push({ t:'nota', txt:'Ley 1581 de 2012 y Decreto 1074 de 2015. Conserve el original firmado y cárguelo en 14 Recursos humanos › Documentos del trabajador › «Autorización de tratamiento de datos».' });
+    return { titulo:'Autorización para el tratamiento de datos personales', documento:'Autorización de datos' + (nom ? ' · ' + nom : ''),
+      proyecto: p || null, textoProyecto: p ? undefined : 'ARKEN CONTROL', orientacion:'p',
+      archivo: { tipo:'Autorización de datos', consecutivo:'', tercero: nom }, pestana:'Recursos humanos', bloques };
+  }
+  function elegirTrabajador(p){
+    const lista = (p && p.personal || []).slice().sort((a,b) => ((a.nombre||'') + (a.apellidos||'')).localeCompare((b.nombre||'') + (b.apellidos||'')));
+    UI.modal({
+      titulo:'Autorización de tratamiento de datos', eyebrow:'Formato para trabajadores y contratistas', ancho:'wide',
+      cuerpo:'<p>Imprima el formato con los datos del trabajador ya llenos, o en blanco para llenarlo a mano. Después de firmado, ' +
+        'cárguelo en los documentos del trabajador. Los datos de salud son sensibles: sin esta autorización no los registre.</p>' +
+        '<div class="field"><label>Trabajador</label><select id="lgTr"><option value="">— Formato en blanco —</option>' +
+          lista.map(w => {
+            const f = (w.documentos||{}).autorizacion_datos;
+            return '<option value="' + esc(w.id) + '">' + esc(((w.nombre||'') + ' ' + (w.apellidos||'')).trim()) + (w.identificacion ? ' · ' + esc(w.identificacion) : '') + (f ? ' · ya firmada' : '') + '</option>';
+          }).join('') + '</select></div>' +
+        (lista.length ? '<div class="muted small" style="margin-top:8px">' + lista.filter(w => (w.documentos||{}).autorizacion_datos).length + ' de ' + lista.length + ' trabajadores tienen la autorización firmada y cargada.</div>' : ''),
+      botones:[ { texto:'Cerrar' }, { texto:'Ver formato', clase:'primary', accion: m => {
+        const id = $('#lgTr', m.el).value; const w = id ? lista.find(x => x.id === id) : null;
+        m.cerrar(); Documentos.previsualizar(formatoPDF(p, w));
+      } } ]
+    });
+  }
+
+  /* ─────────── Pestaña de 16 Ayudas ─────────── */
+  function pintarPestana(cont){
+    const u = Sesion.usuario, a = u ? ultimaDe(u) : null, admin = esAdmin(u);
+    const emp = aceptacionEmpresa();
+    const T = LEGAL_TITULAR;
+    let h = '<section class="ay-sec lg-pest"><div class="ay-sec-h"><div><div class="ay-eb">Blindaje legal</div><h3>Documentos legales</h3></div>' +
+      '<p>Términos de uso, licencia, política de datos personales, aviso de privacidad y responsabilidad técnica. Todo usuario los acepta al ingresar; cada aceptación queda con fecha, hora y huella del texto.</p></div>' +
+      '<div class="lg-estado ' + (vigente(a) ? 'ok' : 'pend') + '">' +
+        (vigente(a) ? '✓ Usted aceptó la versión vigente el ' + esc(fmtFechaHora(a.ts)) + '.' : 'Usted no ha aceptado la versión vigente.') +
+        (emp ? ' Aceptación de la empresa: ' + esc(emp.empresa.razonSocial || '') + ', por ' + esc(emp.empresa.representante || emp.nombre || '') + ', ' + esc(fmtFechaHora(emp.ts)) + '.' : ' La empresa aún no ha aceptado por medio de su administrador.') +
+        (a ? ' <button class="btn xs" data-lgcons="' + esc(a.id) + '" type="button">Mi constancia en PDF</button>' : '') +
+      '</div>' +
+      '<div class="lg-tit"><b>Titular del software:</b> ' + esc(T.nombre) + ' (' + esc(T.comercial) + ') · ' + esc(T.domicilio) + ' · ' + esc(T.correo) + ' · ' + esc(T.telefono) + '</div>' +
+      '<div class="lg-lista">' + DOCS.map(d =>
+        '<details class="lg-det"><summary><span class="lg-dt">' + esc(d.n) + '</span><span class="lg-dv">v' + esc(d.v) + '</span></summary>' +
+          '<div class="lg-det-in">' + cuerpoDoc(d) + '<div style="margin-top:8px"><button class="btn sm" data-lgpdf="' + d.k + '" type="button">Ver e imprimir PDF</button></div></div></details>').join('') +
+        '<details class="lg-det"><summary><span class="lg-dt">Formato de autorización para trabajadores y contratistas</span><span class="lg-dv">formato</span></summary>' +
+          '<div class="lg-det-in"><p>Su empresa es responsable de los datos de sus trabajadores, contratistas y proveedores. Antes de registrarlos, pídales que firmen esta autorización. ' +
+          'Sale con los datos de su empresa y del trabajador ya llenos; también está en 14 Recursos humanos y 15 Nómina.</p>' +
+          '<button class="btn sm primary" id="lgFormato" type="button">Imprimir formato</button></div></details>' +
+      '</div>';
+    if (admin){
+      const l = datos().aceptaciones.slice().reverse();
+      const pend = (S.usuarios || []).filter(x => x.activo && !aceptoUsuario(x));
+      h += '<div class="ay-sec-h" style="margin-top:18px"><div><div class="ay-eb">Solo administrador</div><h3>Registro de aceptaciones</h3></div>' +
+        '<p>' + l.length + ' aceptaciones guardadas. ' + (pend.length ? pend.length + ' usuarios activos deben aceptar en su próximo ingreso: ' + esc(pend.map(x => x.usuario).join(', ')) + '.' : 'Todos los usuarios activos aceptaron la versión vigente.') + '</p></div>' +
+        '<div class="tw scroll"><table class="t"><thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Nombre</th><th>Versiones</th><th>Empresa</th><th>Equipo</th><th></th></tr></thead><tbody>' +
+        (l.length ? l.map(x => '<tr><td>' + esc(fmtFechaHora(x.ts)) + '</td><td>' + esc(x.usuario) + '</td><td>' + esc(x.nombre || '') + '</td>' +
+          '<td>' + esc(DOCS.map(d => d.corto + ' ' + ((x.versiones||{})[d.k] || '—')).join(' · ')) + (vigente(x) ? '' : ' <span class="tag warn">anterior</span>') + '</td>' +
+          '<td>' + (x.empresa ? esc(x.empresa.razonSocial + ' · ' + (x.empresa.representante || '')) : '—') + '</td><td>' + esc(x.equipo || '') + '</td>' +
+          '<td><button class="btn xs" data-lgcons="' + esc(x.id) + '" type="button">Constancia</button></td></tr>').join('')
+          : '<tr><td colspan="7" class="muted">Sin aceptaciones todavía.</td></tr>') +
+        '</tbody></table></div>';
+    }
+    h += '</section>';
+    cont.innerHTML = h;
+    $$('[data-lgpdf]', cont).forEach(b => b.onclick = () => Documentos.previsualizar(docPDF(DOCS.find(d => d.k === b.dataset.lgpdf))));
+    $$('[data-lgcons]', cont).forEach(b => b.onclick = () => {
+      const x = datos().aceptaciones.find(z => z.id === b.dataset.lgcons); if (x) Documentos.previsualizar(constanciaPDF(x));
+    });
+    const f = $('#lgFormato', cont); if (f) f.onclick = () => elegirTrabajador(Modelo.activo && Modelo.activo());
+  }
+
+  return { exigir, pendiente, aceptoUsuario, aceptacionEmpresa, pintarPestana, elegirTrabajador, formatoPDF, docPDF, constanciaPDF, huella, textoPlano, versiones, DOCS };
+})();
+
+/* ─────────── Enganches ─────────── */
+(function(){
+  // Estilos
+  const css = document.createElement('style'); css.id = 'v20-8-legal-css';
+  css.textContent =
+    '.lg-ov .modal-head .x{ display:none; }' +
+    '.lg-ov .modal{ max-width:980px; }' +
+    '.lg-intro{ font-size:13px; color:var(--ink-2); margin-bottom:10px; }' +
+    '.lg-cambio{ margin-top:6px; padding:6px 10px; border-radius:6px; background:var(--brass-soft); color:var(--ink); font-size:12.5px; }' +
+    '.lg-tabs{ display:flex; flex-wrap:wrap; gap:4px; border-bottom:1px solid var(--line); margin-bottom:10px; }' +
+    '.lg-tab{ background:none; border:0; border-bottom:2px solid transparent; padding:8px 12px; font:inherit; font-size:13px; color:var(--ink-3); cursor:pointer; }' +
+    '.lg-tab.on{ color:var(--ink); border-bottom-color:var(--brass, #C9A45C); font-weight:600; }' +
+    '.lg-res{ background:var(--brass-soft); border-left:3px solid var(--brass, #C9A45C); padding:8px 12px; border-radius:6px; font-size:13px; }' +
+    '.lg-txt{ max-height:min(38vh, 340px); overflow:auto; margin-top:10px; padding:10px 14px; border:1px solid var(--line); border-radius:8px; font-size:12.5px; line-height:1.55; }' +
+    '.lg-txt h4{ margin:10px 0 4px; font-size:13px; } .lg-txt p{ margin:0 0 6px; }' +
+    '.lg-dn{ font-size:11.5px; color:var(--ink-3); margin-bottom:4px; }' +
+    '.lg-bar{ height:4px; background:var(--line); border-radius:2px; margin-top:8px; overflow:hidden; } .lg-bar i{ display:block; height:4px; width:0; background:var(--ok, #3f9a5f); transition:width .2s; }' +
+    '.lg-lb{ font-size:11.5px; color:var(--ink-3); margin-top:3px; } .lg-lb.ok{ color:var(--ok, #3f9a5f); }' +
+    '.lg-ck{ display:flex; flex-direction:column; gap:8px; margin-top:10px; }' +
+    '.lg-c{ display:flex; gap:9px; align-items:flex-start; font-size:13px; cursor:pointer; } .lg-c input{ margin-top:2px; flex:none; width:16px; height:16px; }' +
+    '.lg-op{ color:var(--ink-3); }' +
+    '.lg-emp{ border-top:1px dashed var(--line); padding-top:8px; }' +
+    '.lg-estado{ padding:10px 12px; border-radius:8px; font-size:13px; margin:8px 0; border:1px solid var(--line); }' +
+    '.lg-estado.ok{ border-color:var(--ok, #3f9a5f); } .lg-estado.pend{ border-color:var(--warn, #c08a2e); }' +
+    '.lg-tit{ font-size:12.5px; color:var(--ink-3); margin:6px 0 12px; }' +
+    '.lg-det{ border:1px solid var(--line); border-radius:8px; margin-bottom:8px; }' +
+    '.lg-det summary{ display:flex; justify-content:space-between; gap:10px; padding:10px 14px; cursor:pointer; font-weight:600; font-size:13.5px; }' +
+    '.lg-dv{ color:var(--ink-3); font-weight:400; font-size:12px; white-space:nowrap; }' +
+    '.lg-det-in{ padding:0 14px 12px; } .lg-det-in .lg-txt{ max-height:none; }';
+  document.head.appendChild(css);
+
+  // 16 Ayudas: pestaña nueva
+  if (typeof TABS_16 !== 'undefined' && !TABS_16.some(t => t.k === 'legal')) TABS_16.push({ k:'legal', n:'Documentos legales' });
+  if (typeof pintarSeccionAyuda === 'function'){
+    const _ps = pintarSeccionAyuda;
+    pintarSeccionAyuda = function(k, cont){
+      if (k === 'legal'){ cont.style.display = ''; return Legal.pintarPestana(cont); }
+      return _ps.apply(this, arguments);
+    };
+  }
+
+  // Documentos del trabajador: casilla para la autorización firmada
+  if (typeof DOCS_TRABAJADOR !== 'undefined' && !DOCS_TRABAJADOR.some(d => d.k === 'autorizacion_datos'))
+    DOCS_TRABAJADOR.push({ k:'autorizacion_datos', n:'Autorización de tratamiento de datos (firmada)' });
+  if (typeof documentosTrabajador === 'function'){
+    const _dt = documentosTrabajador;
+    documentosTrabajador = function(p, id){
+      const r = _dt.apply(this, arguments);
+      try {
+        const ov = $('#modales').lastElementChild, pie = ov && $('.modal-foot', ov);
+        if (pie && !$('[data-lgfmt]', pie)){
+          pie.insertAdjacentHTML('afterbegin', '<button class="btn" data-lgfmt="1" type="button">Formato de autorización de datos</button>');
+          $('[data-lgfmt]', pie).onclick = () => Documentos.previsualizar(Legal.formatoPDF(p, Modelo.trabajador(p, id)));
+        }
+      } catch(e){ console.warn(e); }
+      return r;
+    };
+  }
+
+  // 14 Recursos humanos y 15 Nómina: botón del formato
+  ['14','15'].forEach(n => {
+    const nombre = 'render' + n, orig = Vistas[nombre];
+    if (typeof orig !== 'function') return;
+    Vistas[nombre] = function(st){
+      const r = orig.apply(this, arguments);
+      try {
+        const acc = $('.head-actions', st);
+        if (acc && !$('[data-lgfr]', acc)){
+          acc.insertAdjacentHTML('beforeend', '<button class="btn" data-lgfr="1" type="button" title="Formato de autorización de tratamiento de datos personales">Autorización de datos</button>');
+          $('[data-lgfr]', acc).onclick = () => Legal.elegirTrabajador(Modelo.activo());
+        }
+      } catch(e){ console.warn(e); }
+      return r;
+    };
+  });
+
+  // Ayuda: pregunta frecuente
+  try {
+    if (typeof AYUDA_CONTENIDO !== 'undefined' && Array.isArray(AYUDA_CONTENIDO.licencia))
+      AYUDA_CONTENIDO.licencia.push({ q:'¿Por qué debo aceptar los documentos legales al ingresar?',
+        a:'<p>Desde la versión 20.8, cada usuario acepta los Términos y condiciones, la Licencia de uso, la Política de tratamiento de datos personales, el Aviso de privacidad y el Aviso de responsabilidad técnica antes de usar el programa. ' +
+          'El administrador acepta además a nombre de la empresa. Sin aceptar no se puede entrar.</p>' +
+          '<p>Cada aceptación queda guardada con usuario, fecha, hora, versión y huella del texto. El administrador ve el registro y descarga las constancias en PDF en <b>16 Ayudas › Documentos legales</b>. ' +
+          'Si los documentos cambian en una actualización, se pide aceptarlos otra vez.</p>' +
+          '<p>Para los datos de sus trabajadores, use el botón <b>Autorización de datos</b> de 14 Recursos humanos o 15 Nómina: imprime el formato que cada trabajador debe firmar.</p>' });
+  } catch(e){}
+})();
 
 </script>
 </body></html>

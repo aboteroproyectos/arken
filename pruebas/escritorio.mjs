@@ -13,6 +13,21 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron } from 'playwright-core';
 
+// 20.8: ventana obligatoria de documentos legales (primer ingreso de cada usuario).
+async function aceptarLegales(w, opciones = {}) {
+  const hay = await w.waitForSelector('.lg-ov', { timeout: opciones.espera ?? 30000 }).then(() => true).catch(() => false);
+  if (!hay) return false;
+  for (const k of ['c1', 'c2', 'c3', 'c4']) {
+    const c = w.locator(`.lg-ov [data-lgc="${k}"]`);
+    if (await c.count()) await c.check();
+  }
+  if (await w.locator('.lg-ov #lgCed').count()) await w.fill('.lg-ov #lgCed', '12345678');
+  await w.evaluate(() => { const t = document.querySelector('.lg-ov .lg-txt'); t.scrollTop = t.scrollHeight; t.dispatchEvent(new Event('scroll')); });
+  await w.waitForFunction(() => !document.querySelector('.lg-ov .modal-foot [data-b="1"]').disabled, null, { timeout: 5000 });
+  await w.click('.lg-ov .modal-foot [data-b="1"]');
+  return true;
+}
+
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
 const EJECUTABLE = join(RAIZ, 'dist', 'linux-unpacked', 'arken-control');
 const DATOS = join(homedir(), '.config', 'ARKEN CONTROL');
@@ -62,6 +77,7 @@ try {
   await w.fill('#ccA', 'prueba123');
   await w.fill('#ccB', 'prueba123');
   await w.click('text=Cambiar y continuar');
+await aceptarLegales(w);
   await w.waitForSelector('#topbar', { state: 'visible', timeout: 30000 });
   ok(true, 'ingreso y cambio obligatorio de contraseña');
 

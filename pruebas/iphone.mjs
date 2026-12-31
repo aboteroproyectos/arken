@@ -13,6 +13,21 @@ import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, devices } from 'playwright-core';
 
+// 20.8: ventana obligatoria de documentos legales (primer ingreso de cada usuario).
+async function aceptarLegales(pagina, opciones = {}) {
+  const hay = await pagina.waitForSelector('.lg-ov', { timeout: opciones.espera ?? 30000 }).then(() => true).catch(() => false);
+  if (!hay) return false;
+  for (const k of ['c1', 'c2', 'c3', 'c4']) {
+    const c = pagina.locator(`.lg-ov [data-lgc="${k}"]`);
+    if (await c.count()) await c.check();
+  }
+  if (await pagina.locator('.lg-ov #lgCed').count()) await pagina.fill('.lg-ov #lgCed', '12345678');
+  await pagina.evaluate(() => { const t = document.querySelector('.lg-ov .lg-txt'); t.scrollTop = t.scrollHeight; t.dispatchEvent(new Event('scroll')); });
+  await pagina.waitForFunction(() => !document.querySelector('.lg-ov .modal-foot [data-b="1"]').disabled, null, { timeout: 5000 });
+  await pagina.click('.lg-ov .modal-foot [data-b="1"]');
+  return true;
+}
+
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SITIO = join(RAIZ, 'sitio');
 if (!existsSync(join(SITIO, 'sw.js'))) {
@@ -103,6 +118,7 @@ await pagina.waitForFunction(() => document.activeElement && document.activeElem
 await pagina.fill('#ccA', 'iphone123');
 await pagina.fill('#ccB', 'iphone123');
 await pagina.click('text=Cambiar y continuar');
+await aceptarLegales(pagina);
 await pagina.waitForSelector('#topbar', { state: 'visible', timeout: 30000 });
 ok(true, 'ingreso con admin, cambio de contraseña y sistema abierto');
 await pagina.waitForTimeout(2500); // deja que el programa guarde en IndexedDB
