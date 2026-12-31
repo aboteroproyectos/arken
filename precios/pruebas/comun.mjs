@@ -125,6 +125,21 @@ export async function abrirArken(pagina, url) {
   await pagina.waitForSelector('#gate', { state: 'visible', timeout: 30000 });
   await pagina.waitForFunction(() => !document.getElementById('splash'), null, { timeout: 30000 });
 }
+/** ARKEN CONTROL 20.8: ventana obligatoria de documentos legales en el primer ingreso de cada usuario. */
+export async function aceptarLegalesArken(pagina) {
+  const hay = await pagina.waitForSelector('.lg-ov', { timeout: 30000 }).then(() => true).catch(() => false);
+  if (!hay) return false;
+  for (const k of ['c1', 'c2', 'c3', 'c4']) {
+    const c = pagina.locator(`.lg-ov [data-lgc="${k}"]`);
+    if (await c.count()) await c.check();
+  }
+  if (await pagina.locator('.lg-ov #lgCed').count()) await pagina.fill('.lg-ov #lgCed', '12345678');
+  await pagina.evaluate(() => { const t = document.querySelector('.lg-ov .lg-txt'); t.scrollTop = t.scrollHeight; t.dispatchEvent(new Event('scroll')); });
+  await pagina.waitForFunction(() => !document.querySelector('.lg-ov .modal-foot [data-b="1"]').disabled, null, { timeout: 5000 });
+  await pagina.click('.lg-ov .modal-foot [data-b="1"]');
+  return true;
+}
+
 export async function ingresarArken(pagina, usuario, clave, nuevaClave) {
   await pagina.fill('#gUser', usuario);
   await pagina.fill('#gPass', clave);
@@ -135,6 +150,7 @@ export async function ingresarArken(pagina, usuario, clave, nuevaClave) {
     await pagina.fill('#ccA', nuevaClave);
     await pagina.fill('#ccB', nuevaClave);
     await pagina.click('text=Cambiar y continuar');
+    await aceptarLegalesArken(pagina);
   }
   await pagina.waitForSelector('#topbar', { state: 'visible', timeout: 30000 });
 }
